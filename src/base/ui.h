@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-14
+// https://github.com/felix-u 2026-11-20
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(UI_H)
@@ -6,7 +6,7 @@
 
 
 #if !defined(UI_MAX_BOX_SLOTS_EXPONENT)
-    #define UI_MAX_BOX_SLOTS_EXPONENT 10
+    #define UI_MAX_BOX_SLOTS_EXPONENT 11
 #endif
 
 // includes null terminator
@@ -19,7 +19,7 @@
 #endif
 
 #if !defined(UI_DISPLAY_STRING_BUFFER_SIZE)
-    #define UI_DISPLAY_STRING_BUFFER_SIZE 4096
+    #define UI_DISPLAY_STRING_BUFFER_SIZE 8192
 #endif
 
 #if !defined(UI_HASH_STRING_BUFFER_SIZE)
@@ -28,6 +28,10 @@
 
 #if !defined(UI_MAX_STRING_LENGTH)
     #define UI_MAX_STRING_LENGTH 256
+#endif
+
+#if !defined(UI_TEXT_ELLIPSIS)
+    #define UI_TEXT_ELLIPSIS "..."
 #endif
 
 typedef unsigned ui_Flags;
@@ -52,23 +56,26 @@ enum {
     ui_Flag_FOCUSABLE                      = 1 << 13,
     ui_Flag_DISABLED_BUT_SWALLOWS_INPUT    = 1 << 14,
     ui_Flag_TRUNCATE_TEXT                  = 1 << 15,
+    ui_Flag_DOUBLE_CLICKABLE               = 1 << 16,
 
-    UI_SIGNAL_FIRST_BIT                         = 16,
-    ui_Flag_HOVERED                        = 1 << 16,
-    ui_Flag_PRESSED_LEFT                   = 1 << 17,
-    ui_Flag_PRESSED_RIGHT                  = 1 << 18,
-    ui_Flag_CLICKED                        = 1 << 19,
-    ui_Flag_HELD_LEFT                      = 1 << 20,
-    ui_Flag_RELEASED_LEFT                  = 1 << 21,
-    ui_Flag_FOCUSED                        = 1 << 22,
-    ui_Flag_HELD_OVER                      = 1 << 23,
-    UI_SIGNAL_COUNT = 8,
+    UI_SIGNAL_FIRST_BIT                         = 17,
+    ui_Flag_HOVERED                        = 1 << 17,
+    ui_Flag_PRESSED_LEFT                   = 1 << 18,
+    ui_Flag_PRESSED_RIGHT                  = 1 << 19,
+    ui_Flag_CLICKED                        = 1 << 20,
+    ui_Flag_HELD_LEFT                      = 1 << 21,
+    ui_Flag_RELEASED_LEFT                  = 1 << 22,
+    ui_Flag_FOCUSED                        = 1 << 23,
+    ui_Flag_HELD_OVER                      = 1 << 24,
+    ui_Flag_DOUBLE_CLICKED                 = 1 << 25,
+    UI_SIGNAL_COUNT = 9,
 };
-_Static_assert(ui_Flag_HOVERED == 1 << UI_SIGNAL_FIRST_BIT && ui_Flag_HELD_OVER == 1 << (UI_SIGNAL_FIRST_BIT + UI_SIGNAL_COUNT - 1), "the signal flags must be the UI_SIGNAL_COUNT bits from UI_SIGNAL_FIRST_BIT");
+_Static_assert(ui_Flag_HOVERED == 1 << UI_SIGNAL_FIRST_BIT && ui_Flag_DOUBLE_CLICKED == 1 << (UI_SIGNAL_FIRST_BIT + UI_SIGNAL_COUNT - 1), "the signal flags must be the UI_SIGNAL_COUNT bits from UI_SIGNAL_FIRST_BIT");
+
 #define UI_FLAG_ANY_VISIBLE (ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_TEXT | ui_Flag_DRAW_SHADOW)
-#define UI_FLAG_ANY_INTERACTABLE (ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE)
+#define UI_FLAG_ANY_INTERACTABLE (ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_FOCUSABLE)
 #define UI_FLAG_PRESSED_OR_CLICKED (ui_Flag_PRESSED_LEFT | ui_Flag_CLICKED)
-#define UI_FLAG_ANY_INTERACTION (ui_Flag_HOVERED | ui_Flag_PRESSED_LEFT | ui_Flag_CLICKED | ui_Flag_HELD_LEFT | ui_Flag_RELEASED_LEFT | ui_Flag_PRESSED_RIGHT | ui_Flag_HELD_OVER)
+#define UI_FLAG_ANY_INTERACTION (ui_Flag_HOVERED | ui_Flag_PRESSED_LEFT | ui_Flag_CLICKED | ui_Flag_HELD_LEFT | ui_Flag_RELEASED_LEFT | ui_Flag_PRESSED_RIGHT | ui_Flag_HELD_OVER | ui_Flag_DOUBLE_CLICKED)
 
 typedef struct {
     float position[ui_Axis_COUNT];
@@ -105,11 +112,20 @@ typedef enum {
     ui_Side_COUNT,
 } ui_Side;
 
+typedef unsigned ui_Corner_Flags;
+enum {
+    ui_Corner_Flag_TOP_LEFT     = 1 << 0,
+    ui_Corner_Flag_TOP_RIGHT    = 1 << 1,
+    ui_Corner_Flag_BOTTOM_LEFT  = 1 << 2,
+    ui_Corner_Flag_BOTTOM_RIGHT = 1 << 3,
+};
+
 typedef struct {
     float font_size;
     unsigned font_id;
     float font_weight;
     _Bool font_italic;
+    unsigned text_flags;
     float padding[ui_Side_COUNT];
     float child_gap;
     ui_Align child_alignment[ui_Axis_COUNT];
@@ -117,9 +133,13 @@ typedef struct {
     unsigned fg_color;
     unsigned border_color;
     unsigned shadow_color;
+    unsigned text_double_color;
     float border_width;
     float border_radius;
+    ui_Corner_Flags square_corners;
     float shadow_offset[ui_Axis_COUNT];
+    float shadow_blur_radius;
+    float shadow_spread;
     float transparency;
 } ui_Style;
 
@@ -142,6 +162,7 @@ struct ui_Box {
     ui_Size size[ui_Axis_COUNT];
     ui_Style style;
     float float_offset_from_parent_top_left[ui_Axis_COUNT];
+    float offset_from_layout[ui_Axis_COUNT];
     unsigned long long user_data;
     unsigned size_group[ui_Axis_COUNT];
 
@@ -154,6 +175,7 @@ struct ui_Box {
     char hash_string[UI_MAX_HASH_STRING_SIZE];
     unsigned key_hash;
     float scroll_offset[ui_Axis_COUNT];
+    float seconds_hovered;
     float min_size[ui_Axis_COUNT];
     float content_size[ui_Axis_COUNT];
     ui_Text_Measurement text_measurement;
@@ -164,6 +186,7 @@ struct ui_Box {
     ui_Rectangle clip_rectangle;
     ui_Rectangle rounded_clip_rectangle;
     float rounded_clip_radius;
+    ui_Corner_Flags rounded_clip_square_corners;
 
     unsigned long long frame_id;
 };
@@ -171,6 +194,13 @@ struct ui_Box {
 #define UI_MAX_BOX_SLOTS (1 << UI_MAX_BOX_SLOTS_EXPONENT)
 #define UI_MAX_KEYED_BOXES_EXPONENT (UI_MAX_BOX_SLOTS_EXPONENT - 1)
 #define UI_MAX_KEYED_BOXES (1 << UI_MAX_KEYED_BOXES_EXPONENT)
+enum { UI__KEYED_BOXES_MAX_LOAD_PERCENT = 70 };
+
+typedef struct {
+    int keyed_boxes;
+    int unkeyed_boxes;
+    int display_string_bytes;
+} ui_Capacity;
 
 typedef struct ui_State ui_State;
 typedef ui_Text_Measurement (ui_text_measure_function)(ui_State *ui, const char *string, ui_Style style, float wrap_width);
@@ -188,6 +218,8 @@ typedef enum {
 
     ui_Key_SHIFT,
     ui_Key_CONTROL,
+    ui_Key_ALT,
+    ui_Key_SUPER,
     ui_Key_RETURN,
     ui_Key_ESCAPE,
     ui_Key_TAB,
@@ -195,6 +227,13 @@ typedef enum {
     ui_Key_DOWN,
     ui_Key_UP,
     ui_Key_RIGHT,
+    ui_Key_HOME,
+    ui_Key_END,
+    ui_Key_PAGE_UP,
+    ui_Key_PAGE_DOWN,
+    ui_Key_BACKSPACE,
+    ui_Key_DELETE,
+    ui_Key_INSERT,
 
     ui_Key_F1, ui_Key_F2, ui_Key_F3, ui_Key_F4, ui_Key_F5,
     ui_Key_F6, ui_Key_F7, ui_Key_F8, ui_Key_F9, ui_Key_F10,
@@ -215,6 +254,10 @@ struct ui_State {
     float scroll_offset[ui_Axis_COUNT];
     _Bool key_down[ui_Key_MAX_VALUE];
     _Bool key_pressed[ui_Key_MAX_VALUE];
+    float seconds_since_last_frame;
+
+    float double_click_seconds;
+    float double_click_distance;
 
     void *user_data;
     ui_text_measure_function *measure_text;
@@ -222,6 +265,7 @@ struct ui_State {
     _Bool interacted_this_frame;
 
     int keyed_box_count;
+    int keyed_boxes_pushed_this_frame;
     int per_frame_unkeyed_boxes_index;
     ui_Box boxes[UI_MAX_BOX_SLOTS];
 
@@ -229,10 +273,30 @@ struct ui_State {
     ui_Box *current_parent;
     ui_Box *box_under_mouse;
     union { // in the order of the signal flags
-        struct { ui_Box *hovered_box, *pressed_box, *right_pressed_box, *clicked_box, *held_box, *released_box, *focused_box, *held_over_box; };
+        struct {
+            ui_Box *hovered_box;
+            ui_Box *pressed_box;
+            ui_Box *right_pressed_box;
+            ui_Box *clicked_box;
+            ui_Box *held_box;
+            ui_Box *released_box;
+            ui_Box *focused_box;
+            ui_Box *held_over_box;
+            ui_Box *double_clicked_box;
+        };
         ui_Box *signal_boxes[UI_SIGNAL_COUNT];
     };
-    int tab_start_draw_index; // -1 for none
+    _Bool released_box_was_cancelled;
+    double seconds;
+    ui_Box *box_resting_under_mouse;
+    ui_Box *last_clicked_box;
+    double last_click_seconds;
+    float last_click_position[ui_Axis_COUNT];
+    ui_Box *shown_press_box;
+    double shown_press_until_seconds;
+    double held_over_since_seconds;
+    _Bool reveals_focused_box;
+    int tab_start_draw_index;
     _Bool new_boxes_are_disabled;
     _Bool uses_size_groups;
     float size_group_sizes[UI_MAX_SIZE_GROUPS];
@@ -263,6 +327,8 @@ struct ui_State {
 #endif
 
 UI_FUNCTION void     ui_begin(ui_State *ui);
+UI_FUNCTION ui_Capacity ui_capacity_left(ui_State *ui);
+UI_FUNCTION ui_Capacity ui_capacity_used(ui_State *ui);
 UI_FUNCTION void     ui_create(ui_State *ui, ui_text_measure_function *text_measure_function);
 UI_FUNCTION void     ui_end(ui_State *ui);
 UI_FUNCTION ui_Box  *ui_push(ui_State *ui, ui_Flags flags, const char *format, ...);
@@ -270,6 +336,7 @@ UI_FUNCTION ui_Box  *ui_push_styled(ui_State *ui, ui_Flags flags, const ui_Style
 UI_FUNCTION ui_Box  *ui_pushv(ui_State *ui, ui_Flags flags, const char *format, ui_va_list arguments);
 UI_FUNCTION int      ui_set_disabled(ui_State *ui, int disabled);
 UI_FUNCTION ui_Box  *ui_set_parent(ui_State *ui, ui_Box *parent);
+UI_FUNCTION void     ui_show_press(ui_State *ui, ui_Box *box);
 UI_FUNCTION ui_Box  *ui_spacer(ui_State *ui);
 
 #define UI__GLUE_(a, b) a##b
@@ -320,6 +387,8 @@ UI_FUNCTION void ui_create(ui_State *ui, ui_text_measure_function *text_measure_
     ui__memset(ui, 0, sizeof *ui);
     ui->tab_start_draw_index = -1;
     ui->measure_text = text_measure_function;
+    ui->double_click_seconds = 0.5f;
+    ui->double_click_distance = 4.f;
 }
 
 #define UI__MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -419,7 +488,7 @@ static void ui__layout_fit(ui_State *ui, ui_Box *box, int axis) {
             content_min_size = one_word_per_line.size[ui_X];
         }
         if (box->flags & ui_Flag_TRUNCATE_TEXT) {
-            ui_Text_Measurement dots = ui->measure_text(ui, "...", box->style, 0);
+            ui_Text_Measurement dots = ui->measure_text(ui, UI_TEXT_ELLIPSIS, box->style, 0);
             content_min_size = dots.size[ui_X];
         }
     } else if (has_text) {
@@ -434,7 +503,7 @@ static void ui__layout_fit(ui_State *ui, ui_Box *box, int axis) {
             while (box->display_string[text_length] != 0) text_length += 1;
             int fitting_length = 0;
             int too_long_length = text_length;
-            box->text_measurement = ui->measure_text(ui, "...", box->style, 0);
+            box->text_measurement = ui->measure_text(ui, UI_TEXT_ELLIPSIS, box->style, 0);
             while (too_long_length - fitting_length > 1) {
                 int middle = (fitting_length + too_long_length) / 2;
                 UI_ASSERT(middle + 4 <= (int)(sizeof ui->format_buffer));
@@ -630,10 +699,12 @@ static void ui__layout_position(ui_State *ui, ui_Box *box) {
     _Bool aligns_baselines = cross_axis == ui_Y && box->style.child_alignment[ui_Y] == ui_Align_BASELINE;
     float largest_baseline = aligns_baselines ? ui__children_largest_baseline(box) : 0;
 
-    float free_space = UI__MAX(inner_size[child_axis] - ui__children_total_size(box, child_axis), 0);
+    float free_space = inner_size[child_axis] - ui__children_total_size(box, child_axis);
+    if (ui__scrolls_on_axis(box, child_axis)) free_space = UI__MAX(free_space, 0);
     float cursor = inner_position[child_axis] + free_space * alignment_fraction[child_axis] - box->scroll_offset[child_axis];
     for (ui_Box *child = box->first_child; child != 0; child = child->next_sibling) {
         if (child->style.fg_color == 0) child->style.fg_color = box->style.fg_color;
+        if (child->style.text_double_color == 0) child->style.text_double_color = box->style.text_double_color;
         if (child->flags & ui_Flag_FLOATING) {
             ui_Rectangle root = ui->root->rectangle;
             for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
@@ -648,16 +719,19 @@ static void ui__layout_position(ui_State *ui, ui_Box *box) {
             child->rectangle.position[child_axis] = cursor;
             cursor += child->rectangle.size[child_axis] + box->style.child_gap;
 
-            float cross_free_space = UI__MAX(inner_size[cross_axis] - child->rectangle.size[cross_axis], 0);
+            float cross_free_space = inner_size[cross_axis] - child->rectangle.size[cross_axis];
+            if (ui__scrolls_on_axis(box, cross_axis)) cross_free_space = UI__MAX(cross_free_space, 0);
             float cross_offset = cross_free_space * alignment_fraction[cross_axis];
             if (aligns_baselines) cross_offset = largest_baseline - ui__baseline_from_top(child);
             child->rectangle.position[cross_axis] = inner_position[cross_axis] + cross_offset - box->scroll_offset[cross_axis];
+            for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) child->rectangle.position[axis] += child->offset_from_layout[axis];
         }
 
         _Bool clips_only_to_root = (child->flags & ui_Flag_FLOATING) && !(child->flags & ui_Flag_CLIP_TO_PARENT);
         child->clip_rectangle = clips_only_to_root ? ui->root->clip_rectangle : clip_for_children;
         child->rounded_clip_rectangle = box->rounded_clip_rectangle;
         child->rounded_clip_radius = clips_only_to_root ? 0 : box->rounded_clip_radius;
+        child->rounded_clip_square_corners = clips_only_to_root ? 0 : box->rounded_clip_square_corners;
         if (child->flags & ui_Flag_CLIP_TO_PARENT) {
             ui_Box *visible_ancestor = box;
             while (visible_ancestor->parent != 0 && !(visible_ancestor->flags & (UI_FLAG_ANY_VISIBLE | ui_Flag_FLOATING))) visible_ancestor = visible_ancestor->parent;
@@ -669,6 +743,7 @@ static void ui__layout_position(ui_State *ui, ui_Box *box) {
             if (inner_radius > 0) {
                 child->rounded_clip_rectangle = inside_visible_ancestor;
                 child->rounded_clip_radius = inner_radius;
+                child->rounded_clip_square_corners = visible_ancestor->style.square_corners;
             }
         }
 
@@ -687,12 +762,35 @@ static void ui__append_to_draw_order(ui_State *ui, ui_Box *box) {
 
 static void ui__append_floating_to_draw_order(ui_State *ui, ui_Box *box) {
     for (ui_Box *child = box->first_child; child != 0; child = child->next_sibling) {
-        if (child->flags & ui_Flag_FLOATING) ui__append_to_draw_order(ui, child);
-        ui__append_floating_to_draw_order(ui, child);
+        _Bool is_floating = !!(child->flags & ui_Flag_FLOATING);
+        _Bool is_root_overlay = box == ui->root && is_floating;
+        if (!is_root_overlay) {
+            if (is_floating) ui__append_to_draw_order(ui, child);
+            ui__append_floating_to_draw_order(ui, child);
+        }
     }
 }
 
+static _Bool ui__rounded_rectangle_contains(ui_Rectangle rectangle, float radius, ui_Corner_Flags square_corners, const float point[ui_Axis_COUNT]) {
+    _Bool is_right_half = point[ui_X] > rectangle.position[ui_X] + 0.5f * rectangle.size[ui_X];
+    _Bool is_bottom_half = point[ui_Y] > rectangle.position[ui_Y] + 0.5f * rectangle.size[ui_Y];
+    ui_Corner_Flags nearest_corner = 1u << ((is_bottom_half ? 2 : 0) + (is_right_half ? 1 : 0));
+    _Bool is_square = !!(square_corners & nearest_corner);
+    float clamped_radius = is_square ? 0 : UI__MIN(radius, 0.5f * UI__MIN(rectangle.size[ui_X], rectangle.size[ui_Y]));
+    float distance_squared = 0;
+    for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+        float inner_start = rectangle.position[axis] + clamped_radius;
+        float inner_end = rectangle.position[axis] + rectangle.size[axis] - clamped_radius;
+        float nearest = UI__MIN(UI__MAX(point[axis], inner_start), inner_end);
+        float offset = point[axis] - nearest;
+        distance_squared += offset * offset;
+    }
+    _Bool contains = clamped_radius <= 0 || distance_squared <= clamped_radius * clamped_radius;
+    return contains;
+}
+
 UI_FUNCTION void ui_begin(ui_State *ui) {
+    ui->seconds += ui->seconds_since_last_frame;
     ui_Box *top_box_under_mouse = 0;
     int top_box_draw_index = -1;
     for (int i = ui->draw_order_count - 1; i >= 0 && top_box_under_mouse == 0; i -= 1) {
@@ -703,6 +801,8 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
             float mouse = ui->mouse_position[axis];
             contains_mouse = contains_mouse && hit_area.position[axis] <= mouse && mouse < hit_area.position[axis] + hit_area.size[axis];
         }
+        contains_mouse = contains_mouse && ui__rounded_rectangle_contains(box->rectangle, box->style.border_radius, box->style.square_corners, ui->mouse_position);
+        contains_mouse = contains_mouse && ui__rounded_rectangle_contains(box->rounded_clip_rectangle, box->rounded_clip_radius, box->rounded_clip_square_corners, ui->mouse_position);
         if (contains_mouse) {
             top_box_under_mouse = box;
             top_box_draw_index = i;
@@ -711,13 +811,33 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
 
     ui->box_under_mouse = 0;
     ui_Box *scroll_box_under_mouse = 0;
+    ui_Box *interactable_box_under_mouse = 0;
     _Bool click_is_taken = 0;
     for (ui_Box *box = top_box_under_mouse; box != 0; box = box->parent) {
         _Bool is_disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
         _Bool is_interactable = (box->flags & UI_FLAG_ANY_INTERACTABLE) && !is_disabled;
         if (!click_is_taken && is_interactable) ui->box_under_mouse = box;
         click_is_taken = click_is_taken || is_interactable || is_disabled;
+        if (interactable_box_under_mouse == 0 && (box->flags & UI_FLAG_ANY_INTERACTABLE)) interactable_box_under_mouse = box;
         if (scroll_box_under_mouse == 0 && (box->flags & (ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y))) scroll_box_under_mouse = box;
+    }
+
+    if (ui->box_resting_under_mouse != interactable_box_under_mouse) {
+        if (ui->box_resting_under_mouse != 0) ui->box_resting_under_mouse->seconds_hovered = 0;
+        if (interactable_box_under_mouse != 0) interactable_box_under_mouse->seconds_hovered = 0;
+        ui->box_resting_under_mouse = interactable_box_under_mouse;
+    } else if (interactable_box_under_mouse != 0) interactable_box_under_mouse->seconds_hovered += ui->seconds_since_last_frame;
+
+    _Bool keyboard_scrolls_view_under_mouse = ui->focused_box == 0 && scroll_box_under_mouse != 0;
+    if (keyboard_scrolls_view_under_mouse) {
+        int axis = ui__scrolls_on_axis(scroll_box_under_mouse, ui_Y) ? ui_Y : ui_X;
+        float view_size = scroll_box_under_mouse->rectangle.size[axis] - ui__padding_on_both_sides(scroll_box_under_mouse->style, axis);
+        float page = 0.9f * view_size;
+        float *offset = &scroll_box_under_mouse->scroll_offset[axis];
+        if (ui->key_pressed[ui_Key_PAGE_DOWN]) *offset += page;
+        if (ui->key_pressed[ui_Key_PAGE_UP]) *offset -= page;
+        if (ui->key_pressed[ui_Key_HOME]) *offset = 0;
+        if (ui->key_pressed[ui_Key_END]) *offset = UI__NO_LIMIT;
     }
 
     if (scroll_box_under_mouse != 0) {
@@ -729,8 +849,10 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
     ui->pressed_box = 0;
     ui->clicked_box = 0;
     ui->released_box = 0;
+    ui->double_clicked_box = 0;
+    ui->released_box_was_cancelled = 0;
     ui->right_pressed_box = ui->mouse_clicked[ui_Mouse_Button_RIGHT] ? ui->box_under_mouse : 0;
-    _Bool press_starts_on_clickable_box = ui->mouse_clicked[ui_Mouse_Button_LEFT] && ui->box_under_mouse != 0 && (ui->box_under_mouse->flags & ui_Flag_CLICKABLE);
+    _Bool press_starts_on_clickable_box = ui->mouse_clicked[ui_Mouse_Button_LEFT] && ui->box_under_mouse != 0 && (ui->box_under_mouse->flags & (ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE));
     if (press_starts_on_clickable_box) {
         ui->pressed_box = ui->box_under_mouse;
         ui->held_box = ui->box_under_mouse;
@@ -738,11 +860,31 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
     if (ui->mouse_clicked[ui_Mouse_Button_LEFT]) {
         for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) ui->mouse_position_at_press[axis] = ui->mouse_position[axis];
     }
+    _Bool escape_cancels_hold = ui->held_box != 0 && ui->key_pressed[ui_Key_ESCAPE];
+    if (escape_cancels_hold) {
+        ui->released_box = ui->held_box;
+        ui->released_box_was_cancelled = 1;
+        ui->held_box = 0;
+    }
     _Bool held_box_is_released = ui->held_box != 0 && !ui->mouse_down[ui_Mouse_Button_LEFT];
     if (held_box_is_released) {
         ui->released_box = ui->held_box;
         if (ui->box_under_mouse == ui->held_box) ui->clicked_box = ui->held_box;
         ui->held_box = 0;
+    }
+
+    if (ui->clicked_box != 0) {
+        float dx = ui->mouse_position_at_press[ui_X] - ui->last_click_position[ui_X];
+        float dy = ui->mouse_position_at_press[ui_Y] - ui->last_click_position[ui_Y];
+        _Bool is_double_click =
+            (ui->clicked_box->flags & ui_Flag_DOUBLE_CLICKABLE) &&
+            ui->clicked_box == ui->last_clicked_box &&
+            ui->seconds - ui->last_click_seconds <= ui->double_click_seconds &&
+            dx * dx + dy * dy <= ui->double_click_distance * ui->double_click_distance;
+        ui->last_clicked_box = is_double_click ? 0 : ui->clicked_box;
+        ui->last_click_seconds = ui->seconds;
+        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) ui->last_click_position[axis] = ui->mouse_position_at_press[axis];
+        if (is_double_click) ui->double_clicked_box = ui->clicked_box;
     }
     _Bool hover_is_free = ui->held_box == 0 || ui->held_box == ui->box_under_mouse;
     ui->hovered_box = hover_is_free ? ui->box_under_mouse : 0;
@@ -781,6 +923,7 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
         if (start_index < 0 || next_focus == 0) next_focus = wrapped_focus;
         ui->focused_box = next_focus;
         ui->tab_start_draw_index = -1;
+        ui->reveals_focused_box = 1;
     }
     _Bool focused_box_is_disabled = ui->focused_box != 0 && (ui->focused_box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     if (focused_box_is_disabled) ui->focused_box = 0;
@@ -792,7 +935,17 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
     _Bool keeps_previous_look = box_input_lands_on != 0 && (ui->held_over_box == box_input_lands_on || previous_held_over_box == box_input_lands_on);
     if (keeps_previous_look) ui->held_over_box = previous_held_over_box == box_input_lands_on ? box_input_lands_on : 0;
 
+    _Bool shows_minimum_press = ui->held_over_box == 0 && ui->held_box == 0 && box_input_lands_on == 0 && ui->shown_press_box != 0 && ui->seconds < ui->shown_press_until_seconds;
+    if (shows_minimum_press) ui->held_over_box = ui->shown_press_box;
+    if (ui->held_over_box != previous_held_over_box) ui->held_over_since_seconds = ui->seconds;
+    if (ui->clicked_box != 0) {
+        double press_start_seconds = previous_held_over_box == ui->clicked_box ? ui->held_over_since_seconds : ui->seconds;
+        ui->shown_press_box = ui->clicked_box;
+        ui->shown_press_until_seconds = press_start_seconds + 0.1;
+    }
+
     ui->per_frame_unkeyed_boxes_index = UI_MAX_BOX_SLOTS;
+    ui->keyed_boxes_pushed_this_frame = 0;
     for (int i = 0; i < UI_MAX_KEYED_BOXES; i += 1) {
         ui_Box *box = &ui->boxes[i];
         _Bool stale = box->hash_string[0] != 0 && box->frame_id != ui->frame_id;
@@ -807,11 +960,34 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
         _Bool box_was_removed = ui->signal_boxes[i] != 0 && ui->signal_boxes[i]->hash_string[0] == 0;
         if (box_was_removed) ui->signal_boxes[i] = 0;
     }
+    ui_Box **remembered_boxes[] = { &ui->box_resting_under_mouse, &ui->last_clicked_box, &ui->shown_press_box };
+    for (int i = 0; i < (int)(sizeof remembered_boxes / sizeof remembered_boxes[0]); i += 1) {
+        _Bool box_was_removed = *remembered_boxes[i] != 0 && (*remembered_boxes[i])->hash_string[0] == 0;
+        if (box_was_removed) *remembered_boxes[i] = 0;
+    }
 
     ui->root = 0;
     ui->current_parent = 0;
     ui->interacted_this_frame = 0;
     ui->display_string_used = 0;
+}
+
+UI_FUNCTION ui_Capacity ui_capacity_left(ui_State *ui) {
+    ui_Capacity left = {
+        .keyed_boxes = UI_MAX_KEYED_BOXES * UI__KEYED_BOXES_MAX_LOAD_PERCENT / 100 - ui->keyed_box_count,
+        .unkeyed_boxes = ui->per_frame_unkeyed_boxes_index - UI_MAX_KEYED_BOXES,
+        .display_string_bytes = (int)sizeof ui->display_string_buffer - ui->display_string_used,
+    };
+    return left;
+}
+
+UI_FUNCTION ui_Capacity ui_capacity_used(ui_State *ui) {
+    ui_Capacity used = {
+        .keyed_boxes = ui->keyed_boxes_pushed_this_frame,
+        .unkeyed_boxes = UI_MAX_BOX_SLOTS - ui->per_frame_unkeyed_boxes_index,
+        .display_string_bytes = ui->display_string_used,
+    };
+    return used;
 }
 
 UI_FUNCTION void ui_end(ui_State *ui) {
@@ -826,11 +1002,38 @@ UI_FUNCTION void ui_end(ui_State *ui) {
     }
     ui->root->clip_rectangle = ui->root->rectangle;
     ui->root->rounded_clip_radius = 0;
+    ui->root->rounded_clip_square_corners = 0;
     ui__layout_position(ui, ui->root);
+
+    _Bool reveals_focused_box = ui->reveals_focused_box && ui->focused_box != 0;
+    ui->reveals_focused_box = 0;
+    for (ui_Box *ancestor = reveals_focused_box ? ui->focused_box->parent : 0; ancestor != 0; ancestor = ancestor->parent) {
+        _Bool scrolled = 0;
+        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            if (ui__scrolls_on_axis(ancestor, axis)) {
+                float view_start = ancestor->rectangle.position[axis] + ancestor->style.padding[axis];
+                float view_end = ancestor->rectangle.position[axis] + ancestor->rectangle.size[axis] - ancestor->style.padding[axis + ui_Axis_COUNT];
+                float box_start = ui->focused_box->rectangle.position[axis];
+                float box_end = box_start + ui->focused_box->rectangle.size[axis];
+                float shift = 0;
+                if (box_end > view_end) shift = box_end - view_end;
+                if (box_start - shift < view_start) shift = box_start - view_start;
+                ancestor->scroll_offset[axis] += shift;
+                scrolled = scrolled || shift > 0 || shift < 0;
+            }
+        }
+        if (scrolled) ui__layout_position(ui, ui->root);
+    }
 
     ui->draw_order_count = 0;
     ui__append_to_draw_order(ui, ui->root);
     ui__append_floating_to_draw_order(ui, ui->root);
+    for (ui_Box *overlay = ui->root->first_child; overlay != 0; overlay = overlay->next_sibling) {
+        if (overlay->flags & ui_Flag_FLOATING) {
+            ui__append_to_draw_order(ui, overlay);
+            ui__append_floating_to_draw_order(ui, overlay);
+        }
+    }
 }
 
 UI_FUNCTION ui_Box *ui_push(ui_State *ui, ui_Flags flags, const char *format, ...) {
@@ -975,8 +1178,7 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, const char *format_c,
             if (box == 0) {
                 UI_ASSERT(first_unused_box != 0);
                 ui->keyed_box_count += 1;
-                int hashmap_max_load = 70;
-                int max_used_boxes = UI_MAX_KEYED_BOXES * hashmap_max_load / 100;
+                int max_used_boxes = UI_MAX_KEYED_BOXES * UI__KEYED_BOXES_MAX_LOAD_PERCENT / 100;
                 _Bool hashmap_saturated = ui->keyed_box_count > max_used_boxes;
                 UI_ASSERT(!hashmap_saturated);
 
@@ -1003,6 +1205,7 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, const char *format_c,
         box = &ui->boxes[--ui->per_frame_unkeyed_boxes_index];
         box_is_new = 1;
     }
+    if (keyed) ui->keyed_boxes_pushed_this_frame += 1;
 
     box->flags = flags;
     if (ui->new_boxes_are_disabled) box->flags |= ui_Flag_DISABLED_BUT_SWALLOWS_INPUT;
@@ -1013,6 +1216,8 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, const char *format_c,
         box->size[ui_Y] = (ui_Size){0};
         box->float_offset_from_parent_top_left[ui_X] = 0;
         box->float_offset_from_parent_top_left[ui_Y] = 0;
+        box->offset_from_layout[ui_X] = 0;
+        box->offset_from_layout[ui_Y] = 0;
         box->style = (ui_Style){0};
         box->user_data = 0;
         box->size_group[ui_X] = 0;
@@ -1022,6 +1227,24 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, const char *format_c,
         box->next_sibling = 0;
         box->first_child = 0;
         box->last_child = 0;
+    }
+
+    if (box_is_new) {
+        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            box->scroll_offset[axis] = 0;
+            box->min_size[axis] = 0;
+            box->content_size[axis] = 0;
+            box->text_position[axis] = 0;
+        }
+        box->seconds_hovered = 0;
+        box->text_measurement = (ui_Text_Measurement){0};
+        box->text_wrap_width = 0;
+        box->text_cut_length = -1;
+        box->rectangle = (ui_Rectangle){0};
+        box->clip_rectangle = (ui_Rectangle){0};
+        box->rounded_clip_rectangle = (ui_Rectangle){0};
+        box->rounded_clip_radius = 0;
+        box->rounded_clip_square_corners = 0;
     }
 
     box->parent = parent;
@@ -1070,6 +1293,11 @@ UI_FUNCTION int ui_set_disabled(ui_State *ui, int disabled) {
     int previous_disabled = ui->new_boxes_are_disabled;
     ui->new_boxes_are_disabled = !!disabled;
     return previous_disabled;
+}
+
+UI_FUNCTION void ui_show_press(ui_State *ui, ui_Box *box) {
+    ui->shown_press_box = box;
+    ui->shown_press_until_seconds = ui->seconds + 0.1;
 }
 
 UI_FUNCTION ui_Box *ui_set_parent(ui_State *ui, ui_Box *parent) {

@@ -7,6 +7,16 @@ export async function start(container) {
     canvas.tabIndex = 0;
     container.append(canvas);
 
+    const text_input = document.createElement("textarea");
+    text_input.autocomplete = "off";
+    text_input.spellcheck = false;
+    text_input.setAttribute("autocorrect", "off");
+    text_input.setAttribute("autocapitalize", "off");
+    text_input.tabIndex = -1;
+    text_input.style.cssText = "position: fixed; left: 0; top: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; white-space: pre; opacity: 0; pointer-events: none;";
+    container.append(text_input);
+    let text_input_is_active = false;
+
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: true, stencil: true });
     if (gl === null) {
         container.textContent = "This program needs WebGL2, which is not available in this browser.";
@@ -50,11 +60,12 @@ export async function start(container) {
     };
     const GL_FLOAT = 0x1406;
     const GL_HALF_FLOAT = 0x140B;
+    const GL_UNSIGNED_SHORT = 0x1403;
     const GL_INFO_LOG_LENGTH = 0x8B84;
     const gl_pixel_view = type => {
         const buffer = wasm.instance.exports.memory.buffer;
         let view = new Uint8Array(buffer);
-        if (type == GL_HALF_FLOAT) view = new Uint16Array(buffer);
+        if (type == GL_HALF_FLOAT || type == GL_UNSIGNED_SHORT) view = new Uint16Array(buffer);
         if (type == GL_FLOAT) view = new Float32Array(buffer);
         return view;
     };
@@ -82,6 +93,7 @@ export async function start(container) {
         glBindFramebuffer: (target, framebuffer) => gl.bindFramebuffer(target, gl_objects[framebuffer]),
         glBindRenderbuffer: (target, renderbuffer) => gl.bindRenderbuffer(target, gl_objects[renderbuffer]),
         glBindTexture: (target, texture) => gl.bindTexture(target, gl_objects[texture]),
+        glBlitFramebuffer: (source_x0, source_y0, source_x1, source_y1, destination_x0, destination_y0, destination_x1, destination_y1, mask, filter) => gl.blitFramebuffer(source_x0, source_y0, source_x1, source_y1, destination_x0, destination_y0, destination_x1, destination_y1, mask, filter),
         glBindVertexArray: array => gl.bindVertexArray(gl_objects[array]),
         glBlendFunc: (source, destination) => gl.blendFunc(source, destination),
         glBufferData: (target, size, data, usage) => {
@@ -200,7 +212,45 @@ export async function start(container) {
         },
         // NOTE(felix): Must match Cursor_Shape in base.h.
         js_set_cursor_shape: shape => {
-            canvas.style.cursor = ["", "none", "col-resize", "row-resize"][shape];
+            canvas.style.cursor = ["", "none", "col-resize", "row-resize", "nwse-resize", "nesw-resize", "text"][shape];
+        },
+        js_clipboard_text_set: (pointer, count) => {
+            const text = new TextDecoder().decode(memory_u8().subarray(pointer, pointer + count));
+            navigator.clipboard.writeText(text).catch(error => console.warn("clipboard write refused:", error));
+        },
+        // NOTE(felix): Must match App_Text_Input_Flag_* in base.h.
+        js_text_input_set: (is_active, field_changed, left, top, right, bottom, flags) => {
+            const is_multi_line = (flags & (1 << 0)) !== 0;
+            const is_search = (flags & (1 << 1)) !== 0;
+            const canvas_rectangle = canvas.getBoundingClientRect();
+            const height = Math.max((bottom - top) / devicePixelRatio, 1);
+            const style = text_input.style;
+            style.left = `${canvas_rectangle.left + left / devicePixelRatio}px`;
+            style.top = `${canvas_rectangle.top + top / devicePixelRatio}px`;
+            style.height = `${height}px`;
+            style.fontSize = `${height}px`;
+            style.lineHeight = `${height}px`;
+            text_input.enterKeyHint = is_multi_line ? "enter" : is_search ? "search" : "done";
+            text_input.inputMode = is_search ? "search" : "text";
+            const ends = text_input_is_active && (!is_active || field_changed);
+            if (ends) {
+                text_input_is_active = false;
+                const had_focus = document.activeElement === text_input;
+                text_input.blur();
+                text_input.value = "";
+                if (had_focus && !is_active) canvas.focus({ preventScroll: true });
+            }
+            if (is_active && !text_input_is_active) {
+                text_input_is_active = true;
+                text_input.value = "";
+                text_input.focus({ preventScroll: true });
+            }
+        },
+        js_window_title_set: (pointer, count) => {
+            document.title = read_string(pointer, count);
+        },
+        js_window_dark_set: is_dark => {
+            document.documentElement.style.colorScheme = is_dark ? "dark" : "light";
         },
         os_exit_js: code => {
             throw new Error(`os_exit(${code})`);
@@ -215,7 +265,27 @@ export async function start(container) {
     wasm = await WebAssembly.instantiateStreaming(fetch(module_url), imports);
     const exports = wasm.instance.exports;
 
+    // NOTE(felix): Must match App_Preference_* in base.h.
+    const preference_queries = [
+        { query: matchMedia("(prefers-color-scheme: dark)"), flag: 1 << 0 },
+        { query: matchMedia("(prefers-contrast: more)"), flag: 1 << 1 },
+        { query: matchMedia("(forced-colors: active)"), flag: 1 << 1 },
+        { query: matchMedia("(prefers-reduced-motion: reduce)"), flag: 1 << 2 },
+        { query: matchMedia("(prefers-reduced-transparency: reduce)"), flag: 1 << 3 },
+    ];
+    const preferences_send = () => exports.platform__preferences_set(preference_queries.reduce((flags, entry) => entry.query.matches ? flags | entry.flag : flags, 0));
+    for (const entry of preference_queries) entry.query.addEventListener("change", preferences_send);
+    preferences_send();
+
     exports.platform__start();
+
+    const window_focus_send = () => exports.platform__window_focus_set(document.hasFocus() && (document.activeElement === canvas || document.activeElement === text_input));
+    for (const target of [window, canvas, text_input]) {
+        target.addEventListener("focus", window_focus_send);
+        target.addEventListener("blur", window_focus_send);
+    }
+    window_focus_send();
+    window.addEventListener("blur", () => exports.platform__keys_release());
 
     let mouse_x = 0, mouse_y = 0;
     canvas.addEventListener("mousemove", e => {
@@ -225,39 +295,104 @@ export async function start(container) {
     });
 
     function write_js_string(string) {
-        const bytes = new TextEncoder().encode(string);
+        const temp_js_string_capacity = 1 << 16;
+        const bytes = new TextEncoder().encode(string).subarray(0, temp_js_string_capacity);
         const buffer = exports.platform__get_temp_js_string_buffer();
         memory_u8().set(bytes, buffer);
         return [buffer, bytes.length];
     }
-    canvas.addEventListener("keydown", e => {
-        const [buffer, length] = write_js_string(e.code);
-        exports.platform__on_key_down(buffer, length);
+    const text_input_composition_send = () => {
+        const value = text_input.value;
+        const caret = new TextEncoder().encode(value.slice(0, text_input.selectionEnd)).length;
+        const [buffer, length] = write_js_string(value);
+        exports.platform__on_composition(buffer, length, caret);
+    };
+    const text_input_commit = () => {
+        const text = text_input.value;
+        text_input.value = "";
+        exports.platform__on_composition(0, 0, 0);
+        if (text.length > 0) {
+            const [buffer, length] = write_js_string(text);
+            exports.platform__on_text(buffer, length);
+        }
+    };
+    text_input.addEventListener("input", e => {
+        if (text_input_is_active && e.isComposing) text_input_composition_send();
+        if (text_input_is_active && !e.isComposing) text_input_commit();
     });
-    canvas.addEventListener("keyup", e => {
-        const [buffer, length] = write_js_string(e.code);
-        exports.platform__on_key_up(buffer, length);
+    text_input.addEventListener("compositionend", () => {
+        if (text_input_is_active) text_input_commit();
     });
 
-    canvas.addEventListener("mousedown", e => exports.platform__on_mouse_down(e.button));
+    const key_down = e => {
+        const is_composing = e.isComposing || e.keyCode === 229;
+        const is_command = e.metaKey || (e.ctrlKey && !e.altKey);
+        const is_paste_key = is_command && e.code === "KeyV";
+        const is_in_text_input = e.target === text_input;
+        if (!is_composing && !is_paste_key) {
+            const [buffer, length] = write_js_string(e.code);
+            exports.platform__on_key_down(buffer, length);
+        }
+        const is_one_character = [...e.key].length === 1;
+        if (!is_composing && !is_in_text_input && is_one_character && !is_command) {
+            const [text_buffer, text_length] = write_js_string(e.key);
+            exports.platform__on_text(text_buffer, text_length);
+        }
+        const default_edits_text_input = is_command || e.key === "Enter" || e.key === "Tab";
+        if (is_in_text_input && !is_composing && !is_paste_key && default_edits_text_input) e.preventDefault();
+    };
+    const key_up = e => {
+        const [buffer, length] = write_js_string(e.code);
+        exports.platform__on_key_up(buffer, length);
+    };
+    canvas.addEventListener("keydown", key_down);
+    text_input.addEventListener("keydown", key_down);
+    canvas.addEventListener("keyup", key_up);
+    text_input.addEventListener("keyup", key_up);
+    document.addEventListener("paste", e => {
+        if (document.activeElement === canvas || document.activeElement === text_input) {
+            e.preventDefault();
+            const text = e.clipboardData.getData("text/plain");
+            const clipboard_capacity = 1 << 20;
+            const clipboard_pointer = exports.platform__clipboard_buffer();
+            const clipboard = memory_u8().subarray(clipboard_pointer, clipboard_pointer + clipboard_capacity);
+            const { written } = new TextEncoder().encodeInto(text, clipboard);
+            exports.platform__on_paste(written);
+        }
+    });
+
+    canvas.addEventListener("mousedown", e => {
+        const rect = canvas.getBoundingClientRect();
+        mouse_x = (e.clientX - rect.left) * devicePixelRatio;
+        mouse_y = (e.clientY - rect.top) * devicePixelRatio;
+        exports.platform__on_mouse_down(e.button);
+        update_and_render();
+        if (text_input_is_active) {
+            e.preventDefault();
+            text_input.focus({ preventScroll: true });
+        }
+    });
     canvas.addEventListener("mouseup", e => exports.platform__on_mouse_up(e.button));
+    for (const target of [canvas, text_input]) target.addEventListener("contextmenu", e => e.preventDefault());
     canvas.addEventListener("wheel", e => {
-        const has_focus = document.activeElement === canvas;
+        const has_focus = document.activeElement === canvas || document.activeElement === text_input;
         if (has_focus) {
             e.preventDefault();
             exports.platform__on_scroll(e.deltaX, e.deltaY);
         }
     }, { passive: false });
 
-    function frame() {
+    function update_and_render() {
         const real_width = Math.round(canvas.clientWidth * devicePixelRatio);
         const real_height = Math.round(canvas.clientHeight * devicePixelRatio);
         if (canvas.width != real_width || canvas.height != real_height) {
             canvas.width = real_width;
             canvas.height = real_height;
         }
-
-        exports.platform__update_and_render(real_width, real_height, mouse_x, mouse_y);
+        exports.platform__update_and_render(real_width, real_height, mouse_x, mouse_y, devicePixelRatio);
+    }
+    function frame() {
+        update_and_render();
         requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

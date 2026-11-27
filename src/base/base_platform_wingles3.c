@@ -61,9 +61,6 @@ int wglDeleteContext(void *hglrc);
 PROC   wglGetProcAddress(const char *name);
 int    wglMakeCurrent(void *hdc, void *hglrc);
 
-META(link "Imm32")
-int ImmDisableIME(unsigned long thread_id);
-
 void *GetModuleHandleA(const char *module_name);
 PROC  GetProcAddress(void *module, const char *procedure_name);
 
@@ -94,10 +91,7 @@ static GLES3_GPU *gles3__gpu_from_platform(Platform *platform) {
 }
 
 static void wingles3_update_and_render(Platform_Implementation *platform) {
-    Scratch frame_scratch = scratch_begin(platform->base.frame_arena);
     App_Frame_Info *frame = &platform->base.frame;
-
-    gles3__begin_frame(&platform->base);
 
     static Time_Averaged_Sampler sampler = {0};
     static bool sampler_init = false;
@@ -107,20 +101,28 @@ static void wingles3_update_and_render(Platform_Implementation *platform) {
         sampler = time_averaged_sampler(samples, PLATFORM__TIME_SAMPLES);
         sampler_init = true;
     }
-    frame->seconds_since_last_frame = (f32)time_averaged_sample_elapsed_seconds(&sampler);
 
-    app_update_and_render(&platform->base);
-    win32_cursor_update(&platform->base, false);
-    gles3__end_frame(&platform->base);
+    bool window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
+    if (!window_has_area) sampler.last_timestamp = 0;
 
-    bool should_present = frame->window_size.x > 0 && frame->window_size.y > 0;
-    if (should_present) {
+    if (window_has_area) {
+        Scratch frame_scratch = scratch_begin(platform->base.frame_arena);
+        gles3__begin_frame(&platform->base);
+        frame->id += 1;
+        frame->seconds_since_last_frame = (f32)time_averaged_sample_elapsed_seconds(&sampler);
+
+        app_update_and_render(&platform->base);
+        win32_cursor_update(&platform->base, false);
+        win32_text_input_update(&platform->base, (calc_V2){ .x = 1.f, .y = 1.f });
+        gles3__end_frame(&platform->base);
+
         int ok = SwapBuffers(platform->device_context);
         ensure(ok);
-    }
+        win32_title_bar_update(&platform->base, (calc_V2){ .x = 1.f, .y = 1.f });
 
-    app_frame_info_reset_end_of_frame(frame);
-    scratch_end(frame_scratch);
+        app_frame_info_reset_end_of_frame(frame);
+        scratch_end(frame_scratch);
+    }
 }
 
 
@@ -131,9 +133,10 @@ static i64 window_procedure__(void *window, u32 message, u64 w, i64 l) {
     i64 result = win32_window_procedure(window, message, w, l, &platform->base, &platform->base.frame.window_size.x, &platform->base.frame.mouse_position.x);
 
     // TODO(felix): Live resize is 30-50 fps for me. Frames are ~1.2 ms, but SwapBuffers is 15-45 ms and grows with window area. vsync off with glFinish and DwmFlush didn't help. Nor did a pixel format without depth and stencil. Investigate once base supports profiling. We could try DirectComposition with a flip-model swap chain that presents the new size from WM_NCCALCSIZE.
-    enum { WM_SIZE = 0x0005 };
-    bool should_render_after_resize = message == WM_SIZE && platform->gpu.is_ready;
-    if (should_render_after_resize) wingles3_update_and_render(platform);
+    enum { WM_SIZE = 0x0005, WM_ENTERSIZEMOVE = 0x0231 };
+    bool frames_are_blocked_by_move_or_resize = message == WM_SIZE || message == WM_ENTERSIZEMOVE;
+    bool should_render = frames_are_blocked_by_move_or_resize && platform->gpu.is_ready;
+    if (should_render) wingles3_update_and_render(platform);
 
     return result;
 }
@@ -143,23 +146,17 @@ static void program(void) {
     static Arena frame_arena;
 
     static Platform_Implementation platform = { .base = {
+        .window_name = BASE_APP_NAME,
         .persistent_arena = &persistent_arena,
         .frame_arena = &frame_arena,
     } };
     App_Frame_Info *frame = &platform.base.frame;
 
-    // NOTE(felix): Disabling the IME saves ~15 ms on the first ShowWindow, but it can't be undone and must happen before the first window.
-    //              It removes CJK composition, the emoji panel and voice typing, which otherwise get through the IME as WM_CHAR.
-    //              Natively-integrated text input will have to keep the IME, associating it only while a text field has focus (ImmAssociateContextEx).
-    enum { IME_ALL_THREADS_IN_PROCESS = -1 };
-    ImmDisableIME((unsigned long)IME_ALL_THREADS_IN_PROCESS);
-
     app_start(&platform.base);
     base_platform_reserve_frame_arena(&platform.base);
 
     window_procedure__platform = &platform;
-    const char *window_name = platform.base.window_name != 0 ? platform.base.window_name : "app";
-    void *window = win32_create_window(window_name, window_procedure__);
+    void *window = win32_create_window(platform.base.window_name, window_procedure__);
     ensure(window != 0);
 
     platform.device_context = GetDC(window);
@@ -272,11 +269,17 @@ static void program(void) {
 
     gles3__init(&platform.base);
     frame->dpi_scale = (f32)GetDpiForWindow(window) / 96.f;
+    win32_preferences_read(frame);
 
     ShowWindow(window, SW_SHOWDEFAULT);
+    wingles3_update_and_render(&platform);
+    win32_window_uncloak(window);
 
     while (!platform.base.should_quit) {
         win32_process_messages(&platform.base.should_quit);
         if (!platform.base.should_quit) wingles3_update_and_render(&platform);
+
+        bool window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
+        if (!platform.base.should_quit && !window_has_area) WaitMessage();
     }
 }

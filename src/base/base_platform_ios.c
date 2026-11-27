@@ -101,6 +101,8 @@ typedef struct { CGPoint origin; CGSize size; } CGRect;
 typedef struct { double red, green, blue, alpha; } MTLClearColor;
 typedef struct { CGFloat top, left, bottom, right; } UIEdgeInsets;
 
+enum { UIUserInterfaceStyleLight = 1, UIUserInterfaceStyleDark = 2 };
+
 extern CFAttributedStringRef CFAttributedStringCreate(CFAllocatorRef, CFStringRef, CFDictionaryRef);
 extern CFDictionaryRef       CFDictionaryCreate(CFAllocatorRef, const void **, const void **, CFIndex, const void *, const void *);
 extern void                  CFRelease(CFTypeRef);
@@ -122,6 +124,9 @@ extern CTLineRef             CTLineCreateWithAttributedString(CFAttributedString
 extern void                  CTLineDraw(CTLineRef, CGContextRef);
 extern double                CTLineGetTypographicBounds(CTLineRef, CGFloat *, CGFloat *, CGFloat *);
 extern id                    MTLCreateSystemDefaultDevice(void);
+extern _Bool                 UIAccessibilityDarkerSystemColorsEnabled(void);
+extern _Bool                 UIAccessibilityIsReduceMotionEnabled(void);
+extern _Bool                 UIAccessibilityIsReduceTransparencyEnabled(void);
 extern Class                 objc_allocateClassPair(Class superclass, const char *name, size_t extra_bytes);
 extern void                  objc_autoreleasePoolPop(void *);
 extern void                 *objc_autoreleasePoolPush(void);
@@ -234,6 +239,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
         platform__.base = (Platform){
             .persistent_arena = &persistent_arena,
             .frame_arena = &frame_arena,
+            .window_name = BASE_APP_NAME,
         };
 
         app_start(&platform__.base);
@@ -247,6 +253,9 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
 
     // NOTE(felix): This will have to be queried per-frame if we want to support external displays. For now it's fine to set it once here.
     platform__.base.frame.dpi_scale = (f32)((CGFloat(*)(id, SEL))(void *)objc_msgSend)(screen, sel_registerName("scale"));
+    platform__.base.frame.window_is_focused = true;
+    platform__.base.frame.caret_blink_seconds = 0.5f;
+    platform__.base.frame.double_click_seconds = 0.35f;
 
     Class UIWindow = objc__get_class("UIWindow");
     id window = ((id(*)(Class, SEL))objc_msgSend)(UIWindow, sel_registerName("alloc"));
@@ -263,9 +272,9 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
 
     // TODO(felix): Remove.
     if (false) {
-        CGFloat rgba[4] = {0};
-        rgba_double_from_hex(platform__.base.clear_color, rgba);
-        CGColorRef color = CGColorCreateSRGB(rgba[0], rgba[1], rgba[2], rgba[3]);
+        calc_V4 rgba = {0};
+        colour_float_from_packed(platform__.base.clear_color, &rgba.x);
+        CGColorRef color = CGColorCreateSRGB(rgba.x, rgba.y, rgba.z, rgba.w);
 
         id layer = ((id(*)(id, SEL))objc_msgSend)(platform__.view, sel_registerName("layer"));
         ((void(*)(id, SEL, CGColorRef))(void *)objc_msgSend)(layer, sel_registerName("setBackgroundColor:"), color);
@@ -452,18 +461,31 @@ static void platform__tick(id self, SEL command, id link) {
     static CFTimeInterval last_timestamp;
     CFTimeInterval timestamp = ((CFTimeInterval(*)(id, SEL))(void *)objc_msgSend)(link, sel_registerName("timestamp"));
     frame->seconds_since_last_frame = (last_timestamp == 0.0) ? (1.f / 60.f) : (f32)(timestamp - last_timestamp);
+    frame->id += 1;
     last_timestamp = timestamp;
 
     CGRect bounds = ((CGRect(*)(id, SEL))(void *)objc_msgSend)(platform__.view, sel_registerName("bounds"));
 
     assert(frame->dpi_scale > 0);
-    frame->window_size = v2_scale((V2){ .x = (f32)bounds.size.width, .y = (f32)bounds.size.height }, frame->dpi_scale);
+    frame->window_size = calc_v2_scale((calc_V2){ .x = (f32)bounds.size.width, .y = (f32)bounds.size.height }, frame->dpi_scale);
 
     UIEdgeInsets insets = ((UIEdgeInsets(*)(id, SEL))(void *)objc_msgSend)(platform__.view, sel_registerName("safeAreaInsets"));
     frame->safe_area_inset_left   = frame->dpi_scale * (f32)insets.left;
     frame->safe_area_inset_top    = frame->dpi_scale * (f32)insets.top;
     frame->safe_area_inset_right  = frame->dpi_scale * (f32)insets.right;
     frame->safe_area_inset_bottom = frame->dpi_scale * (f32)insets.bottom;
+
+    {
+        id screen = ((id(*)(Class, SEL))objc_msgSend)(objc__get_class("UIScreen"), sel_registerName("mainScreen"));
+        id traits = ((id(*)(id, SEL))objc_msgSend)(screen, sel_registerName("traitCollection"));
+        long style = ((long(*)(id, SEL))(void *)objc_msgSend)(traits, sel_registerName("userInterfaceStyle"));
+        App_Preferences preferences = 0;
+        if (style == UIUserInterfaceStyleDark) preferences |= App_Preference_DARK;
+        if (UIAccessibilityDarkerSystemColorsEnabled()) preferences |= App_Preference_HIGH_CONTRAST;
+        if (UIAccessibilityIsReduceMotionEnabled()) preferences |= App_Preference_REDUCED_MOTION;
+        if (UIAccessibilityIsReduceTransparencyEnabled()) preferences |= App_Preference_REDUCED_TRANSPARENCY;
+        frame->preferences = preferences;
+    }
 
     app_update_and_render(&platform__.base);
 
@@ -484,9 +506,9 @@ static void platform__tick(id self, SEL command, id link) {
         ((void(*)(id, SEL, id))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setTexture:"), drawable_tex);
         ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setLoadAction:"), MTLLoadActionClear);
         ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setStoreAction:"), MTLStoreActionStore);
-        CGFloat clear_rgba[4] = {0};
-        rgba_double_from_hex(platform__.base.clear_color, clear_rgba);
-        MTLClearColor clear = { .red = clear_rgba[0], .green = clear_rgba[1], .blue = clear_rgba[2], .alpha = clear_rgba[3] };
+        calc_V4 clear_rgba = {0};
+        colour_float_from_packed(platform__.base.clear_color, &clear_rgba.x);
+        MTLClearColor clear = { .red = clear_rgba.x, .green = clear_rgba.y, .blue = clear_rgba.z, .alpha = clear_rgba.w };
         ((void(*)(id, SEL, MTLClearColor))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setClearColor:"), clear);
 
         id command_buffer = ((id(*)(id, SEL))objc_msgSend)(platform__.queue, sel_registerName("commandBuffer"));
@@ -533,7 +555,7 @@ static void platform__touches_began(id self, SEL command, id touches, id event) 
 
     App_Frame_Info *frame = &platform__.base.frame;
     assert(frame->dpi_scale > 0);
-    frame->mouse_position = v2_scale((V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
+    frame->mouse_position = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
     frame->mouse_clicked[App_Mouse_Button_LEFT] = true;
     frame->mouse_down[App_Mouse_Button_LEFT] = true;
 }
@@ -548,7 +570,7 @@ static void platform__touches_moved(id self, SEL command, id touches, id event) 
 
     App_Frame_Info *frame = &platform__.base.frame;
     assert(frame->dpi_scale > 0);
-    frame->mouse_position = v2_scale((V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
+    frame->mouse_position = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
 }
 
 static void platform__touches_ended(id self, SEL command, id touches, id event) {
@@ -574,6 +596,7 @@ static void program(void) {
 
     Class ViewBase = objc__get_class("UIView");
     Class ViewClass = objc__allocate_class_pair(ViewBase, platform_view_class_name, 0);
+    // TODO(felix): Text input: UITextInput on the view, and show the on-screen keyboard while a text field has focus.
     class_addMethod(ViewClass, sel_registerName("touchesBegan:withEvent:"),     (IMP)(void *)platform__touches_began, "v@:@@");
     class_addMethod(ViewClass, sel_registerName("touchesMoved:withEvent:"),     (IMP)(void *)platform__touches_moved, "v@:@@");
     class_addMethod(ViewClass, sel_registerName("touchesEnded:withEvent:"),     (IMP)(void *)platform__touches_ended, "v@:@@");
@@ -593,4 +616,24 @@ static void program(void) {
 
     UIApplicationMain(main_argc__, main_argv__, 0, delegate_name);
     unreachable;
+}
+
+static String platform_clipboard_text(Platform *platform, Arena *arena) {
+    (void)platform;
+    (void)arena;
+    String text = {0};
+    panic("TODO(felix): Read and write UIPasteboard.generalPasteboard.string");
+    return text;
+}
+
+static void platform_clipboard_text_set(Platform *platform, String text) {
+    (void)platform;
+    (void)text;
+    panic("TODO(felix): Read and write UIPasteboard.generalPasteboard.string");
+}
+
+static void platform_window_dark_set(Platform *platform, bool is_dark) {
+    (void)platform;
+    id window = ((id(*)(id, SEL))objc_msgSend)(platform__.view, sel_registerName("window"));
+    ((void(*)(id, SEL, long))(void *)objc_msgSend)(window, sel_registerName("setOverrideUserInterfaceStyle:"), is_dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight);
 }

@@ -45,8 +45,8 @@ struct Platform_Implementation {
     bool keep_pixels_between_frames;
 
     f32 real_over_virtual_window_scale;
-    V2 real_window_size;
-    V2 real_mouse_position;
+    calc_V2 real_window_size;
+    calc_V2 real_mouse_position;
 
     void *window;
     void *memory_dc;
@@ -71,6 +71,7 @@ static void program(void) {
     static Arena frame_arena;
 
     static Platform_Implementation platform = { .base = {
+        .window_name = BASE_APP_NAME,
         .persistent_arena = &persistent_arena,
         .frame_arena = &frame_arena,
     } };
@@ -79,8 +80,8 @@ static void program(void) {
     app_start(&platform.base);
     if (!platform.base.should_quit) {
         window_procedure__platform = &platform;
-        const char *window_name = platform.base.window_name != 0 ? platform.base.window_name : "app";
-        platform.window = win32_create_window(window_name, window_procedure__);
+        platform.window = win32_create_window(platform.base.window_name, window_procedure__);
+        win32_preferences_read(frame);
 
         ShowWindow(platform.window, SW_SHOWDEFAULT);
 
@@ -118,6 +119,7 @@ static void program(void) {
             ReleaseDC(platform.window, window_dc);
         }
 
+        bool window_is_cloaked = true;
         for (Scratch frame_scratch = scratch_begin(platform.base.frame_arena); !platform.base.should_quit; scratch_end(frame_scratch)) {
             win32_process_messages(&platform.base.should_quit);
             if (platform.base.should_quit) break;
@@ -127,10 +129,10 @@ static void program(void) {
             actual_real_over_virtual_window_scale = ceilf(MAX(platform.real_window_size.y / (f32)max_virtual_height, actual_real_over_virtual_window_scale));
             assert(actual_real_over_virtual_window_scale > 0);
 
-            platform.base.frame.window_size = v2_scale(platform.real_window_size, 1.f / actual_real_over_virtual_window_scale);
+            platform.base.frame.window_size = calc_v2_scale(platform.real_window_size, 1.f / actual_real_over_virtual_window_scale);
 
             for (u64 i = 0; i < 2; i += 1) {
-                v(frame->mouse_position)[i] = v(platform.real_mouse_position)[i] * (v(frame->window_size)[i] / v(platform.real_window_size)[i]);
+                (&frame->mouse_position.x)[i] = (&platform.real_mouse_position.x)[i] * ((&frame->window_size.x)[i] / (&platform.real_window_size.x)[i]);
             }
 
             static Time_Averaged_Sampler sampler = {0};
@@ -142,9 +144,12 @@ static void program(void) {
                 sampler_init = true;
             }
             platform.base.frame.seconds_since_last_frame = (f32)time_averaged_sample_elapsed_seconds(&sampler);
+            platform.base.frame.id += 1;
 
             app_update_and_render(&platform.base);
             win32_cursor_update(&platform.base, false);
+            calc_V2 window_pixels_per_frame_pixel = { .x = platform.real_window_size.x / frame->window_size.x, .y = platform.real_window_size.y / frame->window_size.y };
+            win32_text_input_update(&platform.base, window_pixels_per_frame_pixel);
 
             i32 virtual_width = (i32)frame->window_size.x;
             i32 virtual_height = (i32)frame->window_size.y;
@@ -178,6 +183,11 @@ static void program(void) {
                 DwmFlush(); // TODO(felix): better way to "vsync"
             }
             ReleaseDC(platform.window, window_dc);
+            win32_title_bar_update(&platform.base, window_pixels_per_frame_pixel);
+            if (window_is_cloaked) {
+                win32_window_uncloak(platform.window);
+                window_is_cloaked = false;
+            }
 
             app_frame_info_reset_end_of_frame(frame);
         }

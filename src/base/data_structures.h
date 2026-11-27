@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-15
+// https://github.com/felix-u 2026-11-20
 // Public domain. NO WARRANTY - use at your own risk
 
 #if !defined(DS_H)
@@ -34,6 +34,8 @@ DS_FUNCTION ds_u32 ds_hash_fnv1a(const void *data, ds_size_t count);
 DS_FUNCTION ds_u64 ds_hash_fnv1a_64(const void *data, ds_u64 count);
 DS_FUNCTION ds_u64 ds_hash_fnv1a_64_update(ds_u64 hash, const void *data, ds_u64 count);
 DS_FUNCTION ds_u32 ds_hash_fnv1a_update(ds_u32 hash, const void *data, ds_size_t count);
+DS_FUNCTION ds_u64 ds_hash_fx_64(const void *data, ds_u64 count);
+DS_FUNCTION ds_u64 ds_hash_fx_64_update(ds_u64 hash, const void *data, ds_u64 count);
 DS_FUNCTION ds_u32 ds_hash_step_index(ds_u32 hash, int exponent, ds_u32 index);
 DS_FUNCTION void  *ds_static_buffer_allocate(void *context, void *pointer, ds_size_t old_size, ds_size_t new_size);
 
@@ -100,6 +102,31 @@ DS_FUNCTION ds_u32 ds_hash_fnv1a_update(ds_u32 hash, const void *data, ds_size_t
         hash ^= (ds_u32)bytes[i];
         hash *= 16777619u;
     }
+    return hash;
+}
+
+DS_FUNCTION ds_u64 ds_hash_fx_64(const void *data, ds_u64 count) {
+    return ds_hash_fx_64_update(0, data, count);
+}
+
+DS_FUNCTION ds_u64 ds_hash_fx_64_update(ds_u64 hash, const void *data, ds_u64 count) {
+    const unsigned char *bytes = data;
+    ds_u64 seed = 0x517cc1b727220a95ull;
+    ds_u64 word_count = count / 8;
+    for (ds_u64 w = 0; w < word_count; w += 1) {
+        const unsigned char *b = bytes + w * 8;
+        ds_u64 word = (ds_u64)b[0] | (ds_u64)b[1] << 8 | (ds_u64)b[2] << 16 | (ds_u64)b[3] << 24 | (ds_u64)b[4] << 32 | (ds_u64)b[5] << 40 | (ds_u64)b[6] << 48 | (ds_u64)b[7] << 56;
+        hash = ((hash << 5 | hash >> 59) ^ word) * seed;
+    }
+    ds_u64 tail = count;
+    for (ds_u64 i = word_count * 8; i < count; i += 1) tail = tail << 8 | bytes[i];
+    hash = ((hash << 5 | hash >> 59) ^ tail) * seed;
+
+    hash ^= hash >> 33;
+    hash *= 0xff51afd7ed558ccdull;
+    hash ^= hash >> 33;
+    hash *= 0xc4ceb9fe1a85ec53ull;
+    hash ^= hash >> 33;
     return hash;
 }
 

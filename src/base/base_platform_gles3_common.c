@@ -141,6 +141,8 @@ typedef void (*PFNGLDEBUGMESSAGECALLBACKKHRPROC)(GLDEBUGPROCKHR callback, const 
 #define GL_DEPTH_STENCIL_ATTACHMENT 0x821A
 #define GL_R8                       0x8229
 #define GL_RGBA16F                  0x881A
+#define GL_RG16UI                   0x823A
+#define GL_RG_INTEGER               0x8228
 #define GL_DEPTH24_STENCIL8         0x88F0
 #define GL_FRAMEBUFFER_COMPLETE     0x8CD5
 #define GL_COLOR_ATTACHMENT0        0x8CE0
@@ -161,6 +163,9 @@ typedef void   (*PFNGLGENRENDERBUFFERSPROC)(GLsizei n, GLuint *renderbuffers);
 typedef void   (*PFNGLGENVERTEXARRAYSPROC)(GLsizei n, GLuint *arrays);
 typedef void   (*PFNGLRENDERBUFFERSTORAGEPROC)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
 typedef void   (*PFNGLVERTEXATTRIBIPOINTERPROC)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+typedef void   (*PFNGLBLITFRAMEBUFFERPROC)(GLint source_x0, GLint source_y0, GLint source_x1, GLint source_y1, GLint destination_x0, GLint destination_y0, GLint destination_x1, GLint destination_y1, GLbitfield mask, GLenum filter);
+#define GL_READ_FRAMEBUFFER 0x8CA8
+#define GL_DRAW_FRAMEBUFFER 0x8CA9
 
 // GL_VERSION_3_1
 #define GL_UNIFORM_BUFFER                  0x8A11
@@ -231,6 +236,7 @@ typedef void (*PFNGLVERTEXATTRIBDIVISORPROC)(GLuint index, GLuint divisor);
     /* GL_VERSION_3_0 */ \
     X(PFNGLBINDBUFFERRANGEPROC, glBindBufferRange) \
     X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) \
+    X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer) \
     X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer) \
     X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) \
     X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus) \
@@ -271,6 +277,7 @@ typedef struct {
     GLuint arguments_block_index;
     bool uses_default_vertex_shader;
     GLint arguments_block_size;
+    u8 unsigned_integer_texture_slots;
 } GLES3_Shader;
 
 typedef struct {
@@ -318,6 +325,7 @@ typedef enum {
 typedef enum {
     GLES3_Command_Kind_CLEAR,
     GLES3_Command_Kind_DRAW,
+    GLES3_Command_Kind_COPY,
 } GLES3_Command_Kind;
 
 typedef struct {
@@ -325,6 +333,7 @@ typedef struct {
     bool has_target;
     u32 target_slot;
     u32 clear_color;
+    u32 copy_destination_slot;
 
     GPU_Draw draw;
     u32 shader_slot;
@@ -338,10 +347,11 @@ typedef struct {
 } GLES3_Command;
 
 typedef struct {
-    M4 transform;
-    V4 rectangle;
-    V2 target_size;
-    V2 padding;
+    calc_M4 transform;
+    calc_V4 rectangle;
+    calc_V2 target_size;
+    f32 target_y_direction;
+    f32 padding;
 } GLES3_Draw_Uniforms;
 _Static_assert(sizeof(GLES3_Draw_Uniforms) == 96, "matches the std140 layout of gpu_draw_uniforms");
 
@@ -371,6 +381,7 @@ typedef struct {
     u64 command_capacity;
 
     GLES3_Stream streams[GLES3_Stream_Kind_COUNT];
+    GLuint placeholder_textures[2];
 
     GPU_Frame_Stats stats;
 } GLES3_GPU;
@@ -404,6 +415,37 @@ static void gpu_clear(Platform *platform, GPU_Texture_Id target, u32 color) {
             .has_target = has_target,
             .target_slot = target_slot,
             .clear_color = color,
+        };
+        gles3__command_push(platform, &command);
+    } else {
+        gpu->stats.failed_draws += 1;
+    }
+}
+
+static void gpu_copy(Platform *platform, GPU_Texture_Id source, GPU_Texture_Id destination, calc_V4 rectangle) {
+    GLES3_GPU *gpu = gles3__gpu_from_platform(platform);
+    assert(gpu->is_ready);
+
+    bool copy_ok = true;
+    u32 source_slot = 0;
+    bool has_source = source != 0;
+    if (has_source) {
+        source_slot = gpu__slot_from_id(&gpu->texture_cache, source, &copy_ok);
+        copy_ok = copy_ok && !!(gpu->textures[source_slot].flags & GPU_Texture_Flag_RENDER_TARGET);
+    }
+    bool destination_ok = false;
+    u32 destination_slot = gpu__slot_from_id(&gpu->texture_cache, destination, &destination_ok);
+    copy_ok = copy_ok && destination_ok && !!(gpu->textures[destination_slot].flags & GPU_Texture_Flag_RENDER_TARGET);
+
+    if (copy_ok) {
+        if (has_source) gpu__cache_mark_used(&gpu->texture_cache, source_slot, gpu->frame_index);
+        gpu__cache_mark_used(&gpu->texture_cache, destination_slot, gpu->frame_index);
+        GLES3_Command command = {
+            .kind = GLES3_Command_Kind_COPY,
+            .has_target = has_source,
+            .target_slot = source_slot,
+            .copy_destination_slot = destination_slot,
+            .draw = { .rectangle = rectangle },
         };
         gles3__command_push(platform, &command);
     } else {
@@ -451,12 +493,12 @@ static void gpu_draw(Platform *platform, const GPU_Draw *draw) {
     bool target_ok = true;
     u32 target_slot = 0;
     bool has_target = draw->target != 0;
-    V2 target_size = platform->frame.window_size;
+    calc_V2 target_size = platform->frame.window_size;
     if (has_target) {
         target_slot = gpu__slot_from_id(&gpu->texture_cache, draw->target, &target_ok);
         const GLES3_Texture *target = &gpu->textures[target_slot];
         target_ok = target_ok && !!(target->flags & GPU_Texture_Flag_RENDER_TARGET);
-        target_size = (V2){ .x = (f32)target->width, .y = (f32)target->height };
+        target_size = (calc_V2){ .x = (f32)target->width, .y = (f32)target->height };
     }
 
     u32 instance_stride = 0;
@@ -488,20 +530,20 @@ static void gpu_draw(Platform *platform, const GPU_Draw *draw) {
         assert(!has_instances || draw->instances.size % instance_stride == 0);
         assert(!has_instances || draw->instance_count <= draw->instances.size / instance_stride);
 
-        M4 transform = draw->transform;
-        bool transform_is_zero = memcmp(&transform, &(M4){0}, sizeof transform) == 0;
-        if (transform_is_zero) {
-            f32 y_direction = has_target ? 1.f : -1.f;
-            transform.columns[0] = (V4){ .x = 2.f / target_size.x, .y = 0, .z = 0, .w = 0 };
-            transform.columns[1] = (V4){ .x = 0, .y = y_direction * 2.f / target_size.y, .z = 0, .w = 0 };
-            transform.columns[2] = (V4){ .x = 0, .y = 0, .z = 1, .w = 0 };
-            transform.columns[3] = (V4){ .x = -1, .y = -y_direction, .z = 0, .w = 1 };
-        }
+        f32 y_direction = has_target ? 1.f : -1.f;
+        calc_M4 clip_from_pixels = {0};
+        clip_from_pixels.columns[0] = (calc_V4){ .x = 2.f / target_size.x, .y = 0, .z = 0, .w = 0 };
+        clip_from_pixels.columns[1] = (calc_V4){ .x = 0, .y = y_direction * 2.f / target_size.y, .z = 0, .w = 0 };
+        clip_from_pixels.columns[2] = (calc_V4){ .x = 0, .y = 0, .z = 1, .w = 0 };
+        clip_from_pixels.columns[3] = (calc_V4){ .x = -1, .y = -y_direction, .z = 0, .w = 1 };
+        bool transform_is_zero = memcmp(&draw->transform, &(calc_M4){0}, sizeof draw->transform) == 0;
+        calc_M4 transform = transform_is_zero ? clip_from_pixels : calc_m4_mul_m4(clip_from_pixels, draw->transform);
 
         GLES3_Draw_Uniforms uniforms = {
             .transform = transform,
             .rectangle = draw->rectangle,
             .target_size = target_size,
+            .target_y_direction = y_direction,
         };
 
         GLES3_Command command = {
@@ -663,7 +705,7 @@ static GPU_Mesh_Id gpu_mesh_id(Platform *platform, const GPU_Mesh *mesh) {
     return id;
 }
 
-enum { GLES3_MAX_SHADER_STAGE_STRINGS = 5 };
+enum { GLES3_MAX_SHADER_STAGE_STRINGS = 5 + GPU_MAX_TEXTURES_PER_DRAW };
 
 typedef struct {
     const GLchar *strings[GLES3_MAX_SHADER_STAGE_STRINGS];
@@ -686,9 +728,10 @@ static GPU_Shader_Id gpu_shader_id(Platform *platform, const GPU_Shader *shader,
 
     GPU_Cache_Lookup lookup = {0};
     if (shader_ok) {
-        u64 content_hash = ds_hash_fnv1a_64(&shader->vertex_source.count, sizeof shader->vertex_source.count);
-        content_hash = ds_hash_fnv1a_64_update(content_hash, shader->vertex_source.data, shader->vertex_source.count);
-        content_hash = ds_hash_fnv1a_64_update(content_hash, shader->fragment_source.data, shader->fragment_source.count);
+        u64 content_hash = ds_hash_fx_64(&shader->vertex_source.count, sizeof shader->vertex_source.count);
+        content_hash = ds_hash_fx_64_update(content_hash, shader->vertex_source.data, shader->vertex_source.count);
+        content_hash = ds_hash_fx_64_update(content_hash, shader->fragment_source.data, shader->fragment_source.count);
+        content_hash = ds_hash_fx_64_update(content_hash, &shader->unsigned_integer_texture_slots, sizeof shader->unsigned_integer_texture_slots);
         lookup = gles3__cache_find_or_insert(gpu, &gpu->shader_cache, content_hash, true, true, &shader_ok);
     }
 
@@ -708,12 +751,21 @@ static GPU_Shader_Id gpu_shader_id(Platform *platform, const GPU_Shader *shader,
                 mat4 gpu_transform;
                 vec4 gpu_rectangle;
                 vec2 gpu_target_size;
+                float gpu_target_y_direction;
             };
-            uniform sampler2D gpu_texture_0;
-            uniform sampler2D gpu_texture_1;
-            uniform sampler2D gpu_texture_2;
-            uniform sampler2D gpu_texture_3;
         ) "\n");
+        String float_sampler_declarations[GPU_MAX_TEXTURES_PER_DRAW] = {
+            S("uniform sampler2D gpu_texture_0;\n"),
+            S("uniform sampler2D gpu_texture_1;\n"),
+            S("uniform sampler2D gpu_texture_2;\n"),
+            S("uniform sampler2D gpu_texture_3;\n"),
+        };
+        String unsigned_integer_sampler_declarations[GPU_MAX_TEXTURES_PER_DRAW] = {
+            S("uniform highp usampler2D gpu_texture_0;\n"),
+            S("uniform highp usampler2D gpu_texture_1;\n"),
+            S("uniform highp usampler2D gpu_texture_2;\n"),
+            S("uniform highp usampler2D gpu_texture_3;\n"),
+        };
         String default_vertex_source = S(STRINGIFY(
             out vec2 gpu_uv;
             void main() {
@@ -732,14 +784,19 @@ static GPU_Shader_Id gpu_shader_id(Platform *platform, const GPU_Shader *shader,
         enum { STAGE_VERTEX = 0, STAGE_FRAGMENT = 1, STAGE_COUNT = 2 };
         GLES3_Shader_Stage_Source stage_sources[STAGE_COUNT] = {0};
 
-        gles3__shader_stage_source_add(&stage_sources[STAGE_VERTEX], prelude);
+        for (u32 stage = 0; stage < STAGE_COUNT; stage += 1) {
+            gles3__shader_stage_source_add(&stage_sources[stage], prelude);
+            for (u32 slot = 0; slot < GPU_MAX_TEXTURES_PER_DRAW; slot += 1) {
+                bool is_unsigned_integer = !!((shader->unsigned_integer_texture_slots >> slot) & 1);
+                gles3__shader_stage_source_add(&stage_sources[stage], is_unsigned_integer ? unsigned_integer_sampler_declarations[slot] : float_sampler_declarations[slot]);
+            }
+        }
         if (uses_default_vertex_shader) {
             gles3__shader_stage_source_add(&stage_sources[STAGE_VERTEX], default_vertex_source);
         } else {
             gles3__shader_stage_source_add(&stage_sources[STAGE_VERTEX], line_reset);
             gles3__shader_stage_source_add(&stage_sources[STAGE_VERTEX], shader->vertex_source);
         }
-        gles3__shader_stage_source_add(&stage_sources[STAGE_FRAGMENT], prelude);
         gles3__shader_stage_source_add(&stage_sources[STAGE_FRAGMENT], fragment_output);
         if (uses_default_vertex_shader) gles3__shader_stage_source_add(&stage_sources[STAGE_FRAGMENT], default_vertex_fragment_input);
         gles3__shader_stage_source_add(&stage_sources[STAGE_FRAGMENT], line_reset);
@@ -792,7 +849,7 @@ static GPU_Shader_Id gpu_shader_id(Platform *platform, const GPU_Shader *shader,
 
         if (link_ok) {
             GLES3_Shader *gles3_shader = &gpu->shaders[lookup.slot];
-            *gles3_shader = (GLES3_Shader){ .program = program, .uses_default_vertex_shader = uses_default_vertex_shader };
+            *gles3_shader = (GLES3_Shader){ .program = program, .uses_default_vertex_shader = uses_default_vertex_shader, .unsigned_integer_texture_slots = shader->unsigned_integer_texture_slots };
 
             GLuint draw_block_index = glGetUniformBlockIndex(program, "gpu_draw_uniforms");
             if (draw_block_index != GL_INVALID_INDEX) glUniformBlockBinding(program, draw_block_index, GLES3_Uniform_Binding_DRAW);
@@ -860,17 +917,22 @@ static GPU_Texture_Id gpu_texture_id(Platform *platform, const GPU_Texture *text
             [GPU_Texture_Format_RGBA8] = GL_RGBA8,
             [GPU_Texture_Format_R8] = GL_R8,
             [GPU_Texture_Format_RGBA16F] = GL_RGBA16F,
+            [GPU_Texture_Format_RG16UI] = GL_RG16UI,
         };
         static const GLenum gl_format[GPU_Texture_Format_COUNT] = {
             [GPU_Texture_Format_RGBA8] = GL_RGBA,
             [GPU_Texture_Format_R8] = GL_RED,
             [GPU_Texture_Format_RGBA16F] = GL_RGBA,
+            [GPU_Texture_Format_RG16UI] = GL_RG_INTEGER,
         };
         static const GLenum gl_type[GPU_Texture_Format_COUNT] = {
             [GPU_Texture_Format_RGBA8] = GL_UNSIGNED_BYTE,
             [GPU_Texture_Format_R8] = GL_UNSIGNED_BYTE,
             [GPU_Texture_Format_RGBA16F] = GL_HALF_FLOAT,
+            [GPU_Texture_Format_RG16UI] = GL_UNSIGNED_SHORT,
         };
+        bool format_is_integer = texture->format == GPU_Texture_Format_RG16UI;
+        assert(!format_is_integer || (texture->filter == GPU_Texture_Filter_NEAREST && !(texture->flags & GPU_Texture_Flag_MIPMAPS)));
 
         if (description_changed) {
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -1018,22 +1080,24 @@ static void gles3__end_frame(Platform *platform) {
         glViewport(0, 0, (GLsizei)roundf(frame->window_size.x), (GLsizei)roundf(frame->window_size.y));
         glDisable(GL_SCISSOR_TEST);
         glDepthMask(GL_TRUE);
-        V4 window_clear_color = rgba_float_from_hex(platform->clear_color);
+        calc_V4 window_clear_color = {0};
+        colour_float_from_packed(platform->clear_color, &window_clear_color.x);
         glClearColor(window_clear_color.x, window_clear_color.y, window_clear_color.z, window_clear_color.w);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
         bool framebuffer_is_bound = true;
         GLuint bound_framebuffer = 0;
         GLuint bound_program = 0;
+        GLuint bound_textures[GPU_MAX_TEXTURES_PER_DRAW] = {0};
         for (u64 command_index = 0; command_index < gpu->command_count; command_index += 1) {
             const GLES3_Command *command = &gpu->commands[command_index];
 
             GLuint framebuffer = 0;
-            V2 target_size = frame->window_size;
+            calc_V2 target_size = frame->window_size;
             if (command->has_target) {
                 const GLES3_Texture *target = &gpu->textures[command->target_slot];
                 framebuffer = target->framebuffer;
-                target_size = (V2){ .x = (f32)target->width, .y = (f32)target->height };
+                target_size = (calc_V2){ .x = (f32)target->width, .y = (f32)target->height };
             }
             if (!framebuffer_is_bound || framebuffer != bound_framebuffer) {
                 glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -1046,7 +1110,8 @@ static void gles3__end_frame(Platform *platform) {
                 case GLES3_Command_Kind_CLEAR: {
                     glDisable(GL_SCISSOR_TEST);
                     glDepthMask(GL_TRUE);
-                    V4 color = rgba_float_from_hex(command->clear_color);
+                    calc_V4 color = {0};
+                    colour_float_from_packed(command->clear_color, &color.x);
                     glClearColor(color.x, color.y, color.z, color.w);
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
                 } break;
@@ -1084,21 +1149,25 @@ static void gles3__end_frame(Platform *platform) {
                         default: unreachable;
                     }
 
-                    bool has_clip = !!memcmp(&draw->clip, &(V4){0}, sizeof draw->clip);
+                    bool has_clip = !!memcmp(&draw->clip, &(calc_V4){0}, sizeof draw->clip);
                     if (has_clip) {
-                        GLint clip_width = (GLint)roundf(v4_right(draw->clip) - v4_left(draw->clip));
-                        GLint clip_height = (GLint)roundf(v4_bottom(draw->clip) - v4_top(draw->clip));
-                        f32 clip_y = command->has_target ? v4_top(draw->clip) : target_size.y - v4_bottom(draw->clip);
+                        GLint clip_width = (GLint)roundf(calc_v4_right(draw->clip) - calc_v4_left(draw->clip));
+                        GLint clip_height = (GLint)roundf(calc_v4_bottom(draw->clip) - calc_v4_top(draw->clip));
+                        f32 clip_y = command->has_target ? calc_v4_top(draw->clip) : target_size.y - calc_v4_bottom(draw->clip);
                         glEnable(GL_SCISSOR_TEST);
-                        glScissor((GLint)roundf(v4_left(draw->clip)), (GLint)roundf(clip_y), MAX(clip_width, 0), MAX(clip_height, 0));
+                        glScissor((GLint)roundf(calc_v4_left(draw->clip)), (GLint)roundf(clip_y), MAX(clip_width, 0), MAX(clip_height, 0));
                     } else {
                         glDisable(GL_SCISSOR_TEST);
                     }
 
+                    u8 unsigned_integer_texture_slots = gpu->shaders[command->shader_slot].unsigned_integer_texture_slots;
                     for (u32 unit = 0; unit < GPU_MAX_TEXTURES_PER_DRAW; unit += 1) {
-                        if (draw->textures[unit] != 0) {
+                        u32 is_unsigned_integer = (unsigned_integer_texture_slots >> unit) & 1;
+                        GLuint texture = draw->textures[unit] != 0 ? gpu->textures[command->texture_slots[unit]].texture : gpu->placeholder_textures[is_unsigned_integer];
+                        if (texture != bound_textures[unit]) {
                             glActiveTexture(GL_TEXTURE0 + unit);
-                            glBindTexture(GL_TEXTURE_2D, gpu->textures[command->texture_slots[unit]].texture);
+                            glBindTexture(GL_TEXTURE_2D, texture);
+                            bound_textures[unit] = texture;
                         }
                     }
                     glActiveTexture(GL_TEXTURE0);
@@ -1165,6 +1234,27 @@ static void gles3__end_frame(Platform *platform) {
                     }
                     gpu->stats.draw_calls += 1;
                 } break;
+                case GLES3_Command_Kind_COPY: {
+                    const GLES3_Texture *destination = &gpu->textures[command->copy_destination_slot];
+                    calc_V2 destination_size = { .x = (f32)destination->width, .y = (f32)destination->height };
+                    calc_V4 area = command->draw.rectangle;
+                    GLint left = (GLint)CLAMP(floorf(area.x), 0, MIN(target_size.x, destination_size.x));
+                    GLint right = (GLint)CLAMP(ceilf(area.z), 0, MIN(target_size.x, destination_size.x));
+                    GLint top = (GLint)CLAMP(floorf(area.y), 0, MIN(target_size.y, destination_size.y));
+                    GLint bottom = (GLint)CLAMP(ceilf(area.w), 0, MIN(target_size.y, destination_size.y));
+                    bool has_area = right > left && bottom > top;
+                    if (has_area) {
+                        GLint target_height = (GLint)roundf(target_size.y);
+                        GLint source_top = command->has_target ? top : target_height - bottom;
+                        GLint source_bottom = command->has_target ? bottom : target_height - top;
+                        GLint destination_top = command->has_target ? top : bottom;
+                        GLint destination_bottom = command->has_target ? bottom : top;
+                        glDisable(GL_SCISSOR_TEST);
+                        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination->framebuffer);
+                        glBlitFramebuffer(left, source_top, right, source_bottom, left, destination_top, right, destination_bottom, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                    }
+                    framebuffer_is_bound = false;
+                } break;
                 default: unreachable;
             }
         }
@@ -1182,12 +1272,29 @@ static void gles3__init(Platform *platform) {
     GLES3_GPU *gpu = gles3__gpu_from_platform(platform);
     Arena *persistent_arena = platform->persistent_arena;
 
-    META(embed "src/base/third_party/Inter/Inter-Regular.ttf")
-    platform->font_file = base_embedded_files_get(S("src/base/third_party/Inter/Inter-Regular.ttf"));
+    META(embed "src/base/third_party/Inter/InterVariable.ttf")
+    platform->font_file = base_embedded_files_get(S("src/base/third_party/Inter/InterVariable.ttf"));
     ensure(platform->font_file.count > 0);
+    META(embed "src/base/third_party/Inter/InterVariable-Italic.ttf")
+    platform->font_file_italic = base_embedded_files_get(S("src/base/third_party/Inter/InterVariable-Italic.ttf"));
+    ensure(platform->font_file_italic.count > 0);
 
     glGenVertexArrays(1, &gpu->vertex_array);
     glBindVertexArray(gpu->vertex_array);
+
+    {
+        static const u8 float_pixel[4] = {0};
+        static const u16 unsigned_integer_pixel[2] = {0};
+        glGenTextures(2, gpu->placeholder_textures);
+        for (u32 is_unsigned_integer = 0; is_unsigned_integer < 2; is_unsigned_integer += 1) {
+            glBindTexture(GL_TEXTURE_2D, gpu->placeholder_textures[is_unsigned_integer]);
+            if (is_unsigned_integer) glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16UI, 1, 1, 0, GL_RG_INTEGER, GL_UNSIGNED_SHORT, unsigned_integer_pixel);
+            else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, float_pixel);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
 
     static const GLenum stream_targets[GLES3_Stream_Kind_COUNT] = {
         [GLES3_Stream_Kind_VERTEX] = GL_ARRAY_BUFFER,
