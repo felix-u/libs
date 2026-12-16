@@ -2,6 +2,12 @@
 
 A C11 base layer and accompanying app template.
 
+| Light | Dark |
+|---|---|
+| <img src="https://github.com/user-attachments/assets/092dcbe8-4f3a-4190-a681-cb5cfb644ede" /> | <img src="https://github.com/user-attachments/assets/336bea01-1568-4510-9fad-98d3b607d91e" /> |
+
+
+
 Currently only tested on Windows, compiling natively and for web. Assumes an MSVC toolchain (can be installed with something like [PortableBuildTools](https://github.com/Data-Oriented-House/PortableBuildTools)) and the following file structure:
 
 ```
