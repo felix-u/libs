@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-26
+// https://github.com/felix-u 2026-12-23
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(TEXT_INPUT_H)
@@ -146,9 +146,16 @@ static text_input__Codepoint text_input__codepoint_at(const text_input_Text *tex
     int lead = text_input__byte(text, offset);
     unsigned length = 1;
     unsigned codepoint = (unsigned)lead;
-    if (lead >= 0xf0 && lead < 0xf8) { length = 4; codepoint = (unsigned)lead & 0x07; }
-    else if (lead >= 0xe0) { length = 3; codepoint = (unsigned)lead & 0x0f; }
-    else if (lead >= 0xc0) { length = 2; codepoint = (unsigned)lead & 0x1f; }
+    if (lead >= 0xf0 && lead < 0xf8) {
+        length = 4;
+        codepoint = (unsigned)lead & 0x07;
+    } else if (lead >= 0xe0) {
+        length = 3;
+        codepoint = (unsigned)lead & 0x0f;
+    } else if (lead >= 0xc0) {
+        length = 2;
+        codepoint = (unsigned)lead & 0x1f;
+    }
 
     _Bool is_valid = lead >= 0 && (lead < 0x80 || lead >= 0xc0) && lead < 0xf8;
     for (unsigned i = 1; i < length && is_valid; i += 1) {

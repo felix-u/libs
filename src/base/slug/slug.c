@@ -1,10 +1,10 @@
 // GLSL ES 3.0 port of Eric Lengyel's Slug reference shaders (https://github.com/EricLengyel/Slug). MIT License, see LICENSE in this directory.
 
 static const char slug_vertex_shader_source[] = STRINGIFY(
-    layout(location = 8) in vec4 glyph_em_bounds;
-    layout(location = 9) in vec4 glyph_placement;
-    layout(location = 10) in vec4 glyph_band_location;
-    layout(location = 11) in vec4 glyph_band_transform;
+    layout(location = 4) in vec4 glyph_em_bounds;
+    layout(location = 5) in vec4 glyph_placement;
+    layout(location = 6) in vec4 glyph_band_location;
+    layout(location = 7) in vec4 glyph_band_transform;
 
     out vec2 slug_render_coordinate;
     flat out vec4 slug_band_transform;
@@ -77,7 +77,10 @@ static const char slug_fragment_shader_source[] = BASE_GLSL_ROUNDED_RECTANGLE ST
         float d = sqrt(max(b.y * b.y - a.y * p12.y, 0.0));
         float t1 = (b.y - d) * ra;
         float t2 = (b.y + d) * ra;
-        if (abs(a.y) < 1.0 / 65536.0) { t1 = p12.y * rb; t2 = t1; }
+        if (abs(a.y) < 1.0 / 65536.0) {
+            t1 = p12.y * rb;
+            t2 = t1;
+        }
         return vec2((a.x * t1 - b.x * 2.0) * t1 + p12.x, (a.x * t2 - b.x * 2.0) * t2 + p12.x);
     }
 
@@ -89,7 +92,10 @@ static const char slug_fragment_shader_source[] = BASE_GLSL_ROUNDED_RECTANGLE ST
         float d = sqrt(max(b.x * b.x - a.x * p12.x, 0.0));
         float t1 = (b.x - d) * ra;
         float t2 = (b.x + d) * ra;
-        if (abs(a.x) < 1.0 / 65536.0) { t1 = p12.x * rb; t2 = t1; }
+        if (abs(a.x) < 1.0 / 65536.0) {
+            t1 = p12.x * rb;
+            t2 = t1;
+        }
         return vec2((a.y * t1 - b.y * 2.0) * t1 + p12.y, (a.y * t2 - b.y * 2.0) * t2 + p12.y);
     }
 

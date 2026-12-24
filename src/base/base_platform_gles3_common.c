@@ -281,6 +281,7 @@ typedef struct {
 } GLES3_Shader;
 
 typedef struct {
+    u64 content_hash;
     bool is_streamed;
     u64 stream_frame;
     u64 stream_vertices_offset;
@@ -304,6 +305,8 @@ typedef struct {
     GPU_Texture_Format format;
     GPU_Texture_Flags flags;
     u64 byte_size;
+    u64 pixels_version;
+    u64 last_requested_frame;
 } GLES3_Texture;
 
 typedef struct {
@@ -326,6 +329,7 @@ typedef enum {
     GLES3_Command_Kind_CLEAR,
     GLES3_Command_Kind_DRAW,
     GLES3_Command_Kind_COPY,
+    GLES3_Command_Kind_READ,
 } GLES3_Command_Kind;
 
 typedef struct {
@@ -334,6 +338,7 @@ typedef struct {
     u32 target_slot;
     u32 clear_color;
     u32 copy_destination_slot;
+    void *read_destination;
 
     GPU_Draw draw;
     u32 shader_slot;
@@ -351,7 +356,7 @@ typedef struct {
     calc_V4 rectangle;
     calc_V2 target_size;
     f32 target_y_direction;
-    f32 padding;
+    u32 padding;
 } GLES3_Draw_Uniforms;
 _Static_assert(sizeof(GLES3_Draw_Uniforms) == 96, "matches the std140 layout of gpu_draw_uniforms");
 
@@ -384,8 +389,12 @@ typedef struct {
     GLuint placeholder_textures[2];
 
     GPU_Frame_Stats stats;
+    u64 presented_frame_hash;
+    u32 presented_frame_count;
+    bool has_read_this_frame;
 } GLES3_GPU;
 
+static bool gles3__context_is_lost(void);
 static GLES3_GPU *gles3__gpu_from_platform(Platform *platform);
 
 static void gles3__command_push(Platform *platform, const GLES3_Command *command) {
@@ -453,6 +462,31 @@ static void gpu_copy(Platform *platform, GPU_Texture_Id source, GPU_Texture_Id d
     }
 }
 
+static void gpu_read_pixels_rgba8_at_frame_end(Platform *platform, GPU_Texture_Id source, calc_V4 rectangle, void *rows_top_first) {
+    GLES3_GPU *gpu = gles3__gpu_from_platform(platform);
+    assert(gpu->is_ready);
+
+    bool source_ok = false;
+    u32 source_slot = gpu__slot_from_id(&gpu->texture_cache, source, &source_ok);
+    source_ok = source_ok && !!(gpu->textures[source_slot].flags & GPU_Texture_Flag_RENDER_TARGET);
+    source_ok = source_ok && gpu->textures[source_slot].format == GPU_Texture_Format_RGBA8;
+
+    if (source_ok) {
+        gpu__cache_mark_used(&gpu->texture_cache, source_slot, gpu->frame_index);
+        GLES3_Command command = {
+            .kind = GLES3_Command_Kind_READ,
+            .has_target = true,
+            .target_slot = source_slot,
+            .read_destination = rows_top_first,
+            .draw = { .rectangle = rectangle },
+        };
+        gles3__command_push(platform, &command);
+        gpu->has_read_this_frame = true;
+    } else {
+        gpu->stats.failed_draws += 1;
+    }
+}
+
 static u64 gles3__stream_push(Arena *frame_arena, GLES3_Stream *stream, const void *data, u64 size, u64 alignment) {
     u64 offset = (stream->size + alignment - 1) / alignment * alignment;
     u64 new_size = offset + size;
@@ -505,7 +539,8 @@ static void gpu_draw(Platform *platform, const GPU_Draw *draw) {
     for (u32 i = 0; i < GPU_MAX_INSTANCE_ATTRIBUTES; i += 1) instance_stride += gpu_vertex_format_size[draw->instance_attributes[i]];
     bool instances_ok = draw->instances.size == 0 || instance_stride > 0;
 
-    bool draw_ok = shader_ok && mesh_ok && textures_ok && target_ok && instances_ok;
+    bool shader_was_linked = gpu->shaders[shader_slot].program != 0;
+    bool draw_ok = shader_ok && shader_was_linked && mesh_ok && textures_ok && target_ok && instances_ok;
     if (draw_ok) {
         const GLES3_Shader *shader = &gpu->shaders[shader_slot];
         bool shader_has_arguments = shader->arguments_block_index != GL_INVALID_INDEX;
@@ -537,7 +572,7 @@ static void gpu_draw(Platform *platform, const GPU_Draw *draw) {
         clip_from_pixels.columns[2] = (calc_V4){ .x = 0, .y = 0, .z = 1, .w = 0 };
         clip_from_pixels.columns[3] = (calc_V4){ .x = -1, .y = -y_direction, .z = 0, .w = 1 };
         bool transform_is_zero = memcmp(&draw->transform, &(calc_M4){0}, sizeof draw->transform) == 0;
-        calc_M4 transform = transform_is_zero ? clip_from_pixels : calc_m4_mul_m4(clip_from_pixels, draw->transform);
+        calc_M4 transform = transform_is_zero ? clip_from_pixels : calc_m4_mul_m4_column_major(clip_from_pixels, draw->transform);
 
         GLES3_Draw_Uniforms uniforms = {
             .transform = transform,
@@ -557,6 +592,8 @@ static void gpu_draw(Platform *platform, const GPU_Draw *draw) {
             .instance_stride = instance_stride,
         };
         memcpy(command.texture_slots, texture_slots, sizeof texture_slots);
+        bool derives_bounds = memcmp(&draw->bounds, &(calc_V4){0}, sizeof draw->bounds) == 0 && shader->uses_default_vertex_shader && transform_is_zero;
+        if (derives_bounds) command.draw.bounds = draw->rectangle;
         command.draw.arguments.data = 0;
         command.draw.instances.data = 0;
 
@@ -645,8 +682,9 @@ static GPU_Mesh_Id gpu_mesh_id(Platform *platform, const GPU_Mesh *mesh) {
     bool lookup_ok = mesh->vertices.size > 0 && vertex_stride > 0 && (mesh->indices.size == 0 || index_size > 0);
 
     GPU_Cache_Lookup lookup = {0};
+    u64 content_hash = 0;
     if (lookup_ok) {
-        u64 content_hash = ds_hash_fnv1a_64(mesh->vertices.data, mesh->vertices.size);
+        content_hash = ds_hash_fnv1a_64(mesh->vertices.data, mesh->vertices.size);
         content_hash = ds_hash_fnv1a_64_update(content_hash, mesh->indices.data, mesh->indices.size);
         content_hash = ds_hash_fnv1a_64_update(content_hash, mesh->vertex_attributes, sizeof mesh->vertex_attributes);
         content_hash = ds_hash_fnv1a_64_update(content_hash, &mesh->index_format, sizeof mesh->index_format);
@@ -686,6 +724,7 @@ static GPU_Mesh_Id gpu_mesh_id(Platform *platform, const GPU_Mesh *mesh) {
         }
 
         if (!lookup.was_found) {
+            gles3_mesh->content_hash = content_hash;
             gles3_mesh->vertex_count = (u32)(mesh->vertices.size / vertex_stride);
             gles3_mesh->index_count = index_size > 0 ? (u32)(mesh->indices.size / index_size) : 0;
             gles3_mesh->vertex_stride = vertex_stride;
@@ -847,8 +886,9 @@ static GPU_Shader_Id gpu_shader_id(Platform *platform, const GPU_Shader *shader,
         }
         for (u32 stage = 0; stage < STAGE_COUNT; stage += 1) glDeleteShader(stage_shaders[stage]);
 
-        if (link_ok) {
-            GLES3_Shader *gles3_shader = &gpu->shaders[lookup.slot];
+        GLES3_Shader *gles3_shader = &gpu->shaders[lookup.slot];
+        bool context_is_lost = gles3__context_is_lost();
+        if (link_ok && !context_is_lost) {
             *gles3_shader = (GLES3_Shader){ .program = program, .uses_default_vertex_shader = uses_default_vertex_shader, .unsigned_integer_texture_slots = shader->unsigned_integer_texture_slots };
 
             GLuint draw_block_index = glGetUniformBlockIndex(program, "gpu_draw_uniforms");
@@ -863,7 +903,10 @@ static GPU_Shader_Id gpu_shader_id(Platform *platform, const GPU_Shader *shader,
             static const char *sampler_names[GPU_MAX_TEXTURES_PER_DRAW] = { "gpu_texture_0", "gpu_texture_1", "gpu_texture_2", "gpu_texture_3" };
             glUseProgram(program);
             for (GLint unit = 0; unit < GPU_MAX_TEXTURES_PER_DRAW; unit += 1) glUniform1i(glGetUniformLocation(program, sampler_names[unit]), unit);
-        } else {
+            context_is_lost = gles3__context_is_lost();
+        }
+        if (context_is_lost) *gles3_shader = (GLES3_Shader){0};
+        else if (!link_ok) {
             glDeleteProgram(program);
             gpu__cache_remove(&gpu->shader_cache, lookup.slot);
             shader_ok = false;
@@ -973,7 +1016,7 @@ static GPU_Texture_Id gpu_texture_id(Platform *platform, const GPU_Texture *text
                     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, gles3_texture->depth_buffer);
                 }
 
-                ensure(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+                ensure(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE || gles3__context_is_lost());
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
             }
 
@@ -999,6 +1042,23 @@ static GPU_Texture_Id gpu_texture_id(Platform *platform, const GPU_Texture *text
             if (has_pixels) gpu->stats.bytes_uploaded += (u64)texture->width * texture->height * bytes_per_pixel;
         }
 
+        bool pixels_changed = has_pixels && !description_changed && gles3_texture->pixels_version != texture->pixels_version;
+        if (pixels_changed) {
+            bool was_requested_this_frame = gles3_texture->last_requested_frame == gpu->frame_index;
+            assert(!was_requested_this_frame && "draws run at the end of the frame, so earlier draws would show the new pixels");
+
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)pixels_per_row);
+            glBindTexture(GL_TEXTURE_2D, gles3_texture->texture);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)texture->width, (GLsizei)texture->height, gl_format[texture->format], gl_type[texture->format], texture->pixels.data);
+            bool has_mipmaps = !!(texture->flags & GPU_Texture_Flag_MIPMAPS);
+            if (has_mipmaps) glGenerateMipmap(GL_TEXTURE_2D);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            gpu->stats.bytes_uploaded += (u64)texture->width * texture->height * bytes_per_pixel;
+        }
+        if (has_pixels) gles3_texture->pixels_version = texture->pixels_version;
+        gles3_texture->last_requested_frame = gpu->frame_index;
+
         id = gpu__id_from_slot(&gpu->texture_cache, lookup.slot);
     }
 
@@ -1011,6 +1071,7 @@ static void gles3__begin_frame(Platform *platform) {
     gpu->frame_index += 1;
     gpu->commands = 0;
     gpu->command_count = 0;
+    gpu->has_read_this_frame = false;
     gpu->command_capacity = 0;
     for (u32 kind = 0; kind < GLES3_Stream_Kind_COUNT; kind += 1) {
         gpu->streams[kind].data = 0;
@@ -1028,6 +1089,8 @@ static void gles3__set_vertex_attribute(GLuint location, GPU_Vertex_Format forma
         [GPU_Vertex_Format_F32X4] = 4,
         [GPU_Vertex_Format_U8X4_NORMALISED] = 4,
         [GPU_Vertex_Format_U32X1] = 1,
+        [GPU_Vertex_Format_U32X2] = 2,
+        [GPU_Vertex_Format_U32X4] = 4,
     };
     const void *pointer = (const void *)size_t_from_u64(offset);
     switch (format) {
@@ -1037,7 +1100,7 @@ static void gles3__set_vertex_attribute(GLuint location, GPU_Vertex_Format forma
         case GPU_Vertex_Format_U8X4_NORMALISED: {
             glVertexAttribPointer(location, component_count[format], GL_UNSIGNED_BYTE, GL_TRUE, (GLsizei)stride, pointer);
         } break;
-        case GPU_Vertex_Format_U32X1: {
+        case GPU_Vertex_Format_U32X1: case GPU_Vertex_Format_U32X2: case GPU_Vertex_Format_U32X4: {
             glVertexAttribIPointer(location, component_count[format], GL_UNSIGNED_INT, (GLsizei)stride, pointer);
         } break;
         default: unreachable;
@@ -1045,12 +1108,184 @@ static void gles3__set_vertex_attribute(GLuint location, GPU_Vertex_Format forma
     glVertexAttribDivisor(location, divisor);
 }
 
-static void gles3__end_frame(Platform *platform) {
+static bool gles3__end_frame(Platform *platform) {
     GLES3_GPU *gpu = gles3__gpu_from_platform(platform);
     App_Frame_Info *frame = &platform->frame;
 
-    bool should_render = frame->window_size.x > 0 && frame->window_size.y > 0;
+    u64 frame_hash = ds_hash_fx_64(&frame->window_size, sizeof frame->window_size);
+    frame_hash = ds_hash_fx_64_update(frame_hash, &platform->clear_color, sizeof platform->clear_color);
+    typedef struct {
+        u32 kind;
+        u32 has_target;
+        u32 target_slot;
+        u32 clear_color;
+        u32 copy_destination_slot;
+        u32 shader_slot;
+        u32 has_mesh;
+        u32 mesh_slot;
+        u32 texture_slots[GPU_MAX_TEXTURES_PER_DRAW];
+        u32 instance_stride;
+        u32 instance_count;
+        u32 fixed_state;
+        u32 cull_mode;
+        calc_V4 clip;
+        calc_V4 rectangle;
+        calc_V4 bounds;
+        u64 uniforms_offset;
+        u64 arguments_offset;
+        u64 arguments_size;
+        u64 mesh_content_hash;
+        u64 instances_size;
+        u64 texture_pixels_versions[GPU_MAX_TEXTURES_PER_DRAW];
+        GPU_Vertex_Format instance_attributes[GPU_MAX_INSTANCE_ATTRIBUTES];
+        u8 padding[4];
+    } Hashed_Command;
+    _Static_assert(sizeof(Hashed_Command) == 200, "no padding, so equal commands hash equally");
+    for (u64 command_index = 0; command_index < gpu->command_count; command_index += 1) {
+        const GLES3_Command *command = &gpu->commands[command_index];
+        const GPU_Draw *draw = &command->draw;
+        Hashed_Command hashed = {
+            .kind = (u32)command->kind,
+            .has_target = command->has_target,
+            .target_slot = command->target_slot,
+            .clear_color = command->clear_color,
+            .copy_destination_slot = command->copy_destination_slot,
+            .shader_slot = command->shader_slot,
+            .has_mesh = command->has_mesh,
+            .mesh_slot = command->mesh_slot,
+            .instance_stride = command->instance_stride,
+            .instance_count = draw->instance_count,
+            .fixed_state = (u32)draw->topology | ((u32)draw->blend_mode << 8) | ((u32)draw->depth_test << 16) | ((u32)draw->depth_write << 24),
+            .cull_mode = draw->cull_mode,
+            .clip = draw->clip,
+            .rectangle = draw->rectangle,
+            .bounds = draw->bounds,
+            .uniforms_offset = command->uniforms_offset,
+            .arguments_offset = command->arguments_offset,
+            .arguments_size = draw->arguments.size,
+            .mesh_content_hash = command->has_mesh ? gpu->meshes[command->mesh_slot].content_hash : 0,
+            .instances_size = draw->instances.size,
+        };
+        memcpy(hashed.texture_slots, command->texture_slots, sizeof hashed.texture_slots);
+        for (u32 i = 0; i < GPU_MAX_TEXTURES_PER_DRAW; i += 1) hashed.texture_pixels_versions[i] = gpu->textures[command->texture_slots[i]].pixels_version;
+        memcpy(hashed.instance_attributes, draw->instance_attributes, sizeof hashed.instance_attributes);
+        frame_hash = ds_hash_fx_64_update(frame_hash, &hashed, sizeof hashed);
+        u8 *instance_bytes = gpu->streams[GLES3_Stream_Kind_VERTEX].data + command->instances_offset;
+        if (draw->instances.size > 0) frame_hash = ds_hash_fx_64_update(frame_hash, instance_bytes, draw->instances.size);
+    }
+    GLES3_Stream *uniform_stream = &gpu->streams[GLES3_Stream_Kind_UNIFORM];
+    frame_hash = ds_hash_fx_64_update(frame_hash, uniform_stream->data, uniform_stream->size);
+    bool frame_is_unchanged = frame_hash == gpu->presented_frame_hash;
+
+    bool should_render = frame->window_size.x > 0 && frame->window_size.y > 0 && (!frame_is_unchanged || gpu->has_read_this_frame);
     if (should_render) {
+        gpu->presented_frame_hash = frame_hash;
+        gpu->presented_frame_count += 1;
+        {
+            typedef struct {
+                u32 first_command;
+                u32 last_command;
+                u32 command_count;
+                u32 instance_count;
+                calc_V4 bounds;
+                bool has_bounds;
+                bool is_barrier;
+            } Batch;
+
+            u64 command_count = gpu->command_count;
+            Batch *batches = arena_make(platform->frame_arena, size_t_from_u64(MAX(command_count, 1)), Batch);
+            u32 *next_command_in_batch = arena_make(platform->frame_arena, size_t_from_u64(MAX(command_count, 1)), u32);
+            u32 batch_count = 0;
+            u32 segment_first_batch = 0;
+            const u8 *uniform_data = gpu->streams[GLES3_Stream_Kind_UNIFORM].data;
+            for (u32 command_index = 0; command_index < (u32)command_count; command_index += 1) {
+                const GLES3_Command *command = &gpu->commands[command_index];
+                const GPU_Draw *draw = &command->draw;
+                next_command_in_batch[command_index] = UINT32_MAX;
+
+                bool is_draw = command->kind == GLES3_Command_Kind_DRAW;
+                bool has_instances = is_draw && draw->instances.size > 0;
+                u32 instance_count = draw->instance_count;
+                if (instance_count == 0) instance_count = has_instances ? (u32)(draw->instances.size / command->instance_stride) : 1;
+
+                calc_V4 bounds = draw->bounds;
+                bool has_bounds = is_draw && memcmp(&bounds, &(calc_V4){0}, sizeof bounds) != 0;
+                bool has_clip = memcmp(&draw->clip, &(calc_V4){0}, sizeof draw->clip) != 0;
+                if (has_bounds && has_clip) {
+                    bounds = (calc_V4){ .x = MAX(bounds.x, draw->clip.x), .y = MAX(bounds.y, draw->clip.y), .z = MIN(bounds.z, draw->clip.z), .w = MIN(bounds.w, draw->clip.w) };
+                }
+
+                bool is_barrier = !is_draw || !has_bounds || draw->depth_test != GPU_Depth_Test_NONE;
+                bool can_join = !is_barrier && has_instances;
+                u32 joined_batch = UINT32_MAX;
+                bool is_blocked = is_barrier;
+                for (u32 candidate = batch_count; candidate > segment_first_batch && joined_batch == UINT32_MAX && !is_blocked; candidate -= 1) {
+                    Batch *batch = &batches[candidate - 1];
+                    const GLES3_Command *first = &gpu->commands[batch->first_command];
+                    bool same_target = first->has_target == command->has_target && first->target_slot == command->target_slot;
+                    bool matches = can_join && !batch->is_barrier && first->kind == GLES3_Command_Kind_DRAW && same_target;
+                    matches = matches && first->shader_slot == command->shader_slot && first->has_mesh == command->has_mesh && first->mesh_slot == command->mesh_slot;
+                    matches = matches && memcmp(first->texture_slots, command->texture_slots, sizeof command->texture_slots) == 0;
+                    matches = matches && memcmp(&first->draw.clip, &draw->clip, sizeof draw->clip) == 0 && memcmp(&first->draw.transform, &draw->transform, sizeof draw->transform) == 0;
+                    matches = matches && first->draw.topology == draw->topology && first->draw.blend_mode == draw->blend_mode && first->draw.cull_mode == draw->cull_mode && first->draw.depth_write == draw->depth_write;
+                    matches = matches && memcmp(first->draw.instance_attributes, draw->instance_attributes, sizeof draw->instance_attributes) == 0 && first->instance_stride == command->instance_stride;
+                    matches = matches && (first->draw.instances.size > 0) == has_instances;
+                    matches = matches && memcmp(&first->draw.rectangle, &draw->rectangle, sizeof draw->rectangle) == 0;
+                    matches = matches && first->draw.arguments.size == draw->arguments.size;
+                    matches = matches && (draw->arguments.size == 0 || memcmp(uniform_data + first->arguments_offset, uniform_data + command->arguments_offset, size_t_from_u64(draw->arguments.size)) == 0);
+                    bool overlaps = !batch->has_bounds || (bounds.x < batch->bounds.z && batch->bounds.x < bounds.z && bounds.y < batch->bounds.w && batch->bounds.y < bounds.w);
+                    if (matches) joined_batch = candidate - 1;
+                    is_blocked = !matches && overlaps;
+                }
+
+                if (joined_batch != UINT32_MAX) {
+                    Batch *batch = &batches[joined_batch];
+                    next_command_in_batch[batch->last_command] = command_index;
+                    batch->last_command = command_index;
+                    batch->command_count += 1;
+                    batch->instance_count += instance_count;
+                    batch->bounds = (calc_V4){ .x = MIN(batch->bounds.x, bounds.x), .y = MIN(batch->bounds.y, bounds.y), .z = MAX(batch->bounds.z, bounds.z), .w = MAX(batch->bounds.w, bounds.w) };
+                } else {
+                    batches[batch_count] = (Batch){
+                        .first_command = command_index,
+                        .last_command = command_index,
+                        .command_count = 1,
+                        .instance_count = instance_count,
+                        .bounds = bounds,
+                        .has_bounds = has_bounds,
+                        .is_barrier = is_barrier,
+                    };
+                    batch_count += 1;
+                    if (is_barrier) segment_first_batch = batch_count;
+                }
+            }
+
+            GLES3_Command *batched_commands = arena_make(platform->frame_arena, size_t_from_u64(MAX(batch_count, 1)), GLES3_Command);
+            for (u32 batch_index = 0; batch_index < batch_count; batch_index += 1) {
+                const Batch *batch = &batches[batch_index];
+                GLES3_Command merged = gpu->commands[batch->first_command];
+                if (batch->command_count > 1) {
+                    u64 instance_bytes = (u64)batch->instance_count * merged.instance_stride;
+                    u8 *instance_data = arena_make(platform->frame_arena, size_t_from_u64(instance_bytes), u8);
+                    u64 instance_used = 0;
+                    for (u32 member = batch->first_command; member != UINT32_MAX; member = next_command_in_batch[member]) {
+                        const GLES3_Command *member_command = &gpu->commands[member];
+                        u64 size = member_command->draw.instances.size;
+                        if (member_command->draw.instance_count > 0) size = (u64)member_command->draw.instance_count * member_command->instance_stride;
+                        memcpy(instance_data + instance_used, gpu->streams[GLES3_Stream_Kind_VERTEX].data + member_command->instances_offset, size_t_from_u64(size));
+                        instance_used += size;
+                    }
+                    merged.instances_offset = gles3__stream_push(platform->frame_arena, &gpu->streams[GLES3_Stream_Kind_VERTEX], instance_data, instance_bytes, 16);
+                    merged.draw.instances.size = instance_bytes;
+                    merged.draw.instance_count = batch->instance_count;
+                }
+                batched_commands[batch_index] = merged;
+            }
+            gpu->commands = batched_commands;
+            gpu->command_count = batch_count;
+            gpu->command_capacity = batch_count;
+        }
+
         glBindVertexArray(gpu->vertex_array);
         for (u32 kind = 0; kind < GLES3_Stream_Kind_COUNT; kind += 1) {
             GLES3_Stream *stream = &gpu->streams[kind];
@@ -1085,10 +1320,40 @@ static void gles3__end_frame(Platform *platform) {
         glClearColor(window_clear_color.x, window_clear_color.y, window_clear_color.z, window_clear_color.w);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
+        // TODO(felix): Measure performance impact on a mobile browser.
+        enum { STATE_UNKNOWN = 0xff, ATTRIBUTE_LOCATION_COUNT = GPU_MAX_VERTEX_ATTRIBUTES + GPU_MAX_INSTANCE_ATTRIBUTES, UNIFORM_BINDING_COUNT = 2 };
+        typedef struct {
+            GLuint buffer;
+            u32 stride;
+            u64 offset;
+            GLuint divisor;
+            GPU_Vertex_Format format;
+            bool is_known;
+        } Bound_Attribute;
+        typedef struct {
+            u64 offset;
+            u64 size;
+            bool is_known;
+        } Bound_Uniform_Range;
+
         bool framebuffer_is_bound = true;
         GLuint bound_framebuffer = 0;
         GLuint bound_program = 0;
         GLuint bound_textures[GPU_MAX_TEXTURES_PER_DRAW] = {0};
+        u8 bound_active_texture_unit = STATE_UNKNOWN;
+        u8 bound_blend_mode = STATE_UNKNOWN;
+        u8 bound_depth_test = STATE_UNKNOWN;
+        u8 bound_depth_write = 1;
+        u8 bound_cull_mode = STATE_UNKNOWN;
+        u8 bound_scissor_is_enabled = 0;
+        GLint bound_scissor_box[4] = { -1, -1, -1, -1 };
+        GLuint bound_array_buffer = 0;
+        bool array_buffer_is_known = false;
+        GLuint bound_index_buffer = 0;
+        bool index_buffer_is_known = false;
+        Bound_Attribute bound_attributes[ATTRIBUTE_LOCATION_COUNT] = {0};
+        Bound_Uniform_Range bound_uniform_ranges[UNIFORM_BINDING_COUNT] = {0};
+        GLuint uniform_buffer = gpu->streams[GLES3_Stream_Kind_UNIFORM].buffer;
         for (u64 command_index = 0; command_index < gpu->command_count; command_index += 1) {
             const GLES3_Command *command = &gpu->commands[command_index];
 
@@ -1108,8 +1373,10 @@ static void gles3__end_frame(Platform *platform) {
 
             switch (command->kind) {
                 case GLES3_Command_Kind_CLEAR: {
-                    glDisable(GL_SCISSOR_TEST);
-                    glDepthMask(GL_TRUE);
+                    if (bound_scissor_is_enabled != 0) glDisable(GL_SCISSOR_TEST);
+                    bound_scissor_is_enabled = 0;
+                    if (bound_depth_write != 1) glDepthMask(GL_TRUE);
+                    bound_depth_write = 1;
                     calc_V4 color = {0};
                     colour_float_from_packed(command->clear_color, &color.x);
                     glClearColor(color.x, color.y, color.z, color.w);
@@ -1117,100 +1384,129 @@ static void gles3__end_frame(Platform *platform) {
                 } break;
                 case GLES3_Command_Kind_DRAW: {
                     const GPU_Draw *draw = &command->draw;
+                    const GLES3_Shader *shader = &gpu->shaders[command->shader_slot];
 
-                    GLuint program = gpu->shaders[command->shader_slot].program;
-                    if (program != bound_program) {
-                        glUseProgram(program);
-                        bound_program = program;
+                    if (shader->program != bound_program) {
+                        glUseProgram(shader->program);
+                        bound_program = shader->program;
                         gpu->stats.program_changes += 1;
                     }
 
-                    switch (draw->blend_mode) {
-                        case GPU_Blend_Mode_ALPHA: glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); break;
-                        case GPU_Blend_Mode_PREMULTIPLIED_ALPHA: glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
-                        case GPU_Blend_Mode_ADDITIVE: glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); break;
-                        case GPU_Blend_Mode_NONE: glDisable(GL_BLEND); break;
-                        default: unreachable;
+                    if (draw->blend_mode != bound_blend_mode) {
+                        switch (draw->blend_mode) {
+                            case GPU_Blend_Mode_ALPHA: glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); break;
+                            case GPU_Blend_Mode_PREMULTIPLIED_ALPHA: glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+                            case GPU_Blend_Mode_ADDITIVE: glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); break;
+                            case GPU_Blend_Mode_NONE: glDisable(GL_BLEND); break;
+                            default: unreachable;
+                        }
+                        bound_blend_mode = draw->blend_mode;
                     }
 
-                    bool has_depth_test = draw->depth_test != GPU_Depth_Test_NONE;
-                    if (has_depth_test) {
-                        glEnable(GL_DEPTH_TEST);
-                        glDepthFunc(gl_depth_function[draw->depth_test]);
-                    } else {
-                        glDisable(GL_DEPTH_TEST);
+                    if (draw->depth_test != bound_depth_test) {
+                        bool has_depth_test = draw->depth_test != GPU_Depth_Test_NONE;
+                        if (has_depth_test) {
+                            glEnable(GL_DEPTH_TEST);
+                            glDepthFunc(gl_depth_function[draw->depth_test]);
+                        } else {
+                            glDisable(GL_DEPTH_TEST);
+                        }
+                        bound_depth_test = draw->depth_test;
                     }
-                    glDepthMask(draw->depth_write ? GL_TRUE : GL_FALSE);
+                    u8 depth_write = draw->depth_write ? 1 : 0;
+                    if (depth_write != bound_depth_write) {
+                        glDepthMask(draw->depth_write ? GL_TRUE : GL_FALSE);
+                        bound_depth_write = depth_write;
+                    }
 
-                    switch (draw->cull_mode) {
-                        case GPU_Cull_Mode_NONE: glDisable(GL_CULL_FACE); break;
-                        case GPU_Cull_Mode_BACK: glEnable(GL_CULL_FACE); glCullFace(GL_BACK); break;
-                        case GPU_Cull_Mode_FRONT: glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); break;
-                        default: unreachable;
+                    if (draw->cull_mode != bound_cull_mode) {
+                        switch (draw->cull_mode) {
+                            case GPU_Cull_Mode_NONE: glDisable(GL_CULL_FACE); break;
+                            case GPU_Cull_Mode_BACK: glEnable(GL_CULL_FACE); glCullFace(GL_BACK); break;
+                            case GPU_Cull_Mode_FRONT: glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); break;
+                            default: unreachable;
+                        }
+                        bound_cull_mode = draw->cull_mode;
                     }
 
                     bool has_clip = !!memcmp(&draw->clip, &(calc_V4){0}, sizeof draw->clip);
+                    u8 scissor_is_enabled = has_clip ? 1 : 0;
+                    if (scissor_is_enabled != bound_scissor_is_enabled) {
+                        if (has_clip) glEnable(GL_SCISSOR_TEST);
+                        else glDisable(GL_SCISSOR_TEST);
+                        bound_scissor_is_enabled = scissor_is_enabled;
+                    }
                     if (has_clip) {
                         GLint clip_width = (GLint)roundf(calc_v4_right(draw->clip) - calc_v4_left(draw->clip));
                         GLint clip_height = (GLint)roundf(calc_v4_bottom(draw->clip) - calc_v4_top(draw->clip));
-                        f32 clip_y = command->has_target ? calc_v4_top(draw->clip) : target_size.y - calc_v4_bottom(draw->clip);
-                        glEnable(GL_SCISSOR_TEST);
-                        glScissor((GLint)roundf(calc_v4_left(draw->clip)), (GLint)roundf(clip_y), MAX(clip_width, 0), MAX(clip_height, 0));
-                    } else {
-                        glDisable(GL_SCISSOR_TEST);
+                        GLint clip_y_from_bottom = (GLint)roundf(target_size.y - calc_v4_bottom(draw->clip));
+                        GLint clip_y_from_top = (GLint)target_size.y - clip_y_from_bottom - clip_height;
+                        GLint scissor_box[4] = { (GLint)roundf(calc_v4_left(draw->clip)), command->has_target ? clip_y_from_top : clip_y_from_bottom, MAX(clip_width, 0), MAX(clip_height, 0) };
+                        if (memcmp(scissor_box, bound_scissor_box, sizeof scissor_box) != 0) {
+                            glScissor(scissor_box[0], scissor_box[1], scissor_box[2], scissor_box[3]);
+                            memcpy(bound_scissor_box, scissor_box, sizeof scissor_box);
+                        }
                     }
 
-                    u8 unsigned_integer_texture_slots = gpu->shaders[command->shader_slot].unsigned_integer_texture_slots;
                     for (u32 unit = 0; unit < GPU_MAX_TEXTURES_PER_DRAW; unit += 1) {
-                        u32 is_unsigned_integer = (unsigned_integer_texture_slots >> unit) & 1;
+                        u32 is_unsigned_integer = (shader->unsigned_integer_texture_slots >> unit) & 1;
                         GLuint texture = draw->textures[unit] != 0 ? gpu->textures[command->texture_slots[unit]].texture : gpu->placeholder_textures[is_unsigned_integer];
                         if (texture != bound_textures[unit]) {
-                            glActiveTexture(GL_TEXTURE0 + unit);
+                            if (bound_active_texture_unit != unit) glActiveTexture(GL_TEXTURE0 + unit);
+                            bound_active_texture_unit = (u8)unit;
                             glBindTexture(GL_TEXTURE_2D, texture);
                             bound_textures[unit] = texture;
                         }
                     }
-                    glActiveTexture(GL_TEXTURE0);
 
-                    glBindBufferRange(GL_UNIFORM_BUFFER, GLES3_Uniform_Binding_DRAW, gpu->streams[GLES3_Stream_Kind_UNIFORM].buffer, (GLintptr)command->uniforms_offset, sizeof(GLES3_Draw_Uniforms));
-                    if (draw->arguments.size > 0) {
-                        glBindBufferRange(GL_UNIFORM_BUFFER, GLES3_Uniform_Binding_ARGUMENTS, gpu->streams[GLES3_Stream_Kind_UNIFORM].buffer, (GLintptr)command->arguments_offset, (GLsizeiptr)draw->arguments.size);
+                    Bound_Uniform_Range wanted_ranges[UNIFORM_BINDING_COUNT] = {
+                        [GLES3_Uniform_Binding_DRAW] = { .offset = command->uniforms_offset, .size = sizeof(GLES3_Draw_Uniforms), .is_known = true },
+                        [GLES3_Uniform_Binding_ARGUMENTS] = { .offset = command->arguments_offset, .size = draw->arguments.size, .is_known = draw->arguments.size > 0 },
+                    };
+                    for (u32 binding = 0; binding < UNIFORM_BINDING_COUNT; binding += 1) {
+                        Bound_Uniform_Range wanted = wanted_ranges[binding];
+                        Bound_Uniform_Range *bound = &bound_uniform_ranges[binding];
+                        bool differs = !bound->is_known || bound->offset != wanted.offset || bound->size != wanted.size;
+                        if (wanted.is_known && differs) {
+                            glBindBufferRange(GL_UNIFORM_BUFFER, binding, uniform_buffer, (GLintptr)wanted.offset, (GLsizeiptr)wanted.size);
+                            *bound = wanted;
+                        }
                     }
 
                     u32 wanted_vertex_attributes = 0;
                     const GLES3_Mesh *mesh = &gpu->meshes[command->mesh_slot];
-                    if (command->has_mesh) {
-                        GLuint vertex_buffer = mesh->is_streamed ? gpu->streams[GLES3_Stream_Kind_VERTEX].buffer : mesh->vertex_buffer;
-                        u64 attribute_offset = mesh->is_streamed ? mesh->stream_vertices_offset : 0;
-                        glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
-                        for (u32 i = 0; i < GPU_MAX_VERTEX_ATTRIBUTES; i += 1) {
-                            GPU_Vertex_Format format = mesh->vertex_attributes[i];
-                            if (format != GPU_Vertex_Format_NONE) {
-                                gles3__set_vertex_attribute(i, format, mesh->vertex_stride, attribute_offset, 0);
-                                wanted_vertex_attributes |= 1u << i;
-                            }
-                            attribute_offset += gpu_vertex_format_size[format];
-                        }
-                    }
-
                     bool has_instances = draw->instances.size > 0;
-                    if (has_instances) {
-                        u64 attribute_offset = command->instances_offset;
-                        glBindBuffer(GL_ARRAY_BUFFER, gpu->streams[GLES3_Stream_Kind_VERTEX].buffer);
-                        for (u32 i = 0; i < GPU_MAX_INSTANCE_ATTRIBUTES; i += 1) {
-                            GPU_Vertex_Format format = draw->instance_attributes[i];
-                            #define GPU_FIRST_INSTANCE_ATTRIBUTE_LOCATION GPU_MAX_VERTEX_ATTRIBUTES
-                            GLuint location = GPU_FIRST_INSTANCE_ATTRIBUTE_LOCATION + i;
-                            if (format != GPU_Vertex_Format_NONE) {
-                                gles3__set_vertex_attribute(location, format, command->instance_stride, attribute_offset, 1);
-                                wanted_vertex_attributes |= 1u << location;
+                    for (u32 location = 0; location < ATTRIBUTE_LOCATION_COUNT; location += 1) {
+                        bool is_instance_location = location >= GPU_MAX_VERTEX_ATTRIBUTES;
+                        u32 index = is_instance_location ? location - GPU_MAX_VERTEX_ATTRIBUTES : location;
+                        bool uses_location = is_instance_location ? has_instances : command->has_mesh;
+                        GPU_Vertex_Format format = !uses_location ? GPU_Vertex_Format_NONE : is_instance_location ? draw->instance_attributes[index] : mesh->vertex_attributes[index];
+                        if (format != GPU_Vertex_Format_NONE) {
+                            u64 offset = is_instance_location ? command->instances_offset : (mesh->is_streamed ? mesh->stream_vertices_offset : 0);
+                            for (u32 earlier = 0; earlier < index; earlier += 1) offset += gpu_vertex_format_size[is_instance_location ? draw->instance_attributes[earlier] : mesh->vertex_attributes[earlier]];
+                            Bound_Attribute wanted = {
+                                .buffer = is_instance_location || mesh->is_streamed ? gpu->streams[GLES3_Stream_Kind_VERTEX].buffer : mesh->vertex_buffer,
+                                .stride = is_instance_location ? command->instance_stride : mesh->vertex_stride,
+                                .offset = offset,
+                                .divisor = is_instance_location ? 1 : 0,
+                                .format = format,
+                                .is_known = true,
+                            };
+                            Bound_Attribute *bound = &bound_attributes[location];
+                            bool differs = !bound->is_known || bound->buffer != wanted.buffer || bound->stride != wanted.stride || bound->offset != wanted.offset || bound->divisor != wanted.divisor || bound->format != wanted.format;
+                            if (differs) {
+                                if (!array_buffer_is_known || bound_array_buffer != wanted.buffer) glBindBuffer(GL_ARRAY_BUFFER, wanted.buffer);
+                                bound_array_buffer = wanted.buffer;
+                                array_buffer_is_known = true;
+                                gles3__set_vertex_attribute(location, wanted.format, wanted.stride, wanted.offset, wanted.divisor);
+                                *bound = wanted;
                             }
-                            attribute_offset += gpu_vertex_format_size[format];
+                            wanted_vertex_attributes |= 1u << location;
                         }
                     }
 
                     u32 changed_vertex_attributes = wanted_vertex_attributes ^ gpu->enabled_vertex_attributes;
-                    for (GLuint location = 0; location < GPU_MAX_VERTEX_ATTRIBUTES + GPU_MAX_INSTANCE_ATTRIBUTES; location += 1) {
+                    for (GLuint location = 0; location < ATTRIBUTE_LOCATION_COUNT; location += 1) {
                         bool has_changed = !!(changed_vertex_attributes & (1u << location));
                         bool is_wanted = !!(wanted_vertex_attributes & (1u << location));
                         if (has_changed && is_wanted) glEnableVertexAttribArray(location);
@@ -1225,7 +1521,9 @@ static void gles3__end_frame(Platform *platform) {
                     if (is_indexed) {
                         GLuint index_buffer = mesh->is_streamed ? gpu->streams[GLES3_Stream_Kind_INDEX].buffer : mesh->index_buffer;
                         u64 index_offset = mesh->is_streamed ? mesh->stream_indices_offset : 0;
-                        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer);
+                        if (!index_buffer_is_known || bound_index_buffer != index_buffer) glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer);
+                        bound_index_buffer = index_buffer;
+                        index_buffer_is_known = true;
                         glDrawElementsInstanced(gl_topology[draw->topology], (GLsizei)mesh->index_count, gl_index_type[mesh->index_format], (const void *)size_t_from_u64(index_offset), (GLsizei)instance_count);
                     } else {
                         GLenum mode = command->has_mesh ? gl_topology[draw->topology] : GL_TRIANGLE_STRIP;
@@ -1249,35 +1547,38 @@ static void gles3__end_frame(Platform *platform) {
                         GLint source_bottom = command->has_target ? bottom : target_height - top;
                         GLint destination_top = command->has_target ? top : bottom;
                         GLint destination_bottom = command->has_target ? bottom : top;
-                        glDisable(GL_SCISSOR_TEST);
+                        if (bound_scissor_is_enabled != 0) glDisable(GL_SCISSOR_TEST);
+                        bound_scissor_is_enabled = 0;
                         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination->framebuffer);
                         glBlitFramebuffer(left, source_top, right, source_bottom, left, destination_top, right, destination_bottom, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                     }
                     framebuffer_is_bound = false;
                 } break;
+                case GLES3_Command_Kind_READ: {
+                    calc_V4 area = command->draw.rectangle;
+                    GLint left = (GLint)CLAMP(floorf(area.x), 0, target_size.x);
+                    GLint right = (GLint)CLAMP(ceilf(area.z), 0, target_size.x);
+                    GLint top = (GLint)CLAMP(floorf(area.y), 0, target_size.y);
+                    GLint bottom = (GLint)CLAMP(ceilf(area.w), 0, target_size.y);
+                    bool has_area = right > left && bottom > top;
+                    if (has_area) glReadPixels(left, top, right - left, bottom - top, GL_RGBA, GL_UNSIGNED_BYTE, command->read_destination);
+                } break;
                 default: unreachable;
             }
         }
-
+        if (bound_active_texture_unit != 0) glActiveTexture(GL_TEXTURE0);
     }
 
     gpu->stats.commands = (u32)gpu->command_count;
     gpu->stats.cached_bytes = gpu->cached_bytes;
-    platform->gpu_stats_of_last_frame = gpu->stats;
+    if (should_render) platform->gpu_stats_of_last_frame = gpu->stats;
+    return should_render;
 }
 
 #define GLES3_DEFAULT_MEMORY_LIMIT_IN_BYTES (1ull << 30)
 
-static void gles3__init(Platform *platform) {
+static void gles3__objects_make(Platform *platform) {
     GLES3_GPU *gpu = gles3__gpu_from_platform(platform);
-    Arena *persistent_arena = platform->persistent_arena;
-
-    META(embed "src/base/third_party/Inter/InterVariable.ttf")
-    platform->font_file = base_embedded_files_get(S("src/base/third_party/Inter/InterVariable.ttf"));
-    ensure(platform->font_file.count > 0);
-    META(embed "src/base/third_party/Inter/InterVariable-Italic.ttf")
-    platform->font_file_italic = base_embedded_files_get(S("src/base/third_party/Inter/InterVariable-Italic.ttf"));
-    ensure(platform->font_file_italic.count > 0);
 
     glGenVertexArrays(1, &gpu->vertex_array);
     glBindVertexArray(gpu->vertex_array);
@@ -1308,8 +1609,22 @@ static void gles3__init(Platform *platform) {
 
     GLint uniform_offset_alignment = 0;
     glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniform_offset_alignment);
-    ensure(uniform_offset_alignment > 0);
+    ensure(uniform_offset_alignment > 0 || gles3__context_is_lost());
     gpu->uniform_offset_alignment = (u64)uniform_offset_alignment;
+}
+
+static void gles3__init(Platform *platform) {
+    GLES3_GPU *gpu = gles3__gpu_from_platform(platform);
+    Arena *persistent_arena = platform->persistent_arena;
+
+    META(embed "src/base/third_party/Inter/InterVariable.ttf")
+    platform->font_file = base_embedded_files_get(S("src/base/third_party/Inter/InterVariable.ttf"));
+    ensure(platform->font_file.count > 0);
+    META(embed "src/base/third_party/Inter/InterVariable-Italic.ttf")
+    platform->font_file_italic = base_embedded_files_get(S("src/base/third_party/Inter/InterVariable-Italic.ttf"));
+    ensure(platform->font_file_italic.count > 0);
+
+    gles3__objects_make(platform);
 
     if (gpu->memory_limit_in_bytes == 0) gpu->memory_limit_in_bytes = GLES3_DEFAULT_MEMORY_LIMIT_IN_BYTES;
 

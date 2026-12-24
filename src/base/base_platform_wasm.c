@@ -7,11 +7,18 @@ struct Platform_Implementation {
     GLES3_GPU gpu;
 };
 
+static bool gles3__context_is_lost(void) {
+    bool js_webgl_context_is_lost(void);
+    return js_webgl_context_is_lost();
+}
+
 static GLES3_GPU *gles3__gpu_from_platform(Platform *platform) {
     return &((Platform_Implementation *)platform)->gpu;
 }
 
 static Platform_Implementation platform__;
+
+META(link_flag "-Wl,--export-if-defined=thread_wasm_entry")
 
 typedef enum { // https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button
     JS_Mouse_Button_LEFT = 0,
@@ -149,6 +156,13 @@ void platform__on_key_up(const char *bytes, u32 count) {
     platform__.base.frame.key_down[key] = false;
 }
 
+META(link_flag "-Wl,--export=platform__on_mouse_move")
+bool platform__on_mouse_move(f32 x, f32 y) {
+    platform__.base.frame.mouse_position_read_without_redraw_on_move = (calc_V2){ .x = x, .y = y };
+    bool frame_is_needed = !base_platform_mouse_is_resting(&platform__.base);
+    return frame_is_needed;
+}
+
 META(link_flag "-Wl,--export=platform__on_mouse_down")
 void platform__on_mouse_down(JS_Mouse_Button js_button) {
     App_Frame_Info *frame = &platform__.base.frame;
@@ -169,6 +183,111 @@ void platform__on_scroll(f32 x, f32 y) {
     platform__.base.frame.scroll += y / -120.f;
 }
 
+static struct {
+    bool still_is_pending;
+    Arena image_arena;
+    size_t image_capacity;
+    size_t still_capacity;
+    Camera_Image image_to_show;
+    Camera_Image image_as_cpu_readable_pixels;
+    Camera_Image waiting_frame;
+    bool frame_is_waiting;
+    bool read_is_running;
+    Camera_Image image_being_read;
+    u64 index_at_start;
+} platform__camera;
+
+META(link_flag "-Wl,--export=platform__camera_status_set")
+void platform__camera_status_set(u32 status) {
+    platform__.base.frame.camera_status = platform__.base.camera_is_turned_on ? (Camera_Status)status : Camera_Status_OFF;
+    if (status != Camera_Status_RUNNING) platform__camera.still_is_pending = false;
+    base_platform_request_frame(&platform__.base);
+}
+
+META(link_flag "-Wl,--export=platform__camera_frame_arrived")
+void platform__camera_frame_arrived(u32 width, u32 height, bool is_front_facing) {
+    platform__camera.waiting_frame = (Camera_Image){ .width = width, .height = height, .is_front_facing = is_front_facing };
+    platform__camera.frame_is_waiting = true;
+}
+
+META(link_flag "-Wl,--export=platform__camera_image_read_finished")
+void platform__camera_image_read_finished(bool read_ok) {
+    if (read_ok) platform__camera.image_as_cpu_readable_pixels = platform__camera.image_being_read;
+    platform__camera.read_is_running = false;
+}
+
+META(link_flag "-Wl,--export=platform__camera_buffer")
+u8 *platform__camera_buffer(u32 width, u32 height, bool is_still) {
+    Arena *arena = is_still ? &platform__.base.camera_still_arena : &platform__camera.image_arena;
+    size_t *capacity = is_still ? &platform__camera.still_capacity : &platform__camera.image_capacity;
+    Camera_Image *image = is_still ? &platform__.base.frame.camera_still : &platform__camera.image_as_cpu_readable_pixels;
+    size_t size = (size_t)width * height * 4;
+    if (size > *capacity) {
+        arena_free(arena);
+        image->pixels = arena_make(arena, size, u8);
+        *capacity = size;
+    }
+    return image->pixels;
+}
+
+META(link_flag "-Wl,--export=platform__camera_written")
+void platform__camera_written(u32 width, u32 height, bool is_still, bool is_front_facing) {
+    Camera_Image *image = is_still ? &platform__.base.frame.camera_still : &platform__camera.image_as_cpu_readable_pixels;
+    image->is_front_facing = is_front_facing;
+    image->width = width;
+    image->height = height;
+    image->stride = width * 4;
+    image->index = is_still ? image->index + 1 : platform__camera.image_to_show.index + 1;
+    if (!is_still) {
+        platform__camera.image_to_show = *image;
+        platform__.base.camera_image_as_cpu_readable_pixels_is_requested = false;
+    }
+    if (is_still) {
+        platform__camera.still_is_pending = false;
+        platform__.base.camera_still_is_requested = false;
+    }
+}
+
+static void platform__camera_update(Platform *platform) {
+    void js_camera_start(void);
+    void js_camera_still_take(void);
+    void js_camera_stop(void);
+
+    bool should_be_on = base_platform_camera_should_be_on(platform);
+    bool starts = should_be_on && !platform->camera_is_turned_on;
+    bool stops = !should_be_on && platform->camera_is_turned_on;
+    platform->camera_is_turned_on = should_be_on;
+    if (starts) {
+        platform->frame.camera_status = Camera_Status_STARTING;
+        platform__camera.index_at_start = platform__camera.image_to_show.index;
+        js_camera_start();
+    }
+    if (stops) {
+        js_camera_stop();
+        platform->frame.camera_status = Camera_Status_OFF;
+        platform__camera.still_is_pending = false;
+        platform__camera.frame_is_waiting = false;
+    }
+
+    bool is_running = platform->frame.camera_status == Camera_Status_RUNNING;
+    bool takes_still = is_running && platform->camera_still_is_requested && !platform__camera.still_is_pending;
+    if (takes_still) {
+        platform__camera.still_is_pending = true;
+        js_camera_still_take();
+    }
+
+    bool has_image_to_show = is_running && platform__camera.image_to_show.index > platform__camera.index_at_start;
+    bool has_image_as_cpu_readable_pixels = is_running && platform__camera.image_as_cpu_readable_pixels.index > platform__camera.index_at_start;
+    platform->frame.camera_image_to_show = has_image_to_show ? platform__camera.image_to_show : (Camera_Image){0};
+    platform->frame.camera_image_as_cpu_readable_pixels = has_image_as_cpu_readable_pixels ? platform__camera.image_as_cpu_readable_pixels : (Camera_Image){0};
+}
+
+META(link_flag "-Wl,--export=platform__window_hidden_set")
+void platform__window_hidden_set(bool is_hidden) {
+    platform__.base.frame.window_is_hidden = is_hidden;
+    platform__camera_update(&platform__.base);
+}
+
 META(link_flag "-Wl,--export=platform__start")
 void platform__start(void) {
     static Arena persistent_arena, frame_arena;
@@ -181,42 +300,102 @@ void platform__start(void) {
     void js_window_title_set(const char *bytes, u32 count);
     js_window_title_set(base->window_name, (u32)cstring_length(base->window_name));
     base_platform_reserve_frame_arena(base);
+    base_platform_start_lanes(base);
 
     base->frame.dpi_scale = 1.f;
     base->frame.caret_blink_seconds = 0.53f;
     base->frame.double_click_seconds = 0.5f;
+    base->frame.key_repeat_delay_seconds = 0.5f;
+    base->frame.key_repeat_interval_seconds = 0.033f;
     gles3__init(base);
 }
 
 META(link_flag "-Wl,--export=platform__update_and_render")
-void platform__update_and_render(f32 window_width, f32 window_height, f32 mouse_x, f32 mouse_y, f32 dpi_scale) {
+f64 platform__update_and_render(f32 window_width, f32 window_height, f32 dpi_scale, f32 safe_area_inset_left, f32 safe_area_inset_top, f32 safe_area_inset_right, f32 safe_area_inset_bottom, u32 hover_is_supported) {
     App_Frame_Info *frame = &platform__.base.frame;
+    frame->hover_is_supported = hover_is_supported != 0;
     frame->window_size = (calc_V2){ .x = window_width, .y = window_height };
     frame->dpi_scale = dpi_scale > 0 ? dpi_scale : 1.f;
-    frame->mouse_position = (calc_V2){ .x = mouse_x, .y = mouse_y };
-
-    static Time_Averaged_Sampler sampler = {0};
-    static bool sampler_init = false;
-    if (!sampler_init) {
-        #define PLATFORM__TIME_SAMPLES 16
-        static f64 samples[PLATFORM__TIME_SAMPLES] = {0};
-
-        sampler = time_averaged_sampler(samples, PLATFORM__TIME_SAMPLES);
-        sampler_init = true;
-    }
+    frame->safe_area_inset_left = safe_area_inset_left;
+    frame->safe_area_inset_top = safe_area_inset_top;
+    frame->safe_area_inset_right = safe_area_inset_right;
+    frame->safe_area_inset_bottom = safe_area_inset_bottom;
+    atomic_store_u32(&platform__.base.frame_is_requested, 0);
 
     bool window_has_area = window_width > 0 && window_height > 0;
-    if (!window_has_area) sampler.last_timestamp = 0;
-
     if (window_has_area) {
         Scratch scratch = scratch_begin(platform__.base.frame_arena);
         gles3__begin_frame(&platform__.base);
-        frame->id += 1;
+        base_platform_begin_frame(&platform__.base);
 
-        frame->seconds_since_last_frame = (f32)time_averaged_sample_elapsed_seconds(&sampler);
-        frame->seconds_since_last_frame = CLAMP_HIGH(0.1f, frame->seconds_since_last_frame);
+        bool image_is_in_texture = platform__camera.image_to_show.texture != 0;
+        bool image_was_lost = image_is_in_texture && frame->gpu_was_restored;
+        if (image_was_lost) {
+            platform__camera.image_to_show.texture = 0;
+            platform__camera.index_at_start = platform__camera.image_to_show.index;
+            image_is_in_texture = false;
+        }
+        bool needs_texture = platform__camera.frame_is_waiting || image_is_in_texture;
+        if (needs_texture) {
+            Camera_Image image = platform__camera.frame_is_waiting ? platform__camera.waiting_frame : platform__camera.image_to_show;
+            GPU_Texture texture_description = {
+                .key = 0x63616d6572610001ull,
+                .width = image.width,
+                .height = image.height,
+                .format = GPU_Texture_Format_RGBA8,
+            };
+            image.texture = gpu_texture_id(&platform__.base, &texture_description);
+
+            GLES3_GPU *gpu = gles3__gpu_from_platform(&platform__.base);
+            bool texture_ok = false;
+            u32 texture_slot = gpu__slot_from_id(&gpu->texture_cache, image.texture, &texture_ok);
+            ensure(texture_ok);
+            GLES3_Texture *texture = &gpu->textures[texture_slot];
+            bool write_ok = false;
+            if (platform__camera.frame_is_waiting) {
+                bool js_camera_frame_write_to_texture(GLuint texture);
+                write_ok = js_camera_frame_write_to_texture(texture->texture);
+                platform__camera.frame_is_waiting = false;
+                image.index = platform__camera.image_to_show.index + 1;
+            }
+            if (write_ok || image_is_in_texture) platform__camera.image_to_show.texture = image.texture;
+            if (write_ok) {
+                texture->pixels_version = image.index;
+                platform__camera.image_to_show = image;
+                bool starts_read = platform__.base.camera_image_as_cpu_readable_pixels_is_requested && !platform__camera.read_is_running;
+                if (starts_read) {
+                    u8 *pixels = platform__camera_buffer(image.width, image.height, false);
+                    platform__camera.image_being_read = (Camera_Image){
+                        .pixels = pixels,
+                        .width = image.width,
+                        .height = image.height,
+                        .stride = image.width * 4,
+                        .index = image.index,
+                        .is_front_facing = image.is_front_facing,
+                    };
+                    platform__camera.read_is_running = true;
+                    platform__.base.camera_image_as_cpu_readable_pixels_is_requested = false;
+                    void js_camera_image_read_start(GLuint texture, u32 width, u32 height, u8 *pixels);
+                    js_camera_image_read_start(texture->texture, image.width, image.height, pixels);
+                }
+            }
+        }
+        platform__camera_update(&platform__.base);
 
         app_update_and_render(&platform__.base);
+
+        static u32 applied_page_background_color;
+        static bool page_background_is_applied;
+        u32 page_background_color = platform__.base.clear_color;
+        bool page_background_changed = !page_background_is_applied || page_background_color != applied_page_background_color;
+        if (page_background_changed) {
+            void js_page_background_set(u32 color);
+            js_page_background_set(page_background_color);
+            applied_page_background_color = page_background_color;
+            page_background_is_applied = true;
+        }
+        bool camera_needs_update = base_platform_camera_should_be_on(&platform__.base) != platform__.base.camera_is_turned_on;
+        if (camera_needs_update) base_platform_request_frame(&platform__.base);
 
         void js_set_cursor_shape(u32 shape);
         js_set_cursor_shape(platform__.base.cursor_shape);
@@ -241,6 +420,34 @@ void platform__update_and_render(f32 window_width, f32 window_height, f32 mouse_
         app_frame_info_reset_end_of_frame(frame);
         scratch_end(scratch);
     }
+
+    f64 requested_timestamp = platform__.base.frame_requested_timestamp;
+    f64 milliseconds_until_requested_frame = requested_timestamp != 0.0 ? MAX(requested_timestamp - time_relative_timestamp(), 0) * 1000.0 : -1;
+    return milliseconds_until_requested_frame;
+}
+
+META(link_flag "-Wl,--export=platform__presented_frame_count")
+u32 platform__presented_frame_count(void) {
+    return platform__.gpu.presented_frame_count;
+}
+
+META(link_flag "-Wl,--export=platform__on_gpu_restored")
+void platform__on_gpu_restored(void) {
+    GLES3_GPU *gpu = &platform__.gpu;
+    GPU_Cache *caches[] = { &gpu->shader_cache, &gpu->mesh_cache, &gpu->texture_cache };
+    for (u32 cache_index = 0; cache_index < COUNT_OF(caches); cache_index += 1) {
+        GPU_Cache *cache = caches[cache_index];
+        u32 capacity = 1u << cache->exponent;
+        for (u32 slot = 1; slot <= capacity; slot += 1) if (cache->entries[slot].is_used) gpu__cache_remove(cache, slot);
+    }
+    memset(gpu->shaders, 0, ((1u << GPU_MAX_SHADERS_EXPONENT) + 1) * sizeof *gpu->shaders);
+    memset(gpu->meshes, 0, ((1u << GPU_MAX_MESHES_EXPONENT) + 1) * sizeof *gpu->meshes);
+    memset(gpu->textures, 0, ((1u << GPU_MAX_TEXTURES_EXPONENT) + 1) * sizeof *gpu->textures);
+    gpu->cached_bytes = 0;
+    gpu->enabled_vertex_attributes = 0;
+    gpu->presented_frame_hash = 0;
+    gles3__objects_make(&platform__.base);
+    platform__.base.frame.gpu_was_restored = true;
 }
 
 static void program(void) {
@@ -266,22 +473,48 @@ void platform__on_paste(u32 count) {
     if (is_pushed) frame->input_events[event_count_before].modifiers = App_Modifier_CONTROL;
 }
 
-static String platform_clipboard_text(Platform *platform, Arena *arena) {
+static void base_platform__wake(Platform *platform) {
     (void)platform;
+    void js_frame_request(void);
+    js_frame_request();
+}
+
+META(link_flag "-Wl,--export=platform__on_clipboard_result")
+void platform__on_clipboard_result(u32 result) {
+    platform__.base.frame.clipboard_result = (Platform_Result)result;
+}
+
+META(link_flag "-Wl,--export=platform__on_file_save_result")
+void platform__on_file_save_result(u32 result) {
+    platform__.base.frame.file_save_result = (Platform_Result)result;
+}
+
+static Platform_Result os_clipboard_set(OS_Clipboard_Content content) {
+    switch (content.type) {
+        case OS_Clipboard_Content_Type_TEXT_UTF8: {
+            String text = content.bytes;
+            u32 count = (u32)MIN(text.count, (u64)PLATFORM__CLIPBOARD_CAPACITY);
+            while (count < text.count && count > 0 && ((u8)text.data[count] & 0xc0) == 0x80) count -= 1;
+            memcpy(platform__clipboard, text.data, count);
+            platform__clipboard_count = count;
+            void js_clipboard_text_set(const char *bytes, u32 count);
+            js_clipboard_text_set(text.data, (u32)text.count);
+        } break;
+        case OS_Clipboard_Content_Type_IMAGE_RGBA8: {
+            assert(content.bytes.count == (u64)content.image_width * content.image_height * 4);
+            void js_clipboard_image_set(const char *rgba, u32 width, u32 height);
+            js_clipboard_image_set(content.bytes.data, content.image_width, content.image_height);
+        } break;
+        default: panic("unknown clipboard content type %u", content.type);
+    }
+    return Platform_Result_NONE;
+}
+
+static String os_clipboard_text(Arena *arena) {
     char *bytes = arena_make(arena, platform__clipboard_count + 1, char);
     memcpy(bytes, platform__clipboard, platform__clipboard_count);
     String text = { .data = bytes, .count = platform__clipboard_count };
     return text;
-}
-
-static void platform_clipboard_text_set(Platform *platform, String text) {
-    (void)platform;
-    u32 count = (u32)MIN(text.count, (u64)PLATFORM__CLIPBOARD_CAPACITY);
-    while (count < text.count && count > 0 && ((u8)text.data[count] & 0xc0) == 0x80) count -= 1;
-    memcpy(platform__clipboard, text.data, count);
-    platform__clipboard_count = count;
-    void js_clipboard_text_set(const char *bytes, u32 count);
-    js_clipboard_text_set(text.data, (u32)text.count);
 }
 
 META(link_flag "-Wl,--export=platform__preferences_set")

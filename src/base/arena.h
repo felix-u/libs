@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-04
+// https://github.com/felix-u 2026-12-22
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(ARENA_H)
@@ -6,7 +6,7 @@
 
 
 #if !defined(ARENA_NO_SYSTEM_INCLUDE)
-    #include <stddef.h>
+    #include <stddef.h> // size_t
 #endif
 
 typedef struct {
@@ -147,6 +147,27 @@ enum {
     #endif
 
     static unsigned char *arena__wasm_highest_reservation_end;
+    static volatile unsigned arena__wasm_reservation_lock;
+
+    enum { ARENA__WASM_FREE_RANGE_CAPACITY = 1024 };
+    static struct { unsigned char *memory; size_t capacity; } arena__wasm_free_ranges[ARENA__WASM_FREE_RANGE_CAPACITY];
+    static unsigned arena__wasm_free_range_count;
+
+    static void arena__wasm_reservation_lock_take(void) {
+        #if defined(__wasm_atomics__)
+        {
+            while (__atomic_exchange_n(&arena__wasm_reservation_lock, 1u, __ATOMIC_ACQUIRE) != 0) {}
+        }
+        #endif
+    }
+
+    static void arena__wasm_reservation_lock_release(void) {
+        #if defined(__wasm_atomics__)
+        {
+            __atomic_store_n(&arena__wasm_reservation_lock, 0u, __ATOMIC_RELEASE);
+        }
+        #endif
+    }
 
     #define ARENA__WASM_PAGE_SIZE 65536ull
     #define ARENA__WASM_ADDRESS_LIMIT (65536ull * ARENA__WASM_PAGE_SIZE)
@@ -188,8 +209,28 @@ ARENA_FUNCTION void arena_free(Arena *arena) {
         }
         #elif defined(ARENA_OS_WASM)
         {
+            arena__wasm_reservation_lock_take();
             _Bool is_highest_reservation = arena->memory + arena->capacity == arena__wasm_highest_reservation_end;
-            if (is_highest_reservation) arena__wasm_highest_reservation_end = arena->memory;
+            if (is_highest_reservation) {
+                arena__wasm_highest_reservation_end = arena->memory;
+                _Bool merges_below = 1;
+                while (merges_below) {
+                    merges_below = 0;
+                    for (unsigned i = 0; i < arena__wasm_free_range_count && !merges_below; i += 1) {
+                        merges_below = arena__wasm_free_ranges[i].memory + arena__wasm_free_ranges[i].capacity == arena__wasm_highest_reservation_end;
+                        if (merges_below) {
+                            arena__wasm_highest_reservation_end = arena__wasm_free_ranges[i].memory;
+                            arena__wasm_free_range_count -= 1;
+                            arena__wasm_free_ranges[i] = arena__wasm_free_ranges[arena__wasm_free_range_count];
+                        }
+                    }
+                }
+            } else if (arena__wasm_free_range_count < ARENA__WASM_FREE_RANGE_CAPACITY) {
+                arena__wasm_free_ranges[arena__wasm_free_range_count].memory = arena->memory;
+                arena__wasm_free_ranges[arena__wasm_free_range_count].capacity = arena->capacity;
+                arena__wasm_free_range_count += 1;
+            }
+            arena__wasm_reservation_lock_release();
         }
         #endif
     }
@@ -221,6 +262,7 @@ ARENA_FUNCTION void *arena_make_(Arena *arena, size_t item_count, size_t item_si
 
     #if defined(ARENA_OS_WASM)
     {
+        arena__wasm_reservation_lock_take();
         _Bool is_highest_reservation = arena->memory + arena->capacity == arena__wasm_highest_reservation_end;
         unsigned long long commit_mask = ARENA_COMMIT_SIZE - 1;
         unsigned long long required_capacity = ((unsigned long long)arena->offset + pad + byte_count + commit_mask) & ~commit_mask;
@@ -230,6 +272,7 @@ ARENA_FUNCTION void *arena_make_(Arena *arena, size_t item_count, size_t item_si
             arena->capacity = (size_t)required_capacity;
             arena__wasm_highest_reservation_end = arena->memory + arena->capacity;
         }
+        arena__wasm_reservation_lock_release();
     }
     #endif
 
@@ -300,12 +343,33 @@ ARENA_FUNCTION Arena arena_reserve(size_t byte_count) {
         }
         #elif defined(ARENA_OS_WASM)
         {
-            if (arena__wasm_highest_reservation_end == 0) arena__wasm_highest_reservation_end = ARENA_WASM_HEAP_BASE;
-            reserved = (unsigned long long)(size_t)arena__wasm_highest_reservation_end + capacity <= ARENA__WASM_ADDRESS_LIMIT;
-            if (reserved) {
-                memory = arena__wasm_highest_reservation_end;
-                arena__wasm_highest_reservation_end += capacity;
+            arena__wasm_reservation_lock_take();
+            unsigned best_fit = ARENA__WASM_FREE_RANGE_CAPACITY;
+            for (unsigned i = 0; i < arena__wasm_free_range_count; i += 1) {
+                _Bool fits = arena__wasm_free_ranges[i].capacity >= capacity;
+                _Bool is_tighter = best_fit == ARENA__WASM_FREE_RANGE_CAPACITY || arena__wasm_free_ranges[i].capacity < arena__wasm_free_ranges[best_fit].capacity;
+                if (fits && is_tighter) best_fit = i;
             }
+            _Bool reuses_free_range = best_fit < arena__wasm_free_range_count;
+            if (reuses_free_range) {
+                reserved = 1;
+                memory = arena__wasm_free_ranges[best_fit].memory;
+                arena__wasm_free_ranges[best_fit].memory += capacity;
+                arena__wasm_free_ranges[best_fit].capacity -= capacity;
+                _Bool range_is_used_up = arena__wasm_free_ranges[best_fit].capacity == 0;
+                if (range_is_used_up) {
+                    arena__wasm_free_range_count -= 1;
+                    arena__wasm_free_ranges[best_fit] = arena__wasm_free_ranges[arena__wasm_free_range_count];
+                }
+            } else {
+                if (arena__wasm_highest_reservation_end == 0) arena__wasm_highest_reservation_end = ARENA_WASM_HEAP_BASE;
+                reserved = (unsigned long long)(size_t)arena__wasm_highest_reservation_end + capacity <= ARENA__WASM_ADDRESS_LIMIT;
+                if (reserved) {
+                    memory = arena__wasm_highest_reservation_end;
+                    arena__wasm_highest_reservation_end += capacity;
+                }
+            }
+            arena__wasm_reservation_lock_release();
         }
         #endif
 

@@ -243,6 +243,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
         };
 
         app_start(&platform__.base);
+        base_platform_start_lanes(&platform__.base);
 
         platform__.frame_scratch = scratch_begin(platform__.base.frame_arena);
     }
@@ -256,6 +257,9 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
     platform__.base.frame.window_is_focused = true;
     platform__.base.frame.caret_blink_seconds = 0.5f;
     platform__.base.frame.double_click_seconds = 0.35f;
+    platform__.base.frame.hover_is_supported = false;
+    platform__.base.frame.key_repeat_delay_seconds = 0.5f;
+    platform__.base.frame.key_repeat_interval_seconds = 0.033f;
 
     Class UIWindow = objc__get_class("UIWindow");
     id window = ((id(*)(Class, SEL))objc_msgSend)(UIWindow, sel_registerName("alloc"));
@@ -436,6 +440,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
     platform__.tick_driver = ((id(*)(Class, SEL))objc_msgSend)(platform__.TickDriver_class, sel_registerName("alloc"));
     platform__.tick_driver = ((id(*)(id, SEL))objc_msgSend)(platform__.tick_driver, sel_registerName("init"));
 
+    // TODO(felix): Render only when a frame is requested. Pause the display link while idle, then unpause it in base_platform__wake.
     Class CADisplayLink = objc__get_class("CADisplayLink");
     SEL sel_tick = sel_registerName("tick:");
     platform__.display_link = ((id(*)(Class, SEL, id, SEL))objc_msgSend)(CADisplayLink, sel_registerName("displayLinkWithTarget:selector:"), platform__.tick_driver, sel_tick);
@@ -457,12 +462,7 @@ static void platform__tick(id self, SEL command, id link) {
 
     App_Frame_Info *frame = &platform__.base.frame;
 
-    // TODO(felix): Move some of this to time.h.
-    static CFTimeInterval last_timestamp;
-    CFTimeInterval timestamp = ((CFTimeInterval(*)(id, SEL))(void *)objc_msgSend)(link, sel_registerName("timestamp"));
-    frame->seconds_since_last_frame = (last_timestamp == 0.0) ? (1.f / 60.f) : (f32)(timestamp - last_timestamp);
-    frame->id += 1;
-    last_timestamp = timestamp;
+    base_platform_begin_frame(&platform__.base);
 
     CGRect bounds = ((CGRect(*)(id, SEL))(void *)objc_msgSend)(platform__.view, sel_registerName("bounds"));
 
@@ -555,7 +555,7 @@ static void platform__touches_began(id self, SEL command, id touches, id event) 
 
     App_Frame_Info *frame = &platform__.base.frame;
     assert(frame->dpi_scale > 0);
-    frame->mouse_position = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
+    frame->mouse_position_read_without_redraw_on_move = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
     frame->mouse_clicked[App_Mouse_Button_LEFT] = true;
     frame->mouse_down[App_Mouse_Button_LEFT] = true;
 }
@@ -570,7 +570,7 @@ static void platform__touches_moved(id self, SEL command, id touches, id event) 
 
     App_Frame_Info *frame = &platform__.base.frame;
     assert(frame->dpi_scale > 0);
-    frame->mouse_position = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
+    frame->mouse_position_read_without_redraw_on_move = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
 }
 
 static void platform__touches_ended(id self, SEL command, id touches, id event) {
@@ -618,18 +618,21 @@ static void program(void) {
     unreachable;
 }
 
-static String platform_clipboard_text(Platform *platform, Arena *arena) {
+static void base_platform__wake(Platform *platform) {
     (void)platform;
-    (void)arena;
-    String text = {0};
-    panic("TODO(felix): Read and write UIPasteboard.generalPasteboard.string");
-    return text;
 }
 
-static void platform_clipboard_text_set(Platform *platform, String text) {
-    (void)platform;
-    (void)text;
-    panic("TODO(felix): Read and write UIPasteboard.generalPasteboard.string");
+static Platform_Result os_clipboard_set(OS_Clipboard_Content content) {
+    (void)content;
+    panic("TODO(felix): Write text to UIPasteboard.generalPasteboard.string and images to UIPasteboard.generalPasteboard.image");
+    return Platform_Result_FAILED;
+}
+
+static String os_clipboard_text(Arena *arena) {
+    (void)arena;
+    String text = {0};
+    panic("TODO(felix): Read UIPasteboard.generalPasteboard.string");
+    return text;
 }
 
 static void platform_window_dark_set(Platform *platform, bool is_dark) {

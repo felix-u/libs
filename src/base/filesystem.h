@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-15
+// https://github.com/felix-u 2026-12-22
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(FS_H)
@@ -529,11 +529,11 @@ FS_FUNCTION _Bool fs_executable_path(char *buffer, unsigned long long buffer_siz
 
     #if defined(FS_OS_WINDOWS)
     {
-        enum { FS__PROCESS_IMAGE_FILE_NAME_WIN32 = 43 };
+        enum { PROCESS_IMAGE_FILE_NAME_WIN32 = 43 };
         void *current_process = (void *)-1;
         fs__Name_Storage image_name_storage = {0};
         unsigned long returned_size = 0;
-        int status = NtQueryInformationProcess(current_process, FS__PROCESS_IMAGE_FILE_NAME_WIN32, &image_name_storage, sizeof image_name_storage, &returned_size);
+        int status = NtQueryInformationProcess(current_process, PROCESS_IMAGE_FILE_NAME_WIN32, &image_name_storage, sizeof image_name_storage, &returned_size);
 
         UNICODE_STRING *image_name = &image_name_storage.object_name.Name;
         unsigned long long path_size = 0;

@@ -75,47 +75,52 @@ typedef struct {
 } WNDCLASSW;
 
 META(link "User32")
-int            AdjustWindowRectExForDpi(RECT *rectangle, unsigned long style, int has_menu, unsigned long extended_style, unsigned dpi);
-int            CloseClipboard(void);
-void *         CreateWindowExW(unsigned long extended_style, const unsigned short *class_name, const unsigned short *window_name, unsigned long style, int x, int y, int width, int height, void *window_parent_handle, void *menu_handle, void *instance_handle, void *param);
-long long      DefWindowProcW(void *window_handle, unsigned message, unsigned long long wparam, long long lparam);
-int            DestroyWindow(void *window_handle);
-long long      DispatchMessageW(const MSG *);
-int            EmptyClipboard(void);
-int            EnableMenuItem(void *menu_handle, unsigned item, unsigned flags);
-void *         GetCapture(void);
-unsigned       GetCaretBlinkTime(void);
-void *         GetClipboardData(unsigned format);
-int            GetCursorPos(POINT *point);
-void *         GetDC(void *window_handle);
-unsigned       GetDoubleClickTime(void);
-unsigned       GetDpiForWindow(void *window_handle);
-void *         GetSystemMenu(void *window_handle, int revert);
-int            GetSystemMetricsForDpi(int index, unsigned dpi);
-int            IsZoomed(void *window_handle);
-void *         LoadCursorW(void *instance_handle, const unsigned short *cursor_name);
-int            OpenClipboard(void *window_handle);
-int            PeekMessageW(MSG *, void *window_handle, unsigned message_filter_min, unsigned message_filter_max, unsigned remove_message);
-int            PostMessageW(void *window_handle, unsigned message, unsigned long long wparam, long long lparam);
-void           PostQuitMessage(int exit_code);
-unsigned short RegisterClassW(const WNDCLASSW *);
-int            ReleaseCapture(void);
-int            ReleaseDC(void *window_handle, void *device_context_handle);
-int            ScreenToClient(void *window_handle, POINT *point);
-void *         SetCapture(void *window_handle);
-void *         SetClipboardData(unsigned format, void *memory_handle);
-void *         SetCursor(void *cursor_handle);
-int            SetMenuDefaultItem(void *menu_handle, unsigned item, unsigned by_position);
-int            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT);
-int            SetWindowPos(void *window_handle, void *insert_after_handle, int x, int y, int width, int height, unsigned flags);
-int            ShowWindow(void *window_handle, int show_command);
-int            SystemParametersInfoW(unsigned action, unsigned parameter, void *value, unsigned update_flags);
-int            TrackMouseEvent(TRACKMOUSEEVENT *event);
-int            TrackPopupMenu(void *menu_handle, unsigned flags, int x, int y, int reserved, void *window_handle, const RECT *reserved_rectangle);
-int            TranslateMessage(const MSG *);
-int            WaitMessage(void);
+int                AdjustWindowRectExForDpi(RECT *rectangle, unsigned long style, int has_menu, unsigned long extended_style, unsigned dpi);
+int                CloseClipboard(void);
+void              *CreateWindowExW(unsigned long extended_style, const unsigned short *class_name, const unsigned short *window_name, unsigned long style, int x, int y, int width, int height, void *window_parent_handle, void *menu_handle, void *instance_handle, void *param);
+long long          DefWindowProcW(void *window_handle, unsigned message, unsigned long long wparam, long long lparam);
+int                DestroyWindow(void *window_handle);
+long long          DispatchMessageW(const MSG *);
+int                EmptyClipboard(void);
+int                EnableMenuItem(void *menu_handle, unsigned item, unsigned flags);
+void              *GetCapture(void);
+unsigned           GetCaretBlinkTime(void);
+void              *GetClipboardData(unsigned format);
+int                GetCursorPos(POINT *point);
+void              *GetDC(void *window_handle);
+unsigned           GetDoubleClickTime(void);
+unsigned           GetDpiForWindow(void *window_handle);
+void              *GetSystemMenu(void *window_handle, int revert);
+int                GetSystemMetricsForDpi(int index, unsigned dpi);
+int                IsZoomed(void *window_handle);
+int                KillTimer(void *window_handle, unsigned long long timer_id);
+void              *LoadCursorW(void *instance_handle, const unsigned short *cursor_name);
+unsigned long      MsgWaitForMultipleObjectsEx(unsigned long count, void *const *handles, unsigned long milliseconds, unsigned long wake_mask, unsigned long flags);
+int                OpenClipboard(void *window_handle);
+int                PeekMessageW(MSG *, void *window_handle, unsigned message_filter_min, unsigned message_filter_max, unsigned remove_message);
+int                PostMessageW(void *window_handle, unsigned message, unsigned long long wparam, long long lparam);
+void               PostQuitMessage(int exit_code);
+unsigned short     RegisterClassW(const WNDCLASSW *);
+int                ReleaseCapture(void);
+int                ReleaseDC(void *window_handle, void *device_context_handle);
+int                ScreenToClient(void *window_handle, POINT *point);
+void              *SetCapture(void *window_handle);
+void              *SetClipboardData(unsigned format, void *memory_handle);
+void              *SetCursor(void *cursor_handle);
+int                SetMenuDefaultItem(void *menu_handle, unsigned item, unsigned by_position);
+int                SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT);
+unsigned long long SetTimer(void *window_handle, unsigned long long timer_id, unsigned elapse_milliseconds, void *timer_function);
+int                SetWindowPos(void *window_handle, void *insert_after_handle, int x, int y, int width, int height, unsigned flags);
+int                ShowWindow(void *window_handle, int show_command);
+int                SystemParametersInfoW(unsigned action, unsigned parameter, void *value, unsigned update_flags);
+int                TrackMouseEvent(TRACKMOUSEEVENT *event);
+int                TrackPopupMenu(void *menu_handle, unsigned flags, int x, int y, int reserved, void *window_handle, const RECT *reserved_rectangle);
+int                TranslateMessage(const MSG *);
+int                WaitMessage(void);
 
 META(link "Kernel32")
+void *CreateWaitableTimerExW(void *attributes, const u16 *name, unsigned long flags, unsigned long desired_access);
+int   SetWaitableTimer(void *timer, const long long *due_time, long period, void *completion_routine, void *completion_argument, int resume);
 void *GlobalAlloc(unsigned flags, unsigned long long bytes);
 void *GlobalFree(void *memory_handle);
 void *GlobalLock(void *memory_handle);
@@ -171,6 +176,412 @@ static void win32_preferences_read(App_Frame_Info *frame) {
     unsigned caret_blink_milliseconds = GetCaretBlinkTime();
     frame->caret_blink_seconds = caret_blink_milliseconds == INFINITE ? 0 : (f32)caret_blink_milliseconds / 1000.f;
     frame->double_click_seconds = (f32)GetDoubleClickTime() / 1000.f;
+    frame->hover_is_supported = true;
+
+    enum { SPI_GETKEYBOARDSPEED = 0x000A, SPI_GETKEYBOARDDELAY = 0x0016 };
+    enum { KEYBOARD_SPEED_MAX = 31, KEYBOARD_DELAY_MILLISECONDS_PER_STEP = 250 };
+    unsigned keyboard_delay = 1;
+    unsigned keyboard_speed = KEYBOARD_SPEED_MAX;
+    SystemParametersInfoW(SPI_GETKEYBOARDDELAY, 0, &keyboard_delay, 0);
+    SystemParametersInfoW(SPI_GETKEYBOARDSPEED, 0, &keyboard_speed, 0);
+    f32 slowest_repeats_per_second = 2.5f;
+    f32 fastest_repeats_per_second = 30.f;
+    f32 repeats_per_second = slowest_repeats_per_second + (fastest_repeats_per_second - slowest_repeats_per_second) * (f32)MIN(keyboard_speed, KEYBOARD_SPEED_MAX) / (f32)KEYBOARD_SPEED_MAX;
+    frame->key_repeat_delay_seconds = (f32)((keyboard_delay + 1) * KEYBOARD_DELAY_MILLISECONDS_PER_STEP) / 1000.f;
+    frame->key_repeat_interval_seconds = 1.f / repeats_per_second;
+}
+
+typedef struct { unsigned long data1; unsigned short data2; unsigned short data3; unsigned char data4[8]; } GUID;
+
+typedef struct {
+    long          (*QueryInterface)(void *self, const GUID *interface_id, void **object);
+    unsigned long (*AddRef)(void *self);
+    unsigned long (*Release)(void *self);
+} Win32_COM_Unknown_Methods;
+
+typedef struct {
+    Win32_COM_Unknown_Methods unknown;
+    void *GetItem, *GetItemType, *CompareItem, *Compare;
+    long (*GetUINT32)(void *self, const GUID *key, u32 *value);
+    long (*GetUINT64)(void *self, const GUID *key, u64 *value);
+    void *GetDouble, *GetGUID, *GetStringLength, *GetString;
+    long (*GetAllocatedString)(void *self, const GUID *key, u16 **value, u32 *length);
+    void *GetBlobSize, *GetBlob, *GetAllocatedBlob, *GetUnknown, *SetItem, *DeleteItem, *DeleteAllItems;
+    long (*SetUINT32)(void *self, const GUID *key, u32 value);
+    void *SetUINT64, *SetDouble;
+    long (*SetGUID)(void *self, const GUID *key, const GUID *value);
+    void *SetString, *SetBlob, *SetUnknown, *LockStore, *UnlockStore, *GetCount, *GetItemByIndex, *CopyAllItems;
+} Win32_MF_Attributes_Methods;
+_Static_assert(sizeof(Win32_MF_Attributes_Methods) == 33 * sizeof(void *), "IMFAttributes has 33 methods");
+typedef struct { const Win32_MF_Attributes_Methods *methods; } Win32_MF_Attributes;
+
+typedef struct {
+    Win32_MF_Attributes_Methods attributes;
+    long (*ActivateObject)(void *self, const GUID *interface_id, void **object);
+} Win32_MF_Activate_Methods;
+typedef struct { const Win32_MF_Activate_Methods *methods; } Win32_MF_Activate;
+
+typedef struct {
+    Win32_COM_Unknown_Methods unknown;
+    long (*Lock)(void *self, u8 **buffer, unsigned long *max_length, unsigned long *current_length);
+    long (*Unlock)(void *self);
+} Win32_MF_Media_Buffer_Methods;
+typedef struct { const Win32_MF_Media_Buffer_Methods *methods; } Win32_MF_Media_Buffer;
+
+typedef struct {
+    Win32_COM_Unknown_Methods unknown;
+    long (*Lock2D)(void *self, u8 **scanline_0, long *pitch);
+    long (*Unlock2D)(void *self);
+} Win32_MF_2D_Buffer_Methods;
+typedef struct { const Win32_MF_2D_Buffer_Methods *methods; } Win32_MF_2D_Buffer;
+
+typedef struct {
+    Win32_MF_Attributes_Methods attributes;
+    void *GetSampleFlags, *SetSampleFlags, *GetSampleTime, *SetSampleTime, *GetSampleDuration, *SetSampleDuration, *GetBufferCount, *GetBufferByIndex;
+    long (*ConvertToContiguousBuffer)(void *self, Win32_MF_Media_Buffer **buffer);
+} Win32_MF_Sample_Methods;
+typedef struct { const Win32_MF_Sample_Methods *methods; } Win32_MF_Sample;
+
+typedef struct {
+    Win32_COM_Unknown_Methods unknown;
+    void *GetEvent, *BeginGetEvent, *EndGetEvent, *QueueEvent, *GetCharacteristics, *CreatePresentationDescriptor, *Start, *Stop, *Pause;
+    long (*Shutdown)(void *self);
+} Win32_MF_Media_Source_Methods;
+typedef struct { const Win32_MF_Media_Source_Methods *methods; } Win32_MF_Media_Source;
+
+typedef struct {
+    Win32_COM_Unknown_Methods unknown;
+    void *GetStreamSelection, *SetStreamSelection;
+    long (*GetNativeMediaType)(void *self, unsigned long stream_index, unsigned long media_type_index, Win32_MF_Attributes **media_type);
+    long (*GetCurrentMediaType)(void *self, unsigned long stream_index, Win32_MF_Attributes **media_type);
+    long (*SetCurrentMediaType)(void *self, unsigned long stream_index, unsigned long *reserved, Win32_MF_Attributes *media_type);
+    void *SetCurrentPosition;
+    long (*ReadSample)(void *self, unsigned long stream_index, unsigned long control_flags, unsigned long *actual_stream_index, unsigned long *stream_flags, long long *timestamp, Win32_MF_Sample **sample);
+} Win32_MF_Source_Reader_Methods;
+typedef struct { const Win32_MF_Source_Reader_Methods *methods; } Win32_MF_Source_Reader;
+
+enum { WIN32_CAMERA_SLOT_COUNT = 3, WIN32_CAMERA_SLOT_MASK = 3, WIN32_CAMERA_SLOT_IS_NEW = 4 };
+typedef struct {
+    Thread thread;
+    bool thread_is_running;
+    volatile u32 thread_has_ended;
+    volatile u32 should_stop;
+    volatile u32 status;
+    volatile u32 ready_slot;
+    u32 front_slot;
+    u32 width;
+    u32 height;
+    bool is_front_facing;
+    u8 *slot_pixels[WIN32_CAMERA_SLOT_COUNT];
+    u64 slot_index[WIN32_CAMERA_SLOT_COUNT];
+    Platform *platform;
+} Win32_Camera;
+static Win32_Camera win32__camera;
+
+// TODO(felix): Link only when used, once metaprogram parses semantically.
+META(link "Ole32")
+long CoInitializeEx(void *reserved, unsigned long flags);
+void CoTaskMemFree(void *memory);
+void CoUninitialize(void);
+
+META(link "Cfgmgr32")
+typedef struct { GUID format_id; unsigned long property_id; } DEVPROPKEY;
+unsigned long CM_Get_DevNode_PropertyW(unsigned long device_instance, const DEVPROPKEY *property_key, unsigned long *property_type, u8 *property_buffer, unsigned long *property_buffer_size, unsigned long flags);
+unsigned long CM_Get_Device_Interface_PropertyW(const u16 *device_interface, const DEVPROPKEY *property_key, unsigned long *property_type, u8 *property_buffer, unsigned long *property_buffer_size, unsigned long flags);
+unsigned long CM_Locate_DevNodeW(unsigned long *device_instance, const u16 *device_id, unsigned long flags);
+
+META(link "Mf")
+long MFEnumDeviceSources(Win32_MF_Attributes *attributes, Win32_MF_Activate ***devices, u32 *device_count);
+
+META(link "Mfplat")
+long MFCreateAttributes(Win32_MF_Attributes **attributes, u32 initial_size);
+long MFCreateMediaType(Win32_MF_Attributes **media_type);
+long MFShutdown(void);
+long MFStartup(unsigned long version, unsigned long flags);
+
+META(link "Mfreadwrite")
+long MFCreateSourceReaderFromMediaSource(Win32_MF_Media_Source *source, Win32_MF_Attributes *attributes, Win32_MF_Source_Reader **reader);
+
+static void win32__camera_thread(void *parameter) {
+    Win32_Camera *camera = parameter;
+
+    static const GUID IID_IMFMediaSource = { 0x279a808d, 0xaec7, 0x40c8, { 0x9c, 0x6b, 0xa6, 0xb4, 0x92, 0xc7, 0x8a, 0x66 } };
+    static const GUID IID_IMF2DBuffer = { 0x7dc9d5f9, 0x9ed9, 0x44ec, { 0x9b, 0xbf, 0x06, 0x00, 0xbb, 0x58, 0x9f, 0xbb } };
+    static const GUID MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE = { 0xc60ac5fe, 0x252a, 0x478f, { 0xa0, 0xef, 0xbc, 0x8f, 0xa5, 0xf7, 0xca, 0xd3 } };
+    static const GUID MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK = { 0x58f0aad8, 0x22bf, 0x4f8a, { 0xbb, 0x3d, 0xd2, 0xc4, 0x97, 0x8c, 0x6e, 0x2f } };
+    static const DEVPROPKEY DEVPKEY_Device_InstanceId = { { 0x78c34fc8, 0x104a, 0x4aca, { 0x9e, 0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57 } }, 256 };
+    static const DEVPROPKEY DEVPKEY_Device_PhysicalDeviceLocation = { { 0x540b947e, 0x8b40, 0x45bc, { 0xa8, 0xa2, 0x6a, 0x0b, 0x89, 0x4c, 0xbd, 0xa2 } }, 9 };
+    static const GUID MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID = { 0x8ac3587a, 0x4ae7, 0x42d8, { 0x99, 0xe0, 0x0a, 0x60, 0x13, 0xee, 0xf9, 0x0f } };
+    static const GUID MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING = { 0x0f81da2c, 0xb537, 0x4672, { 0xa8, 0xb2, 0xa6, 0x81, 0xb1, 0x73, 0x07, 0xa3 } };
+    static const GUID MF_MT_MAJOR_TYPE = { 0x48eba18e, 0xf8c9, 0x4687, { 0xbf, 0x11, 0x0a, 0x74, 0xc9, 0xf9, 0x6a, 0x8f } };
+    static const GUID MF_MT_SUBTYPE = { 0xf7e34c9a, 0x42e8, 0x4714, { 0xb7, 0x4b, 0xcb, 0x29, 0xd7, 0x2c, 0x35, 0xe5 } };
+    static const GUID MF_MT_FRAME_SIZE = { 0x1652c33d, 0xd6b2, 0x4012, { 0xb8, 0x34, 0x72, 0x03, 0x08, 0x49, 0xa3, 0x7d } };
+    static const GUID MF_MT_FRAME_RATE = { 0xc459a2e8, 0x3d2c, 0x4e44, { 0xb1, 0x32, 0xfe, 0xe5, 0x15, 0x6c, 0x7b, 0xb0 } };
+    static const GUID MF_MT_DEFAULT_STRIDE = { 0x644b4e48, 0x1e02, 0x4516, { 0xb0, 0xeb, 0xc0, 0x1c, 0xa9, 0xd4, 0x9a, 0xc6 } };
+    static const GUID MFMediaType_Video = { 0x73646976, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 } };
+    static const GUID MFVideoFormat_RGB32 = { 0x00000016, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 } };
+    enum {
+        COINIT_MULTITHREADED = 0,
+        MF_VERSION = 0x00020070,
+        MFSTARTUP_LITE = 1,
+        MF_SOURCE_READERF_ERROR = 0x1,
+        MF_SOURCE_READERF_ENDOFSTREAM = 0x2,
+        E_ACCESSDENIED = (int)0x80070005,
+    };
+    const unsigned long MF_SOURCE_READER_FIRST_VIDEO_STREAM = 0xfffffffc;
+
+    bool ok = true;
+    Camera_Status failure_status = Camera_Status_NOT_AVAILABLE;
+
+    if (ok) ok = CoInitializeEx(0, COINIT_MULTITHREADED) >= 0;
+    bool com_is_initialised = ok;
+    if (ok) ok = MFStartup(MF_VERSION, MFSTARTUP_LITE) >= 0;
+    bool media_foundation_is_started = ok;
+
+    Win32_MF_Attributes *device_filter = 0;
+    if (ok) ok = MFCreateAttributes(&device_filter, 1) >= 0;
+    if (ok) ok = device_filter->methods->SetGUID(device_filter, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID) >= 0;
+    Win32_MF_Activate **devices = 0;
+    u32 device_count = 0;
+    if (ok) ok = MFEnumDeviceSources(device_filter, &devices, &device_count) >= 0;
+    ok = ok && device_count > 0;
+
+    Win32_MF_Media_Source *source = 0;
+    if (ok) {
+        long result = devices[0]->methods->ActivateObject(devices[0], &IID_IMFMediaSource, (void **)&source);
+        if (result == E_ACCESSDENIED) failure_status = Camera_Status_PERMISSION_DENIED;
+        ok = result >= 0;
+    }
+
+    u16 *symbolic_link = 0;
+    u32 symbolic_link_length = 0;
+    bool has_symbolic_link = ok && devices[0]->methods->attributes.GetAllocatedString(devices[0], &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &symbolic_link, &symbolic_link_length) >= 0;
+    bool is_front_facing = false;
+    if (has_symbolic_link) {
+        enum { CR_SUCCESS = 0, CM_LOCATE_DEVNODE_NORMAL = 0, MAX_DEVICE_ID_LEN = 200, ACPI_PLD_PANEL_FRONT = 4, ACPI_PLD_PANEL_BYTE = 8, ACPI_PLD_PANEL_SHIFT = 3, ACPI_PLD_PANEL_MASK = 7 };
+        u16 instance_id[MAX_DEVICE_ID_LEN] = {0};
+        unsigned long property_type = 0;
+        unsigned long property_size = sizeof instance_id;
+        bool is_located = CM_Get_Device_Interface_PropertyW(symbolic_link, &DEVPKEY_Device_InstanceId, &property_type, (u8 *)instance_id, &property_size, 0) == CR_SUCCESS;
+        unsigned long device_instance = 0;
+        is_located = is_located && CM_Locate_DevNodeW(&device_instance, instance_id, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS;
+        u8 physical_location[64] = {0};
+        property_size = sizeof physical_location;
+        is_located = is_located && CM_Get_DevNode_PropertyW(device_instance, &DEVPKEY_Device_PhysicalDeviceLocation, &property_type, physical_location, &property_size, 0) == CR_SUCCESS;
+        assert(!is_located || property_size > ACPI_PLD_PANEL_BYTE);
+        u32 panel = ((u32)physical_location[ACPI_PLD_PANEL_BYTE] >> ACPI_PLD_PANEL_SHIFT) & ACPI_PLD_PANEL_MASK;
+        is_front_facing = panel == ACPI_PLD_PANEL_FRONT;
+        CoTaskMemFree(symbolic_link);
+    }
+    for (u32 i = 0; i < device_count; i += 1) devices[i]->methods->attributes.unknown.Release(devices[i]);
+    if (devices != 0) CoTaskMemFree(devices);
+    if (device_filter != 0) device_filter->methods->unknown.Release(device_filter);
+
+    Win32_MF_Attributes *reader_attributes = 0;
+    if (ok) ok = MFCreateAttributes(&reader_attributes, 1) >= 0;
+    if (ok) ok = reader_attributes->methods->SetUINT32(reader_attributes, &MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1) >= 0;
+    Win32_MF_Source_Reader *reader = 0;
+    if (ok) ok = MFCreateSourceReaderFromMediaSource(source, reader_attributes, &reader) >= 0;
+    if (reader_attributes != 0) reader_attributes->methods->unknown.Release(reader_attributes);
+
+    u32 chosen_type_index = 0;
+    u64 chosen_score = 0;
+    bool types_ended = !ok;
+    for (u32 type_index = 0; !types_ended; type_index += 1) {
+        Win32_MF_Attributes *type = 0;
+        types_ended = reader->methods->GetNativeMediaType(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, type_index, &type) < 0;
+        if (!types_ended) {
+            u64 frame_size = 0;
+            u64 frame_rate = 0;
+            type->methods->GetUINT64(type, &MF_MT_FRAME_SIZE, &frame_size);
+            type->methods->GetUINT64(type, &MF_MT_FRAME_RATE, &frame_rate);
+            type->methods->unknown.Release(type);
+
+            u64 area = (frame_size >> 32) * (frame_size & 0xffffffff);
+            u64 frame_rate_denominator = frame_rate & 0xffffffff;
+            u64 frames_per_second = frame_rate_denominator != 0 ? (frame_rate >> 32) / frame_rate_denominator : 0;
+            enum { SMOOTH_FRAMES_PER_SECOND = 24, FRAMES_PER_SECOND_MAX = 255, AREA_SHIFT = 8, IS_SMOOTH_SHIFT = 63 };
+            u64 is_smooth = frames_per_second >= SMOOTH_FRAMES_PER_SECOND;
+            u64 score = (is_smooth << IS_SMOOTH_SHIFT) | (area << AREA_SHIFT) | MIN(frames_per_second, FRAMES_PER_SECOND_MAX);
+            if (score > chosen_score) {
+                chosen_score = score;
+                chosen_type_index = type_index;
+            }
+        }
+    }
+    ok = ok && chosen_score != 0;
+    Win32_MF_Attributes *chosen_type = 0;
+    if (ok) ok = reader->methods->GetNativeMediaType(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, chosen_type_index, &chosen_type) >= 0;
+    if (ok) ok = reader->methods->SetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, chosen_type) >= 0;
+    if (chosen_type != 0) chosen_type->methods->unknown.Release(chosen_type);
+
+    Win32_MF_Attributes *output_type = 0;
+    if (ok) ok = MFCreateMediaType(&output_type) >= 0;
+    if (ok) ok = output_type->methods->SetGUID(output_type, &MF_MT_MAJOR_TYPE, &MFMediaType_Video) >= 0;
+    if (ok) ok = output_type->methods->SetGUID(output_type, &MF_MT_SUBTYPE, &MFVideoFormat_RGB32) >= 0;
+    if (ok) ok = reader->methods->SetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, output_type) >= 0;
+    if (output_type != 0) output_type->methods->unknown.Release(output_type);
+
+    Win32_MF_Attributes *current_type = 0;
+    if (ok) ok = reader->methods->GetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current_type) >= 0;
+    u64 frame_size = 0;
+    if (ok) ok = current_type->methods->GetUINT64(current_type, &MF_MT_FRAME_SIZE, &frame_size) >= 0;
+    u32 width = (u32)(frame_size >> 32);
+    u32 height = (u32)frame_size;
+    u32 default_stride_bits = 0;
+    bool has_default_stride = ok && current_type->methods->GetUINT32(current_type, &MF_MT_DEFAULT_STRIDE, &default_stride_bits) >= 0;
+    i32 default_stride = has_default_stride ? (i32)default_stride_bits : (i32)(width * 4);
+    if (current_type != 0) current_type->methods->unknown.Release(current_type);
+    ok = ok && width > 0 && height > 0;
+
+    Arena slot_arena = {0};
+    u64 image_size = (u64)width * height * 4;
+    if (ok) {
+        for (u32 slot = 0; slot < WIN32_CAMERA_SLOT_COUNT; slot += 1) camera->slot_pixels[slot] = arena_make(&slot_arena, image_size, u8);
+        camera->width = width;
+        camera->height = height;
+        camera->is_front_facing = is_front_facing;
+    }
+
+    if (!ok) atomic_store_u32(&camera->status, failure_status);
+    if (!ok) base_platform_request_frame(camera->platform);
+
+    u32 back_slot = 1;
+    u64 image_index = 0;
+    bool is_reading = ok;
+    while (is_reading) {
+        is_reading = !atomic_load_u32(&camera->should_stop);
+
+        Win32_MF_Sample *sample = 0;
+        if (is_reading) {
+            unsigned long actual_stream_index = 0;
+            unsigned long stream_flags = 0;
+            long long timestamp = 0;
+            long result = reader->methods->ReadSample(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &actual_stream_index, &stream_flags, &timestamp, &sample);
+            bool read_failed = result < 0 || !!(stream_flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_ENDOFSTREAM));
+            if (read_failed) {
+                atomic_store_u32(&camera->status, Camera_Status_NOT_AVAILABLE);
+                base_platform_request_frame(camera->platform);
+                is_reading = false;
+            }
+        }
+
+        Win32_MF_Media_Buffer *buffer = 0;
+        bool has_buffer = sample != 0 && sample->methods->ConvertToContiguousBuffer(sample, &buffer) >= 0;
+        if (has_buffer) {
+            Win32_MF_2D_Buffer *buffer_2d = 0;
+            u8 *row_0 = 0;
+            long pitch = 0;
+            bool has_buffer_2d = buffer->methods->unknown.QueryInterface(buffer, &IID_IMF2DBuffer, (void **)&buffer_2d) >= 0;
+            bool is_locked_2d = has_buffer_2d && buffer_2d->methods->Lock2D(buffer_2d, &row_0, &pitch) >= 0;
+
+            u8 *data = 0;
+            unsigned long data_length = 0;
+            bool is_locked_1d = !is_locked_2d && buffer->methods->Lock(buffer, &data, 0, &data_length) >= 0;
+            if (is_locked_1d) {
+                pitch = default_stride;
+                u64 pitch_size = (u64)(pitch < 0 ? -(i64)pitch : (i64)pitch);
+                row_0 = pitch < 0 ? data + (u64)(height - 1) * pitch_size : data;
+                ensure(data_length >= (u64)height * pitch_size && pitch_size >= (u64)width * 4);
+            }
+
+            if (row_0 != 0) {
+                u8 *destination = camera->slot_pixels[back_slot];
+                for (u32 y = 0; y < height; y += 1) {
+                    const u32 *source_row = (const u32 *)(row_0 + (i64)y * pitch);
+                    u32 *destination_row = (u32 *)(destination + (u64)y * width * 4);
+                    for (u32 x = 0; x < width; x += 1) {
+                        u32 bgrx = source_row[x];
+                        destination_row[x] = 0xff000000u | ((bgrx >> 16) & 0xff) | (bgrx & 0xff00) | ((bgrx & 0xff) << 16);
+                    }
+                }
+
+                image_index += 1;
+                camera->slot_index[back_slot] = image_index;
+                u32 previous_ready_slot = atomic_exchange_u32(&camera->ready_slot, back_slot | WIN32_CAMERA_SLOT_IS_NEW);
+                back_slot = previous_ready_slot & WIN32_CAMERA_SLOT_MASK;
+                if (image_index == 1) atomic_store_u32(&camera->status, Camera_Status_RUNNING);
+                base_platform_request_frame(camera->platform);
+            }
+
+            if (is_locked_2d) buffer_2d->methods->Unlock2D(buffer_2d);
+            if (is_locked_1d) buffer->methods->Unlock(buffer);
+            if (buffer_2d != 0) buffer_2d->methods->unknown.Release(buffer_2d);
+            buffer->methods->unknown.Release(buffer);
+        }
+        if (sample != 0) sample->methods->attributes.unknown.Release(sample);
+    }
+
+    if (reader != 0) reader->methods->unknown.Release(reader);
+    if (source != 0) {
+        source->methods->Shutdown(source);
+        source->methods->unknown.Release(source);
+    }
+    if (media_foundation_is_started) MFShutdown();
+    if (com_is_initialised) CoUninitialize();
+    arena_free(&slot_arena);
+    atomic_store_u32(&camera->thread_has_ended, 1);
+    base_platform_request_frame(camera->platform);
+}
+
+static void win32_camera_update(Platform *platform) {
+    Win32_Camera *camera = &win32__camera;
+    App_Frame_Info *frame = &platform->frame;
+
+    bool should_be_on = base_platform_camera_should_be_on(platform);
+    platform->camera_is_turned_on = should_be_on;
+    bool thread_has_ended = camera->thread_is_running && atomic_load_u32(&camera->thread_has_ended);
+    bool joins = thread_has_ended && (!should_be_on || atomic_load_u32(&camera->should_stop));
+    if (joins) {
+        thread_join(&camera->thread);
+        camera->thread_is_running = false;
+    }
+
+    if (!should_be_on && camera->thread_is_running) atomic_store_u32(&camera->should_stop, 1);
+
+    bool starts = should_be_on && !camera->thread_is_running;
+    if (starts) {
+        camera->thread_has_ended = 0;
+        camera->should_stop = 0;
+        camera->status = Camera_Status_STARTING;
+        camera->ready_slot = 2;
+        camera->front_slot = 0;
+        memset(camera->slot_index, 0, sizeof camera->slot_index);
+        camera->platform = platform;
+        camera->thread_is_running = thread_start(&camera->thread, win32__camera_thread, camera);
+        if (!camera->thread_is_running) camera->status = Camera_Status_NOT_AVAILABLE;
+    }
+
+    bool is_stopping = camera->thread_is_running && atomic_load_u32(&camera->should_stop);
+    Camera_Status status = should_be_on ? (Camera_Status)atomic_load_u32(&camera->status) : Camera_Status_OFF;
+    if (should_be_on && is_stopping) status = Camera_Status_STARTING;
+    bool image_is_new = status == Camera_Status_RUNNING && !!(atomic_load_u32(&camera->ready_slot) & WIN32_CAMERA_SLOT_IS_NEW);
+    if (image_is_new) {
+        u32 previous_ready_slot = atomic_exchange_u32(&camera->ready_slot, camera->front_slot);
+        camera->front_slot = previous_ready_slot & WIN32_CAMERA_SLOT_MASK;
+    }
+
+    Camera_Image image = {0};
+    bool has_image = status == Camera_Status_RUNNING;
+    if (has_image) {
+        assert(camera->slot_index[camera->front_slot] != 0);
+        image = (Camera_Image){
+            .pixels = camera->slot_pixels[camera->front_slot],
+            .width = camera->width,
+            .height = camera->height,
+            .stride = camera->width * 4,
+            .index = camera->slot_index[camera->front_slot],
+            .is_front_facing = camera->is_front_facing,
+        };
+    }
+
+    bool takes_still = platform->camera_still_is_requested && image_is_new;
+    if (takes_still) base_platform_camera_still_copy(platform, image);
+
+    frame->camera_status = status;
+    frame->camera_image_to_show = image;
+    frame->camera_image_as_cpu_readable_pixels = image;
+    platform->camera_image_as_cpu_readable_pixels_is_requested = false;
 }
 
 static void *win32__window;
@@ -210,22 +621,38 @@ static void *win32_create_window(const char *window_name, WNDPROC window_procedu
     return window;
 }
 
+static void base_platform__wake(Platform *platform) {
+    (void)platform;
+    enum { WM_NULL = 0x0000 };
+    if (win32__window != 0) PostMessageW(win32__window, WM_NULL, 0, 0);
+}
+
 static void win32_window_uncloak(void *window) {
     int is_cloaked = 0;
     DwmSetWindowAttribute(window, DWMWA_CLOAK, &is_cloaked, sizeof is_cloaked);
 }
 
-static void win32_process_messages(bool *should_quit) {
+typedef struct {
+    bool had_mouse_moves;
+    bool had_other_messages;
+} Win32_Messages;
+
+static Win32_Messages win32_process_messages(bool *should_quit) {
     // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagea
     enum { PM_REMOVE = 0x0001 };
 
-    enum { WM_QUIT = 0x0012 };
+    enum { WM_QUIT = 0x0012, WM_NCMOUSEMOVE = 0x00A0, WM_MOUSEMOVE = 0x0200 };
 
+    Win32_Messages messages = {0};
     for (MSG message = {0}; PeekMessageW(&message, 0, 0, 0, PM_REMOVE);) {
+        bool is_mouse_move = message.message == WM_MOUSEMOVE || message.message == WM_NCMOUSEMOVE;
+        messages.had_mouse_moves = messages.had_mouse_moves || is_mouse_move;
+        messages.had_other_messages = messages.had_other_messages || !is_mouse_move;
         if (message.message == WM_QUIT) *should_quit = true;
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    return messages;
 }
 
 static bool win32__cursor_is_in_client_area;
@@ -660,10 +1087,13 @@ static i64 win32_window_procedure(void *window, u32 message, u64 w, i64 l, Platf
             win32_cursor_update(platform, true);
         } break;
         case WM_SIZE: {
-            window_size[0] = (f32)WIN32__LOWORD(l);
-            window_size[1] = (f32)WIN32__HIWORD(l);
-            enum { SIZE_MAXIMIZED = 2 };
+            enum { SIZE_MINIMIZED = 1, SIZE_MAXIMIZED = 2 };
+            frame->window_is_hidden = w == SIZE_MINIMIZED;
             frame->window_is_maximised = w == SIZE_MAXIMIZED;
+            if (!frame->window_is_hidden) {
+                window_size[0] = (f32)WIN32__LOWORD(l);
+                window_size[1] = (f32)WIN32__HIWORD(l);
+            }
             bool mouse_is_captured = GetCapture() == window;
             if (!mouse_is_captured) win32__mouse_position_from_cursor(window, window_size, mouse_position);
         } break;
@@ -675,8 +1105,63 @@ static i64 win32_window_procedure(void *window, u32 message, u64 w, i64 l, Platf
     return result;
 }
 
-static String platform_clipboard_text(Platform *platform, Arena *arena) {
-    (void)platform;
+static Platform_Result os_clipboard_set(OS_Clipboard_Content content) {
+    enum { CF_DIB = 8, CF_UNICODETEXT = 13, GMEM_MOVEABLE = 0x0002 };
+    u32 format = 0;
+    void *memory = 0;
+
+    switch (content.type) {
+        case OS_Clipboard_Content_Type_TEXT_UTF8: {
+            format = CF_UNICODETEXT;
+            u64 unit_capacity = content.bytes.count + 1;
+            memory = GlobalAlloc(GMEM_MOVEABLE, unit_capacity * sizeof(u16));
+            u16 *units = memory != 0 ? GlobalLock(memory) : 0;
+            if (units != 0) {
+                utf_Conversion conversion = utf16_from_utf8(units, unit_capacity - 1, content.bytes.data, content.bytes.count);
+                units[conversion.destination_units_written] = 0;
+                GlobalUnlock(memory);
+            }
+        } break;
+        case OS_Clipboard_Content_Type_IMAGE_RGBA8: {
+            typedef struct { u32 size; i32 width; i32 height; u16 planes; u16 bit_count; u32 compression; u32 image_size; i32 x_pixels_per_metre; i32 y_pixels_per_metre; u32 colours_used; u32 colours_important; } BITMAPINFOHEADER;
+            enum { BI_RGB = 0 };
+            format = CF_DIB;
+            u32 width = content.image_width;
+            u32 height = content.image_height;
+            u64 row_size = (u64)width * 4;
+            u64 image_size = row_size * height;
+            assert(content.bytes.count == image_size);
+            memory = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + image_size);
+            u8 *bytes = memory != 0 ? GlobalLock(memory) : 0;
+            if (bytes != 0) {
+                BITMAPINFOHEADER header = { .size = sizeof header, .width = (i32)width, .height = (i32)height, .planes = 1, .bit_count = 32, .compression = BI_RGB, .image_size = (u32)image_size };
+                memcpy(bytes, &header, sizeof header);
+                const u8 *rgba = (const u8 *)content.bytes.data;
+                u8 *pixels = bytes + sizeof header;
+                for (u32 row = 0; row < height; row += 1) {
+                    const u8 *from = rgba + (u64)(height - 1 - row) * row_size;
+                    u8 *to = pixels + (u64)row * row_size;
+                    for (u32 column = 0; column < width; column += 1) {
+                        to[column * 4 + 0] = from[column * 4 + 2];
+                        to[column * 4 + 1] = from[column * 4 + 1];
+                        to[column * 4 + 2] = from[column * 4 + 0];
+                        to[column * 4 + 3] = 0xff;
+                    }
+                }
+                GlobalUnlock(memory);
+            }
+        } break;
+        default: panic("unknown clipboard content type %u", content.type);
+    }
+
+    bool is_open = memory != 0 && OpenClipboard(win32__window) != 0;
+    bool is_set = is_open && EmptyClipboard() != 0 && SetClipboardData(format, memory) != 0;
+    if (is_open) CloseClipboard();
+    if (memory != 0 && !is_set) GlobalFree(memory);
+    return is_set ? Platform_Result_DONE : Platform_Result_FAILED;
+}
+
+static String os_clipboard_text(Arena *arena) {
     String text = {0};
 
     bool is_open = OpenClipboard(win32__window) != 0;
@@ -697,27 +1182,6 @@ static String platform_clipboard_text(Platform *platform, Arena *arena) {
 
     if (is_open) CloseClipboard();
     return text;
-}
-
-static void platform_clipboard_text_set(Platform *platform, String text) {
-    (void)platform;
-
-    u64 unit_capacity = text.count + 1;
-    enum { CF_UNICODETEXT = 13, GMEM_MOVEABLE = 0x0002 };
-    void *memory = GlobalAlloc(GMEM_MOVEABLE, unit_capacity * sizeof(u16));
-    u16 *units = memory != 0 ? GlobalLock(memory) : 0;
-    bool has_units = units != 0;
-    if (has_units) {
-        utf_Conversion conversion = utf16_from_utf8(units, unit_capacity - 1, text.data, text.count);
-        units[conversion.destination_units_written] = 0;
-
-        GlobalUnlock(memory);
-    }
-
-    bool is_open = has_units && OpenClipboard(win32__window) != 0;
-    bool is_set = is_open && EmptyClipboard() != 0 && SetClipboardData(CF_UNICODETEXT, memory) != 0;
-    if (is_open) CloseClipboard();
-    if (memory != 0 && !is_set) GlobalFree(memory);
 }
 
 static void platform_window_dark_set(Platform *platform, bool is_dark) {

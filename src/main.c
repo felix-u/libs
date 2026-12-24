@@ -9,6 +9,7 @@ static void app_start(Platform *platform) {
     base_ui_create(app_ui, platform);
     platform->window_min_size_logical = (calc_V2){ .x = 360.f, .y = 240.f };
     platform->window_title_bar_is_drawn_by_app = true;
+    platform->lane_count_at_startup = 1;
 }
 
 static void app_update_and_render(Platform *platform) {
@@ -18,7 +19,7 @@ static void app_update_and_render(Platform *platform) {
     static f32 zoom = 1.f;
     static Base_UI_Appearance appearance;
     base_ui_begin(ui, frame, zoom * frame->dpi_scale, &base_ui_theme_preset_2013, appearance);
-    const Base_UI_Theme_Colors *colors = &base_ui_theme->colors;
+    const u32 *colors = base_ui_theme->colors;
 
     UI_PARENT(ui, base_ui_title_bar(ui)) {
         UI_PARENT(ui, base_ui_toolbar(ui)) {
@@ -67,7 +68,7 @@ static void app_update_and_render(Platform *platform) {
     }
 
     static f32 sidebar_width = 180.f;
-    ui_Style window_style = { .fg_color = colors->text_color, .bg_color = colors->window_color };
+    ui_Style window_style = { .fg_color = colors[Base_UI_Color_TEXT], .bg_color = colors[Base_UI_Color_WINDOW] };
     ui_Box *window_area = ui_push_styled(ui, ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, &window_style, 0);
     window_area->size[ui_X] = window_area->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     UI_PARENT(ui, window_area) {
@@ -75,8 +76,8 @@ static void app_update_and_render(Platform *platform) {
         Base_UI_List sidebar = base_ui_list_begin(ui, BASE_UI_LIST_FLAGS_SOURCE, &sidebar_selection, 0, BASE_UI_INDEX_NONE, "##sidebar");
         sidebar.frame->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = sidebar_width };
         sidebar.frame->flags &= ~(ui_Flags)ui_Flag_DRAW_BORDER;
-        sidebar.frame->style.bg_color = colors->source_list_top_color;
-        sidebar.frame->user_data = base_ui_gradient_user_data(ui_Y, colors->source_list_bottom_color);
+        sidebar.frame->style.bg_color = colors[Base_UI_Color_SOURCE_LIST_TOP];
+        sidebar.frame->user_data = base_ui_gradient_user_data(ui_Y, colors[Base_UI_Color_SOURCE_LIST_BOTTOM]);
         UI_PARENT(ui, sidebar.box) {
             static const struct { const char *header; const char *items[3]; } sections[] = {
                 { "SECTION", { "Item 1", "Item 2", "Item 3" } },
@@ -124,7 +125,9 @@ static void app_update_and_render(Platform *platform) {
                 UI_PARENT(ui, base_ui_control_columns(ui)) {
                     UI_PARENT(ui, base_ui_control_column(ui)) {
                         static const char *options_label = "Options:";
-                        UI_PARENT(ui, base_ui_form_row(ui, base_ui_form_label_width(ui, &options_label, 1), ui_Align_BASELINE, "%s", options_label)) {
+                        ui_Box *options_row = base_ui_form_row(ui, base_ui_form_label_width(ui, &options_label, 1), ui_Align_BASELINE, "%s", options_label);
+                        options_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT };
+                        UI_PARENT(ui, options_row) {
                             UI_PARENT(ui, base_ui_radio_group(ui)) {
                                 static u32 selected_option;
                                 for (u32 option = 0; option < 3; option += 1) base_ui_radio_button(ui, &selected_option, option, false, "Option %u", option + 1);
@@ -135,7 +138,7 @@ static void app_update_and_render(Platform *platform) {
                     UI_PARENT(ui, base_ui_control_column(ui)) {
                         UI_PARENT(ui, base_ui_form_label_above(ui, "Slider:")) {
                             static f32 slider_value = 0.5f;
-                            base_ui_slider(ui, &slider_value, 0, 1.f, 5, "##main slider");
+                            base_ui_slider(ui, &slider_value, 0, 1.f, 0.5f, 5, 0, "##main slider");
                         }
                     }
                 }
@@ -155,4 +158,8 @@ static void app_update_and_render(Platform *platform) {
 
     ui_end(ui);
     base_ui_render(ui);
+}
+
+static void app_update_lanes(Platform *platform) {
+    (void)platform;
 }

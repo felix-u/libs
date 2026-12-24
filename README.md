@@ -24,7 +24,7 @@ repo/
 ## Requirements
 
 - **Windows:** `cl` must be on `PATH`.
-- **Web:** `clang` and `wasm-ld` must be on `PATH` (no WASI or Emscripten used). You can serve the page with `serve.py` if you have Python 3 installed.
+- **Web:** `clang` and `wasm-ld` must be on `PATH` (no WASI or Emscripten used). The web build uses threads, so the server must send the `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers. `serve.py` does this if you have Python 3 installed. For hosts that cannot send them, such as GitHub Pages, build with `single_thread`. `serve.py tailscale` also serves the page over HTTPS to your tailnet.
 
 ## Build arguments
 
@@ -36,6 +36,7 @@ repo/
 | `web` | Builds for WebAssembly with clang |
 | `release` | Release build |
 | `clang` / `msvc` | Compiler |
+| `single_thread` | Web build without threads |
 
 The build program rebuilds itself eagerly based on file timestamps.
 

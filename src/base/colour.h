@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-24
+// https://github.com/felix-u 2026-12-22
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(COLOUR_H)
@@ -11,6 +11,7 @@
 
 COLOUR_FUNCTION unsigned colour_abgr_from_rgba(unsigned rgba);
 COLOUR_FUNCTION unsigned colour_argb_from_rgba(unsigned rgba);
+COLOUR_FUNCTION float    colour_contrast_apca(unsigned text, unsigned background);
 COLOUR_FUNCTION float    colour_contrast_ratio(unsigned a, unsigned b);
 COLOUR_FUNCTION unsigned colour_darkened(unsigned rgba, float amount);
 COLOUR_FUNCTION void     colour_float_from_packed(unsigned rgba, float out_rgba[4]);
@@ -66,6 +67,38 @@ COLOUR_FUNCTION unsigned colour_argb_from_rgba(unsigned rgba) {
     return argb;
 }
 
+COLOUR_FUNCTION float colour_contrast_apca(unsigned text, unsigned background) {
+    enum { TEXT, BACKGROUND, COUNT };
+    static const float black_threshold = 0.022f;
+    static const float black_clamp_exponent = 1.414f;
+    static const float scale = 1.14f;
+    static const float low_clip = 0.1f;
+    static const float offset = 0.027f;
+
+    unsigned colors[COUNT] = { text, background };
+    float luminances[COUNT] = {0};
+    for (int color_index = 0; color_index < COUNT; color_index += 1) {
+        float srgb[4] = {0};
+        colour_float_from_packed(colors[color_index], srgb);
+        float linear[3] = {0};
+        for (int channel = 0; channel < 3; channel += 1) linear[channel] = srgb[channel] > 0 ? COLOUR_EXPF(2.4f * COLOUR_LOGF(srgb[channel])) : 0;
+        float luminance = 0.2126729f * linear[0] + 0.7151522f * linear[1] + 0.0721750f * linear[2];
+        if (luminance < black_threshold) luminance += COLOUR_EXPF(black_clamp_exponent * COLOUR_LOGF(black_threshold - luminance));
+        luminances[color_index] = luminance;
+    }
+
+    float text_luminance = luminances[TEXT];
+    float background_luminance = luminances[BACKGROUND];
+    _Bool text_is_darker = background_luminance > text_luminance;
+    float background_exponent = text_is_darker ? 0.56f : 0.65f;
+    float text_exponent = text_is_darker ? 0.57f : 0.62f;
+    float difference = scale * (COLOUR_EXPF(background_exponent * COLOUR_LOGF(background_luminance)) - COLOUR_EXPF(text_exponent * COLOUR_LOGF(text_luminance)));
+    float magnitude = difference < 0 ? -difference : difference;
+    
+    float lightness_contrast = magnitude < low_clip ? 0 : 100.f * (magnitude - offset);
+    return lightness_contrast;
+}
+
 COLOUR_FUNCTION float colour_contrast_ratio(unsigned a, unsigned b) {
     unsigned colors[2] = { a, b };
     float luminances[2] = {0};
@@ -98,8 +131,8 @@ COLOUR_FUNCTION void colour_float_from_packed(unsigned rgba, float out_rgba[4]) 
 }
 
 COLOUR_FUNCTION unsigned colour_luma(unsigned rgba) {
-    enum { COLOUR__LUMA_RED = 54, COLOUR__LUMA_GREEN = 183, COLOUR__LUMA_BLUE = 19 };
-    unsigned luma = (COLOUR__LUMA_RED * (rgba >> 24) + COLOUR__LUMA_GREEN * ((rgba >> 16) & 0xff) + COLOUR__LUMA_BLUE * ((rgba >> 8) & 0xff)) >> 8;
+    enum { RED = 54, GREEN = 183, BLUE = 19 };
+    unsigned luma = (RED * (rgba >> 24) + GREEN * ((rgba >> 16) & 0xff) + BLUE * ((rgba >> 8) & 0xff)) >> 8;
     return luma;
 }
 

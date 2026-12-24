@@ -1,18 +1,19 @@
-// https://github.com/felix-u 2026-11-15
+// https://github.com/felix-u 2026-12-23
 // Public domain. NO WARRANTY - use at your own risk
 
 #if !defined(CLEX_H)
 #define CLEX_H
 
 
-typedef struct { const char *start, *end; } clex_Data;
+typedef struct { const char *start, *end; } clex_String;
 
 typedef struct {
-    clex_Data path;
+    clex_String path;
     _Bool is_system;
 } clex_Include;
 
-typedef enum {
+typedef unsigned char clex_Token_Kind;
+enum {
     clex_Token_ERROR = 0,
 
     // Preprocessor
@@ -30,12 +31,10 @@ typedef enum {
 
     clex_Token_COMMENT,
     clex_Token_IDENTIFIER,
-    clex_Token_INTEGER,
-    clex_Token_FLOAT,
-    clex_Token_STRING,
-    clex_Token_CHARACTER,
+    clex_Token_UNKNOWN_VALUE,
 
-    clex_Token__ASCII_BEGIN = ' ' - 1,
+    clex_Token_END_OK,
+
     clex_Token_NOT                  = '!',
     clex_Token_HASHTAG              = '#',
     clex_Token_MODULO               = '%',
@@ -61,69 +60,82 @@ typedef enum {
     clex_Token_PIPE                 = '|',
     clex_Token_CLOSE_CURLY          = '}',
     clex_Token_BIT_NOT              = '~',
-    clex_Token__ASCII_END = 128,
 
-    clex_Token__DOUBLE_OPERATOR,
-    clex_Token_AND            = '&' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token_PLUS_PLUS      = '+' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token_MINUS_MINUS    = '-' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token_LEFT_SHIFT     = '<' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token_EQUALITY_CHECK = '=' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token_RIGHT_SHIFT    = '>' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token_OR             = '|' + clex_Token__DOUBLE_OPERATOR,
-    clex_Token__DOUBLE_OPERATOR_END = clex_Token__DOUBLE_OPERATOR + 128,
+    clex_Token__THEN_EQUALS = 35,
+    clex_Token_NOT_EQUALS            = '!' + clex_Token__THEN_EQUALS,
+    clex_Token_MODULO_ASSIGN         = '%' + clex_Token__THEN_EQUALS,
+    clex_Token_BIT_AND_ASSIGN        = '&' + clex_Token__THEN_EQUALS,
+    clex_Token_MULTIPLY_ASSIGN       = '*' + clex_Token__THEN_EQUALS,
+    clex_Token_PLUS_ASSIGN           = '+' + clex_Token__THEN_EQUALS,
+    clex_Token_MINUS_ASSIGN          = '-' + clex_Token__THEN_EQUALS,
+    clex_Token_DIVIDE_ASSIGN         = '/' + clex_Token__THEN_EQUALS,
+    clex_Token_LESS_THAN_OR_EQUAL    = '<' + clex_Token__THEN_EQUALS,
+    clex_Token_GREATER_THAN_OR_EQUAL = '>' + clex_Token__THEN_EQUALS,
+    clex_Token_XOR_ASSIGN            = '^' + clex_Token__THEN_EQUALS,
+    clex_Token_BIT_OR_ASSIGN         = '|' + clex_Token__THEN_EQUALS,
 
-    clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_NOT_EQUALS            = '!' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_MODULO_ASSIGN         = '%' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_BIT_AND_ASSIGN        = '&' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_MULTIPLY_ASSIGN       = '*' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_PLUS_ASSIGN           = '+' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_MINUS_ASSIGN          = '-' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_DIVIDE_ASSIGN         = '/' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_LESS_THAN_OR_EQUAL    = '<' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_GREATER_THAN_OR_EQUAL = '>' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_XOR_ASSIGN            = '^' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_BIT_OR_ASSIGN         = '|' + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token__ASSIGNMENT_OPERATOR_END = clex_Token__ASSIGNMENT_OPERATOR + 128,
+    clex_Token__DOUBLED = 41,
+    clex_Token_AND            = '&' + clex_Token__DOUBLED,
+    clex_Token_PLUS_PLUS      = '+' + clex_Token__DOUBLED,
+    clex_Token_MINUS_MINUS    = '-' + clex_Token__DOUBLED,
+    clex_Token_LEFT_SHIFT     = '<' + clex_Token__DOUBLED,
+    clex_Token_EQUALITY_CHECK = '=' + clex_Token__DOUBLED,
+    clex_Token_RIGHT_SHIFT    = '>' + clex_Token__DOUBLED,
+    clex_Token_OR             = '|' + clex_Token__DOUBLED,
 
-    clex_Token__ASSIGNMENT_DOUBLE_OPERATOR = clex_Token__DOUBLE_OPERATOR + clex_Token__ASSIGNMENT_OPERATOR,
-    clex_Token_LEFT_SHIFT_ASSIGN  = '<' + clex_Token__ASSIGNMENT_DOUBLE_OPERATOR,
-    clex_Token_RIGHT_SHIFT_ASSIGN = '>' + clex_Token__ASSIGNMENT_DOUBLE_OPERATOR,
-    clex_Token__ASSIGNMENT_DOUBLE_OPERATOR_END,
+    clex_Token_LEFT_SHIFT_ASSIGN  = '<' + clex_Token__DOUBLED + clex_Token__THEN_EQUALS,
+    clex_Token_RIGHT_SHIFT_ASSIGN = '>' + clex_Token__DOUBLED + clex_Token__THEN_EQUALS,
 
-    clex_Token_ARROW,
-    clex_Token_ELLIPSIS,
+    clex_Token__INVALID_DOT_DOT            = '.' + clex_Token__DOUBLED,
+    clex_Token__INVALID_MINUS_MINUS_EQUALS = '-' + clex_Token__DOUBLED + clex_Token__THEN_EQUALS,
+    clex_Token_ELLIPSIS = clex_Token__INVALID_DOT_DOT,
+    clex_Token_ARROW    = clex_Token__INVALID_MINUS_MINUS_EQUALS,
 
-    clex_Token_END_OK,
-} clex_Token_Kind;
+    clex_Token_PREFIX_UTF8  = 1 << 0,
+    clex_Token_PREFIX_UTF16 = 1 << 1,
+    clex_Token_PREFIX_WIDE  = 1 << 2,
+    clex_Token__INVALID_PREFIX_UTF8_UTF16      = clex_Token_PREFIX_UTF8 | clex_Token_PREFIX_UTF16,
+    clex_Token__INVALID_PREFIX_UTF8_WIDE       = clex_Token_PREFIX_UTF8 | clex_Token_PREFIX_WIDE,
+    clex_Token__INVALID_PREFIX_UTF16_WIDE      = clex_Token_PREFIX_UTF16 | clex_Token_PREFIX_WIDE,
+    clex_Token__INVALID_PREFIX_UTF8_UTF16_WIDE = clex_Token_PREFIX_UTF8 | clex_Token_PREFIX_UTF16 | clex_Token_PREFIX_WIDE,
+    clex_Token_PREFIX_UTF32 = clex_Token__INVALID_PREFIX_UTF8_UTF16,
 
-typedef unsigned short clex_Token_Flags;
+    clex_Token_STRING    = 0xd0,
+    clex_Token_CHARACTER = clex_Token_STRING | 1 << 3,
+
+    clex_Token_FLOAT              = clex_Token_STRING | clex_Token__INVALID_PREFIX_UTF8_WIDE,
+    clex_Token_FLOAT_SUFFIX_FLOAT = clex_Token_STRING | clex_Token__INVALID_PREFIX_UTF16_WIDE,
+    clex_Token_FLOAT_SUFFIX_LONG  = clex_Token_STRING | clex_Token__INVALID_PREFIX_UTF8_UTF16_WIDE,
+
+    clex_Token_BASE_10 = 0,
+    clex_Token_BASE_2  = 1 << 0,
+    clex_Token_BASE_8  = 1 << 1,
+    clex_Token__INVALID_BASE_2_BASE_8 = clex_Token_BASE_2 | clex_Token_BASE_8,
+    clex_Token_BASE_16   = clex_Token__INVALID_BASE_2_BASE_8,
+    clex_Token_BASE_MASK = clex_Token_BASE_2 | clex_Token_BASE_8 | clex_Token_BASE_16,
+
+    clex_Token_SUFFIX_UNSIGNED  = 1 << 2,
+    clex_Token_SUFFIX_LONG      = 1 << 3,
+    clex_Token_SUFFIX_LONG_LONG = 1 << 4,
+    clex_Token__INVALID_SUFFIX_LONG_LONG_LONG = clex_Token_SUFFIX_LONG | clex_Token_SUFFIX_LONG_LONG,
+    clex_Token_SUFFIX_BIT_PRECISE_INT = clex_Token__INVALID_SUFFIX_LONG_LONG_LONG,
+    clex_Token_SUFFIX_SIZE_MASK       = clex_Token_SUFFIX_LONG | clex_Token_SUFFIX_LONG_LONG | clex_Token_SUFFIX_BIT_PRECISE_INT,
+
+    clex_Token_INTEGER = 0xe0,
+};
+
 enum {
-    clex_Token_Flag_SUFFIX_FLOAT           = 1 << 0,
-    clex_Token_Flag_SUFFIX_UNSIGNED        = 1 << 1,
-    clex_Token_Flag_SUFFIX_LONG            = 1 << 2,
-    clex_Token_Flag_SUFFIX_LONG_LONG       = 1 << 3,
-    clex_Token_Flag_SUFFIX_BIT_PRECISE_INT = 1 << 4,
-
-    clex_Token_Flag_BASE_2  = 1 << 5,
-    clex_Token_Flag_BASE_8  = 1 << 6,
-    clex_Token_Flag_BASE_10 = 1 << 7,
-    clex_Token_Flag_BASE_16 = 1 << 8,
-
-    clex_Token_Flag_PREFIX_UTF8  = 1 <<  9,
-    clex_Token_Flag_PREFIX_UTF16 = 1 << 10,
-    clex_Token_Flag_PREFIX_UTF32 = 1 << 11,
-    clex_Token_Flag_PREFIX_WIDE  = 1 << 12,
-
-    clex_Token_Flag_UNKNOWN_VALUE = 1 << 13,
+    CLEX_TOKEN_KIND_BITS = 8,
+    CLEX_TOKEN_KIND_MASK = (1 << CLEX_TOKEN_KIND_BITS) - 1,
+    CLEX_TOKEN_START_INDEX_MAX = (1 << (32 - CLEX_TOKEN_KIND_BITS)) - 1,
 };
 
 typedef struct {
-    clex_Token_Kind kind;
-    clex_Data data, data2;
-    clex_Token_Flags flags;
+    unsigned bits;
 } clex_Token;
+
+#define clex_token_kind(token) ((clex_Token_Kind)((token).bits & CLEX_TOKEN_KIND_MASK))
+#define clex_token_start_index(token) ((token).bits >> CLEX_TOKEN_KIND_BITS)
 
 typedef enum {
     clex_Flag_PARSE_COMMENTS = 1 << 0,
@@ -138,7 +150,7 @@ typedef struct {
     const char *path, *path_end;
     const char *start, *end;
     const char *c;
-    clex_Data macro_name;
+    clex_String macro_name;
 } clex_Cursor;
 
 typedef struct {
@@ -146,6 +158,7 @@ typedef struct {
     int depth;
     clex_Flags flags;
     clex_Token token;
+    unsigned token_end_index;
     const char *error_message;
 } clex_Lexer;
 
@@ -227,37 +240,42 @@ typedef enum {
 typedef struct {
     clex_Lexer line;
     clex_Token token;
+    const char *token_buffer;
     clex_Token *tokens;
+    const char **token_buffers;
     unsigned token_count;
     unsigned long long token_capacity;
 
     clex_Condition_Request request;
-    clex_Data name;
+    clex_String name;
 
     clex_Condition_Error error;
-    clex_Data error_text;
+    clex_String error_token_string;
 } clex_Condition;
 
 #if !defined(CLEX_FUNCTION)
     #define CLEX_FUNCTION
 #endif
 
-CLEX_FUNCTION void                 clex_condition_answer_definition(clex_Condition *c, clex_Data definition);
+CLEX_FUNCTION void                 clex_condition_answer_definition(clex_Condition *c, clex_String definition);
 CLEX_FUNCTION void                 clex_condition_answer_value(clex_Condition *c, clex_Condition_Value value);
 CLEX_FUNCTION clex_Condition_Value clex_condition_evaluate(clex_Condition *c, clex_Node *nodes);
-CLEX_FUNCTION clex_Condition       clex_condition_init(clex_Data text);
+CLEX_FUNCTION clex_Condition       clex_condition_init(clex_String text);
 CLEX_FUNCTION _Bool                clex_condition_step(clex_Condition *c);
 CLEX_FUNCTION _Bool                clex_conditional_enter(clex_Conditional *conditional, clex_Condition_Value value, _Bool is_else);
-CLEX_FUNCTION clex_Data            clex_directive_name(clex_Data operand);
-CLEX_FUNCTION clex_Evaluation      clex_evaluate_preprocessor_expression(const clex_Token *tokens, const clex_Node *nodes, unsigned root, _Bool *ok);
+CLEX_FUNCTION clex_String          clex_directive_name(clex_String operand);
+CLEX_FUNCTION clex_String          clex_directive_operand(const clex_Lexer *l);
+CLEX_FUNCTION clex_Evaluation      clex_evaluate_preprocessor_expression(const clex_Token *tokens, const char **token_buffers, const clex_Node *nodes, unsigned root, _Bool *ok);
 CLEX_FUNCTION int                  clex_get_current_location(const clex_Lexer *l, int *column, const char **path, const char **path_end);
-CLEX_FUNCTION clex_Include         clex_include_operand(clex_Data operand, _Bool *ok);
+CLEX_FUNCTION clex_Include         clex_include_operand(clex_String operand, _Bool *ok);
 CLEX_FUNCTION clex_Lexer           clex_init(const char *path, const char *path_end, const char *start, const char *end, clex_Flags flags);
 CLEX_FUNCTION _Bool                clex_lex(clex_Lexer *l);
 CLEX_FUNCTION unsigned             clex_parse_expression(clex_Parser *p, _Bool *ok);
-CLEX_FUNCTION _Bool                clex_push_expansion(clex_Lexer *l, clex_Data name, clex_Data definition, _Bool *ok);
+CLEX_FUNCTION _Bool                clex_push_expansion(clex_Lexer *l, clex_String name, clex_String definition, _Bool *ok);
 CLEX_FUNCTION _Bool                clex_push_file(clex_Lexer *l, const char *path, const char *path_end, const char *start, const char *end);
 CLEX_FUNCTION _Bool                clex_skip_conditional_group(clex_Lexer *l);
+CLEX_FUNCTION clex_String          clex_token_string(const char *buffer, clex_Token token);
+CLEX_FUNCTION clex_String          clex_token_string_current(const clex_Lexer *l);
 
 
 #endif // CLEX_H
@@ -271,47 +289,48 @@ CLEX_FUNCTION _Bool                clex_skip_conditional_group(clex_Lexer *l);
     #define CLEX_ASSERT assert
 #endif
 
-static void clex__condition_push(clex_Condition *c, clex_Token token) {
+static void clex__condition_push(clex_Condition *c, const char *buffer, clex_Token token) {
     CLEX_ASSERT(c->token_count < c->token_capacity);
     c->tokens[c->token_count] = token;
+    c->token_buffers[c->token_count] = buffer;
     c->token_count += 1;
 }
 
-CLEX_FUNCTION void clex_condition_answer_definition(clex_Condition *c, clex_Data definition) {
+CLEX_FUNCTION void clex_condition_answer_definition(clex_Condition *c, clex_String definition) {
     _Bool is_function_like = definition.start < definition.end && definition.start[0] == '(';
 
     if (is_function_like) {
         c->error = clex_Condition_Error_FUNCTION_LIKE_MACRO;
-        c->error_text = c->name;
+        c->error_token_string = c->name;
     } else {
         _Bool expansion_ok = 1;
         _Bool expanded = clex_push_expansion(&c->line, c->name, definition, &expansion_ok);
         if (!expansion_ok) c->error = clex_Condition_Error_EXPANSION_DEPTH;
-        else if (!expanded) clex__condition_push(c, c->token);
+        else if (!expanded) clex__condition_push(c, c->token_buffer, c->token);
     }
 }
 
 CLEX_FUNCTION void clex_condition_answer_value(clex_Condition *c, clex_Condition_Value value) {
     clex_Token token = c->token;
+    const char *buffer = c->token_buffer;
 
     if (c->request != clex_Condition_Request_NAME) {
-        static const char integer_text[] = "01";
+        static const char integer_text[] = "0 1";
         _Bool is_true = value == clex_Condition_Value_TRUE;
+        buffer = integer_text;
         token = (clex_Token){
-            .kind = clex_Token_INTEGER,
-            .data = { .start = &integer_text[is_true], .end = &integer_text[is_true + 1] },
-            .flags = clex_Token_Flag_BASE_10,
+            .bits = (is_true ? 2u : 0u) << CLEX_TOKEN_KIND_BITS | clex_Token_INTEGER,
         };
     }
 
-    if (value == clex_Condition_Value_UNKNOWN) token.flags |= clex_Token_Flag_UNKNOWN_VALUE;
-    clex__condition_push(c, token);
+    if (value == clex_Condition_Value_UNKNOWN) token.bits = clex_token_start_index(token) << CLEX_TOKEN_KIND_BITS | clex_Token_UNKNOWN_VALUE;
+    clex__condition_push(c, buffer, token);
 }
 
 CLEX_FUNCTION clex_Condition_Value clex_condition_evaluate(clex_Condition *c, clex_Node *nodes) {
     clex_Condition_Value value = clex_Condition_Value_FALSE;
 
-    if (c->error == clex_Condition_Error_NONE && c->line.token.kind != clex_Token_END_OK) c->error = clex_Condition_Error_INVALID_TOKEN;
+    if (c->error == clex_Condition_Error_NONE && clex_token_kind(c->line.token) != clex_Token_END_OK) c->error = clex_Condition_Error_INVALID_TOKEN;
 
     if (c->error == clex_Condition_Error_NONE) {
         clex_Parser parser = { .tokens = c->tokens, .token_count = c->token_count, .nodes = nodes, .node_capacity = c->token_count };
@@ -322,7 +341,7 @@ CLEX_FUNCTION clex_Condition_Value clex_condition_evaluate(clex_Condition *c, cl
         unsigned error_token_index = parser.token_index;
         if (parse_ok) {
             _Bool evaluate_ok = 0;
-            clex_Evaluation evaluation = clex_evaluate_preprocessor_expression(c->tokens, nodes, root, &evaluate_ok);
+            clex_Evaluation evaluation = clex_evaluate_preprocessor_expression(c->tokens, c->token_buffers, nodes, root, &evaluate_ok);
             error_token_index = evaluation.error_token_index;
 
             if (!evaluate_ok) c->error = clex_Condition_Error_EVALUATION;
@@ -330,13 +349,13 @@ CLEX_FUNCTION clex_Condition_Value clex_condition_evaluate(clex_Condition *c, cl
             else if (evaluation.value != 0) value = clex_Condition_Value_TRUE;
         } else c->error = clex_Condition_Error_INVALID_EXPRESSION;
 
-        if (c->error != clex_Condition_Error_NONE && error_token_index < c->token_count) c->error_text = c->tokens[error_token_index].data;
+        if (c->error != clex_Condition_Error_NONE && error_token_index < c->token_count) c->error_token_string = clex_token_string(c->token_buffers[error_token_index], c->tokens[error_token_index]);
     }
 
     return value;
 }
 
-CLEX_FUNCTION clex_Condition clex_condition_init(clex_Data text) {
+CLEX_FUNCTION clex_Condition clex_condition_init(clex_String text) {
     clex_Condition c = { .line = clex_init(0, 0, text.start, text.end, 0) };
     return c;
 }
@@ -350,9 +369,9 @@ static _Bool clex__string_equals(const char *start, const char *end, const char 
     return compare_has_same_length;
 }
 
-static _Bool clex__data_starts_with(clex_Data data, const char *prefix) {
-    const char *c = data.start;
-    while (*prefix != 0 && c < data.end && *c == *prefix) {
+static _Bool clex__string_starts_with(clex_String string, const char *prefix) {
+    const char *c = string.start;
+    while (*prefix != 0 && c < string.end && *c == *prefix) {
         c += 1;
         prefix += 1;
     }
@@ -371,38 +390,41 @@ CLEX_FUNCTION _Bool clex_condition_step(clex_Condition *c) {
         } else if (!clex_lex(&c->line)) lexing = 0;
         else {
             clex_Token token = c->line.token;
-            _Bool is_identifier = token.kind == clex_Token_IDENTIFIER;
-            _Bool is_defined_operator = is_identifier && clex__string_equals(token.data.start, token.data.end, "defined");
-            _Bool is_builtin = is_identifier && (clex__data_starts_with(token.data, "__has_") || clex__data_starts_with(token.data, "__is_target_"));
+            const char *buffer = c->line.stack[c->line.depth].start;
+            clex_String string = clex_token_string_current(&c->line);
+            _Bool is_identifier = clex_token_kind(token) == clex_Token_IDENTIFIER;
+            _Bool is_defined_operator = is_identifier && clex__string_equals(string.start, string.end, "defined");
+            _Bool is_builtin = is_identifier && (clex__string_starts_with(string, "__has_") || clex__string_starts_with(string, "__is_target_"));
 
             if (is_defined_operator) {
-                _Bool has_parenthesis = clex_lex(&c->line) && c->line.token.kind == '(';
+                _Bool has_parenthesis = clex_lex(&c->line) && clex_token_kind(c->line.token) == '(';
                 if (has_parenthesis) clex_lex(&c->line);
-                _Bool operand_ok = c->line.token.kind == clex_Token_IDENTIFIER;
-                c->name = c->line.token.data;
-                if (has_parenthesis) operand_ok = operand_ok && clex_lex(&c->line) && c->line.token.kind == ')';
+                _Bool operand_ok = clex_token_kind(c->line.token) == clex_Token_IDENTIFIER;
+                c->name = clex_token_string_current(&c->line);
+                if (has_parenthesis) operand_ok = operand_ok && clex_lex(&c->line) && clex_token_kind(c->line.token) == ')';
 
                 c->request = clex_Condition_Request_DEFINED;
                 has_request = operand_ok;
                 if (!operand_ok) c->error = clex_Condition_Error_DEFINED_OPERAND;
             } else if (is_builtin) {
-                _Bool operand_ok = clex_lex(&c->line) && c->line.token.kind == '(';
+                _Bool operand_ok = clex_lex(&c->line) && clex_token_kind(c->line.token) == '(';
                 for (unsigned nesting = 1; operand_ok && nesting > 0;) {
                     operand_ok = clex_lex(&c->line);
-                    nesting += c->line.token.kind == '(';
-                    nesting -= c->line.token.kind == ')';
+                    nesting += clex_token_kind(c->line.token) == '(';
+                    nesting -= clex_token_kind(c->line.token) == ')';
                 }
 
-                c->name = token.data;
+                c->name = string;
                 c->request = clex_Condition_Request_BUILTIN;
                 has_request = operand_ok;
                 if (!operand_ok) c->error = clex_Condition_Error_BUILTIN_OPERAND;
             } else if (is_identifier) {
                 c->token = token;
-                c->name = token.data;
+                c->token_buffer = buffer;
+                c->name = string;
                 c->request = clex_Condition_Request_NAME;
                 has_request = 1;
-            } else clex__condition_push(c, token);
+            } else clex__condition_push(c, buffer, token);
         }
 
         lexing = lexing && !has_request && c->error == clex_Condition_Error_NONE;
@@ -428,8 +450,8 @@ static _Bool clex__is_nondigit(char c) {
 
 static _Bool clex__is_digit(char c) { return '0' <= c && c <= '9'; }
 
-CLEX_FUNCTION clex_Data clex_directive_name(clex_Data operand) {
-    clex_Data name = { .start = operand.start, .end = operand.start };
+CLEX_FUNCTION clex_String clex_directive_name(clex_String operand) {
+    clex_String name = { .start = operand.start, .end = operand.start };
     _Bool starts_identifier = operand.start < operand.end && (clex__is_nondigit(*operand.start) || *operand.start == '$');
     if (starts_identifier) {
         name.end += 1;
@@ -438,12 +460,63 @@ CLEX_FUNCTION clex_Data clex_directive_name(clex_Data operand) {
     return name;
 }
 
+static _Bool clex__is_newline(const char *c) {
+    if (*c == '\n') return 1;
+    if (*c == '\r' && c[1] == '\n') return 1;
+    return 0;
+}
+
+static unsigned clex__line_continuation_size(const char *c) {
+    unsigned size = 0;
+    if (*c == '\\' && clex__is_newline(&c[1])) size = 2 + (c[1] == '\r');
+    return size;
+}
+
+static void clex__skip_horizontal_whitespace(clex_Cursor *c) {
+    for (_Bool skipped = 1; skipped && c->c < c->end;) {
+        _Bool is_blank = *c->c == ' ' || *c->c == '\t';
+        unsigned continuation_size = clex__line_continuation_size(c->c);
+        skipped = is_blank || continuation_size > 0;
+        c->c += is_blank + continuation_size;
+    }
+}
+
+static void clex__skip_to_newline(clex_Cursor *c) {
+    const char *start = c->c;
+    const char *at = start;
+
+    for (_Bool found_line_end = 0; !found_line_end;) {
+        while (at < c->end && *at != '\n' && *at != 0) at += 1;
+
+        _Bool found_newline = at < c->end && *at == '\n';
+        const char *newline = at;
+        if (found_newline && newline > start && newline[-1] == '\r') newline -= 1;
+        _Bool line_continues = found_newline && newline > start && newline[-1] == '\\';
+
+        at = line_continues ? at + 1 : newline;
+        found_line_end = !line_continues;
+    }
+
+    c->c = at;
+}
+
+CLEX_FUNCTION clex_String clex_directive_operand(const clex_Lexer *l) {
+    clex_Cursor cursor = l->stack[l->depth];
+    cursor.c = cursor.start + l->token_end_index;
+    if (clex_token_kind(l->token) != clex_Token_DEFINE) clex__skip_horizontal_whitespace(&cursor);
+
+    clex_String operand = { .start = cursor.c };
+    clex__skip_to_newline(&cursor);
+    operand.end = cursor.c;
+    return operand;
+}
+
 typedef struct {
     long long value;
     _Bool is_known;
 } clex__Value;
 
-static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nodes, unsigned node_index, unsigned *error_token_index, _Bool *ok);
+static clex__Value clex__evaluate(const clex_Token *tokens, const char **token_buffers, const clex_Node *nodes, unsigned node_index, unsigned *error_token_index, _Bool *ok);
 
 static unsigned clex__digit_value(char c) {
     unsigned decimal_value = (unsigned)(c - '0');
@@ -454,19 +527,20 @@ static unsigned clex__digit_value(char c) {
     return value;
 }
 
-static clex__Value clex__evaluate_speculatively(const clex_Token *tokens, const clex_Node *nodes, unsigned node_index) {
+static clex__Value clex__evaluate_speculatively(const clex_Token *tokens, const char **token_buffers, const clex_Node *nodes, unsigned node_index) {
     _Bool speculative_ok = 1;
     unsigned ignored_error_token_index = 0;
-    clex__Value result = clex__evaluate(tokens, nodes, node_index, &ignored_error_token_index, &speculative_ok);
+    clex__Value result = clex__evaluate(tokens, token_buffers, nodes, node_index, &ignored_error_token_index, &speculative_ok);
     result.is_known = result.is_known && speculative_ok;
     return result;
 }
 
 // TODO(felix): C11 6.10.1p4: Evaluate unsigned operands, including those with `u` suffixes, as uintmax_t, with the usual arithmetic conversions.
-static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nodes, unsigned node_index, unsigned *error_token_index, _Bool *ok) {
+static clex__Value clex__evaluate(const clex_Token *tokens, const char **token_buffers, const clex_Node *nodes, unsigned node_index, unsigned *error_token_index, _Bool *ok) {
     clex_Node node = nodes[node_index];
     clex_Token token = tokens[node.token_index];
-    clex_Token_Kind operator = token.kind;
+    clex_String string = clex_token_string(token_buffers[node.token_index], token);
+    clex_Token_Kind operator = clex_token_kind(token);
     unsigned last_child = node_index - 1;
     unsigned long long result = 0;
     _Bool is_known = 1;
@@ -474,19 +548,21 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
 
     switch (node.kind) {
         case clex_Node_LITERAL: case clex_Node_NAME: {
-            is_known = !(token.flags & clex_Token_Flag_UNKNOWN_VALUE);
+            is_known = operator != clex_Token_UNKNOWN_VALUE;
             if (is_known && node.kind == clex_Node_LITERAL) {
-                node_ok = token.kind == clex_Token_INTEGER || token.kind == clex_Token_CHARACTER;
+                _Bool is_integer = (operator & clex_Token_INTEGER) == clex_Token_INTEGER;
+                _Bool is_character = operator >= clex_Token_CHARACTER && operator <= (clex_Token_CHARACTER | clex_Token_PREFIX_WIDE);
+                node_ok = is_integer || is_character;
 
                 // TODO(felix): Character constants with more than one character, with an encoding prefix, or of type char where char is signed.
-                if (token.kind == clex_Token_INTEGER) {
+                if (is_integer) {
                     unsigned base = 10;
-                    if (token.flags & clex_Token_Flag_BASE_2) base = 2;
-                    if (token.flags & clex_Token_Flag_BASE_8) base = 8;
-                    if (token.flags & clex_Token_Flag_BASE_16) base = 16;
+                    if ((operator & clex_Token_BASE_MASK) == clex_Token_BASE_2) base = 2;
+                    if ((operator & clex_Token_BASE_MASK) == clex_Token_BASE_8) base = 8;
+                    if ((operator & clex_Token_BASE_MASK) == clex_Token_BASE_16) base = 16;
                     unsigned prefix_size = (base == 2 || base == 16) ? 2 : 0;
 
-                    for (const char *c = token.data.start + prefix_size; c < token.data.end; c += 1) {
+                    for (const char *c = string.start + prefix_size; c < string.end; c += 1) {
                         unsigned digit = clex__digit_value(*c);
                         _Bool overflows = digit < base && result > (~0ull - digit) / base;
                         node_ok = node_ok && !overflows;
@@ -494,8 +570,8 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
                     }
                 }
 
-                if (token.kind == clex_Token_CHARACTER) {
-                    const char *c = token.data.start;
+                if (is_character) {
+                    const char *c = string.start;
                     result = (unsigned char)*c;
 
                     if (*c == '\\') {
@@ -510,11 +586,11 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
                             case 'v': result = '\v'; break;
                             case 'x': {
                                 result = 0;
-                                for (c += 1; c < token.data.end; c += 1) result = result * 16 + clex__digit_value(*c);
+                                for (c += 1; c < string.end; c += 1) result = result * 16 + clex__digit_value(*c);
                             } break;
                             case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': {
                                 result = 0;
-                                for (; c < token.data.end; c += 1) result = result * 8 + clex__digit_value(*c);
+                                for (; c < string.end; c += 1) result = result * 8 + clex__digit_value(*c);
                             } break;
                             default: result = (unsigned char)*c; break;
                         }
@@ -523,7 +599,7 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
             }
         } break;
         case clex_Node_PREFIX: {
-            clex__Value operand = clex__evaluate(tokens, nodes, last_child, error_token_index, ok);
+            clex__Value operand = clex__evaluate(tokens, token_buffers, nodes, last_child, error_token_index, ok);
             unsigned long long operand_bits = (unsigned long long)operand.value;
             is_known = operand.is_known;
             switch (operator) {
@@ -537,15 +613,15 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
         case clex_Node_INFIX: {
             unsigned right_index = last_child;
             unsigned left_index = right_index - nodes[right_index].subtree_size;
-            clex__Value left = clex__evaluate(tokens, nodes, left_index, error_token_index, ok);
+            clex__Value left = clex__evaluate(tokens, token_buffers, nodes, left_index, error_token_index, ok);
 
             _Bool is_logical = operator == clex_Token_AND || operator == clex_Token_OR;
             _Bool deciding_value = operator == clex_Token_OR;
             _Bool left_decides = is_logical && left.is_known && (left.value != 0) == deciding_value;
 
             clex__Value right = { .value = 0, .is_known = 1 };
-            if (is_logical && !left.is_known) right = clex__evaluate_speculatively(tokens, nodes, right_index);
-            else if (!left_decides) right = clex__evaluate(tokens, nodes, right_index, error_token_index, ok);
+            if (is_logical && !left.is_known) right = clex__evaluate_speculatively(tokens, token_buffers, nodes, right_index);
+            else if (!left_decides) right = clex__evaluate(tokens, token_buffers, nodes, right_index, error_token_index, ok);
 
             unsigned long long left_bits = (unsigned long long)left.value;
             unsigned long long right_bits = (unsigned long long)right.value;
@@ -601,16 +677,16 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
             unsigned false_index = last_child;
             unsigned true_index = false_index - nodes[false_index].subtree_size;
             unsigned condition_index = true_index - nodes[true_index].subtree_size;
-            clex__Value condition = clex__evaluate(tokens, nodes, condition_index, error_token_index, ok);
+            clex__Value condition = clex__evaluate(tokens, token_buffers, nodes, condition_index, error_token_index, ok);
 
             if (condition.is_known) {
                 unsigned chosen_index = condition.value != 0 ? true_index : false_index;
-                clex__Value chosen = clex__evaluate(tokens, nodes, chosen_index, error_token_index, ok);
+                clex__Value chosen = clex__evaluate(tokens, token_buffers, nodes, chosen_index, error_token_index, ok);
                 result = (unsigned long long)chosen.value;
                 is_known = chosen.is_known;
             } else {
-                clex__Value if_true = clex__evaluate_speculatively(tokens, nodes, true_index);
-                clex__Value if_false = clex__evaluate_speculatively(tokens, nodes, false_index);
+                clex__Value if_true = clex__evaluate_speculatively(tokens, token_buffers, nodes, true_index);
+                clex__Value if_false = clex__evaluate_speculatively(tokens, token_buffers, nodes, false_index);
                 result = (unsigned long long)if_true.value;
                 is_known = if_true.is_known && if_false.is_known && if_true.value == if_false.value;
             }
@@ -628,10 +704,10 @@ static clex__Value clex__evaluate(const clex_Token *tokens, const clex_Node *nod
     return value;
 }
 
-CLEX_FUNCTION clex_Evaluation clex_evaluate_preprocessor_expression(const clex_Token *tokens, const clex_Node *nodes, unsigned root, _Bool *ok) {
+CLEX_FUNCTION clex_Evaluation clex_evaluate_preprocessor_expression(const clex_Token *tokens, const char **token_buffers, const clex_Node *nodes, unsigned root, _Bool *ok) {
     _Bool evaluate_ok = 1;
     unsigned error_token_index = 0;
-    clex__Value result = clex__evaluate(tokens, nodes, root, &error_token_index, &evaluate_ok);
+    clex__Value result = clex__evaluate(tokens, token_buffers, nodes, root, &error_token_index, &evaluate_ok);
     *ok = evaluate_ok;
     clex_Evaluation evaluation = { .value = result.value, .is_known = result.is_known, .error_token_index = error_token_index };
     return evaluation;
@@ -658,7 +734,7 @@ CLEX_FUNCTION int clex_get_current_location(const clex_Lexer *l, int *column, co
 }
 
 // TODO(felix): `#include` with a macro operand. Is this ever used?
-CLEX_FUNCTION clex_Include clex_include_operand(clex_Data operand, _Bool *ok) {
+CLEX_FUNCTION clex_Include clex_include_operand(clex_String operand, _Bool *ok) {
     clex_Include include = {0};
     _Bool has_opening = operand.start < operand.end && (*operand.start == '"' || *operand.start == '<');
 
@@ -671,7 +747,7 @@ CLEX_FUNCTION clex_Include clex_include_operand(clex_Data operand, _Bool *ok) {
     }
 
     _Bool path_is_valid = has_opening && closing < operand.end && closing > operand.start + 1;
-    if (path_is_valid) include.path = (clex_Data){ .start = operand.start + 1, .end = closing };
+    if (path_is_valid) include.path = (clex_String){ .start = operand.start + 1, .end = closing };
 
     *ok = path_is_valid;
     return include;
@@ -693,27 +769,6 @@ CLEX_FUNCTION clex_Lexer clex_init(const char *path, const char *path_end, const
 
 static _Bool clex__is_at_end(const clex_Cursor *c) { return c->c >= c->end || *c->c == 0; }
 
-static _Bool clex__is_newline(const char *c) {
-    if (*c == '\n') return 1;
-    if (*c == '\r' && c[1] == '\n') return 1;
-    return 0;
-}
-
-static unsigned clex__line_continuation_size(const char *c) {
-    unsigned size = 0;
-    if (*c == '\\' && clex__is_newline(&c[1])) size = 2 + (c[1] == '\r');
-    return size;
-}
-
-static void clex__skip_horizontal_whitespace(clex_Cursor *c) {
-    for (_Bool skipped = 1; skipped && c->c < c->end;) {
-        _Bool is_blank = *c->c == ' ' || *c->c == '\t';
-        unsigned continuation_size = clex__line_continuation_size(c->c);
-        skipped = is_blank || continuation_size > 0;
-        c->c += is_blank + continuation_size;
-    }
-}
-
 static void clex__skip_identifier(clex_Cursor *c) {
     // identifier:
     //      identifier-start
@@ -731,13 +786,6 @@ static void clex__skip_identifier(clex_Cursor *c) {
     if (!clex__is_nondigit(*c->c) && *c->c != '$') return;
     c->c += 1;
     while (clex__is_nondigit(*c->c) || clex__is_digit(*c->c) || *c->c == '$') c->c += 1;
-}
-
-static void clex__skip_to_newline(clex_Cursor *c) {
-    while (!clex__is_at_end(c) && !clex__is_newline(c->c)) {
-        unsigned continuation_size = clex__line_continuation_size(c->c);
-        c->c += continuation_size > 0 ? continuation_size : 1;
-    }
 }
 
 static _Bool clex__skip_escape_sequence(clex_Cursor *c) {
@@ -769,259 +817,95 @@ static _Bool clex__skip_escape_sequence(clex_Cursor *c) {
     return ok;
 }
 
+enum {
+    clex__Character_BLANK = 1 << 0,
+    clex__Character_IDENTIFIER_START = 1 << 1,
+    clex__Character_DIGIT = 1 << 2,
+    clex__Character_LONE_PUNCTUATOR = 1 << 3,
+    clex__Character_OPERATOR = 1 << 4,
+    clex__Character_OPERATOR_CAN_DOUBLE = 1 << 5,
+    clex__Character_OPERATOR_CAN_ASSIGN = 1 << 6,
+};
+#define CLEX__LETTER clex__Character_IDENTIFIER_START
+static const unsigned char clex__character_flags[256] = {
+    [' '] = clex__Character_BLANK,
+    ['\t'] = clex__Character_BLANK,
+    ['\r'] = clex__Character_BLANK,
+    ['\n'] = clex__Character_BLANK,
+
+    ['a'] = CLEX__LETTER, ['b'] = CLEX__LETTER, ['c'] = CLEX__LETTER, ['d'] = CLEX__LETTER, ['e'] = CLEX__LETTER, ['f'] = CLEX__LETTER, ['g'] = CLEX__LETTER,
+    ['h'] = CLEX__LETTER, ['i'] = CLEX__LETTER, ['j'] = CLEX__LETTER, ['k'] = CLEX__LETTER, ['l'] = CLEX__LETTER, ['m'] = CLEX__LETTER, ['n'] = CLEX__LETTER,
+    ['o'] = CLEX__LETTER, ['p'] = CLEX__LETTER, ['q'] = CLEX__LETTER, ['r'] = CLEX__LETTER, ['s'] = CLEX__LETTER, ['t'] = CLEX__LETTER, ['u'] = CLEX__LETTER,
+    ['v'] = CLEX__LETTER, ['w'] = CLEX__LETTER, ['x'] = CLEX__LETTER, ['y'] = CLEX__LETTER, ['z'] = CLEX__LETTER,
+
+    ['A'] = CLEX__LETTER, ['B'] = CLEX__LETTER, ['C'] = CLEX__LETTER, ['D'] = CLEX__LETTER, ['E'] = CLEX__LETTER, ['F'] = CLEX__LETTER, ['G'] = CLEX__LETTER,
+    ['H'] = CLEX__LETTER, ['I'] = CLEX__LETTER, ['J'] = CLEX__LETTER, ['K'] = CLEX__LETTER, ['L'] = CLEX__LETTER, ['M'] = CLEX__LETTER, ['N'] = CLEX__LETTER,
+    ['O'] = CLEX__LETTER, ['P'] = CLEX__LETTER, ['Q'] = CLEX__LETTER, ['R'] = CLEX__LETTER, ['S'] = CLEX__LETTER, ['T'] = CLEX__LETTER, ['U'] = CLEX__LETTER,
+    ['V'] = CLEX__LETTER, ['W'] = CLEX__LETTER, ['X'] = CLEX__LETTER, ['Y'] = CLEX__LETTER, ['Z'] = CLEX__LETTER,
+
+    ['_'] = CLEX__LETTER, ['$'] = CLEX__LETTER,
+
+    ['0'] = clex__Character_DIGIT, ['1'] = clex__Character_DIGIT, ['2'] = clex__Character_DIGIT, ['3'] = clex__Character_DIGIT, ['4'] = clex__Character_DIGIT,
+    ['5'] = clex__Character_DIGIT, ['6'] = clex__Character_DIGIT, ['7'] = clex__Character_DIGIT, ['8'] = clex__Character_DIGIT, ['9'] = clex__Character_DIGIT,
+
+    ['('] = clex__Character_LONE_PUNCTUATOR,
+    [')'] = clex__Character_LONE_PUNCTUATOR,
+    ['['] = clex__Character_LONE_PUNCTUATOR,
+    [']'] = clex__Character_LONE_PUNCTUATOR,
+    ['{'] = clex__Character_LONE_PUNCTUATOR,
+    ['}'] = clex__Character_LONE_PUNCTUATOR,
+    [','] = clex__Character_LONE_PUNCTUATOR,
+    [':'] = clex__Character_LONE_PUNCTUATOR,
+    [';'] = clex__Character_LONE_PUNCTUATOR,
+    ['?'] = clex__Character_LONE_PUNCTUATOR,
+
+    ['~'] = clex__Character_OPERATOR,
+    ['='] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE,
+    ['!'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['%'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['*'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['/'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['^'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['&'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['|'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['+'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['-'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['<'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE | clex__Character_OPERATOR_CAN_ASSIGN,
+    ['>'] = clex__Character_OPERATOR | clex__Character_OPERATOR_CAN_DOUBLE | clex__Character_OPERATOR_CAN_ASSIGN,
+};
+#undef CLEX__LETTER
+
 CLEX_FUNCTION _Bool clex_lex(clex_Lexer *l) {
-    l->token = (clex_Token){0};
+    enum { IDENTIFIER = clex__Character_IDENTIFIER_START | clex__Character_DIGIT };
+
+    clex_Token_Kind kind = clex_Token_ERROR;
+    clex_Token_Kind prefix = 0;
+    const char *start = 0;
+    const char *stop = 0;
+
+    clex_Cursor *c = &l->stack[l->depth];
+    const char *at = c->c;
 
     next_token:;
 
-    clex_Cursor *c = &l->stack[l->depth];
-    for (; c->c < c->end; c->c += 1) {
-        char ch = *c->c;
-        if (ch != '\n' && ch != '\t' && ch != '\r' && ch != ' ' && !(ch == '\\' && c->c[1] != '\\')) break;
-    }
+    while (at < c->end && ((clex__character_flags[(unsigned char)*at] & clex__Character_BLANK) || (*at == '\\' && at[1] != '\\'))) at += 1;
 
-    if (clex__is_at_end(c)) {
+    if (at >= c->end || *at == 0) {
+        c->c = at;
         if (l->depth > 0) {
             l->depth -= 1;
+            c = &l->stack[l->depth];
+            at = c->c;
             goto next_token;
-        } else {
-            l->token = (clex_Token){
-                .kind = clex_Token_END_OK,
-                .data = { .start = c->c, .end = c->c },
-            };
-            return 0;
         }
+        kind = clex_Token_END_OK;
+        start = at;
+        stop = at;
+        goto token_found;
     }
 
-    const char *quote_after_prefix = c->c + 1 + (c->c[0] == 'u' && c->c[1] == '8');
-    _Bool is_quote_after_prefix = *quote_after_prefix == '"' || *quote_after_prefix == '\'';
-    _Bool utf8_prefix = is_quote_after_prefix && c->c[0] == 'u' && c->c[1] == '8';
-    _Bool utf16_prefix = is_quote_after_prefix && c->c[0] == 'u' && !utf8_prefix;
-    _Bool utf32_prefix = is_quote_after_prefix && c->c[0] == 'U';
-    _Bool wide_prefix = is_quote_after_prefix && c->c[0] == 'L';
-
-    clex_Token_Flags prefix_flags = 0;
-    prefix_flags |= utf8_prefix  * clex_Token_Flag_PREFIX_UTF8;
-    prefix_flags |= utf16_prefix * clex_Token_Flag_PREFIX_UTF16;
-    prefix_flags |= utf32_prefix * clex_Token_Flag_PREFIX_UTF32;
-    prefix_flags |= wide_prefix  * clex_Token_Flag_PREFIX_WIDE;
-    c->c += 2 * utf8_prefix + (utf16_prefix || utf32_prefix || wide_prefix);
-
-    switch (*c->c) {
-        case '#': {
-            // If we find non-whitespace between this and the last newline, this is a punctuator, not a preprocessor directive.
-            _Bool is_directive = c->macro_name.start == 0;
-            for (const char *back = &c->c[-1]; is_directive && back >= c->start && *back != '\n'; back -= 1) {
-                is_directive = *back == ' ' || *back == '\t';
-            }
-
-            if (!is_directive) {
-                l->token = (clex_Token){
-                    .kind = (clex_Token_Kind)(*c->c),
-                    .data = { .start = c->c, .end = ++c->c },
-                };
-                return 1;
-            }
-
-            c->c += 1;
-            clex__skip_horizontal_whitespace(c);
-
-            const char *directive = c->c;
-            clex__skip_identifier(c);
-            const char *directive_end = c->c;
-            if (directive_end == directive) { l->error_message = "expected a directive name after `#`"; goto error; }
-
-            clex__skip_horizontal_whitespace(c);
-            const char *definition = c->c;
-            clex_Cursor cursor_at_definition = *c;
-            clex__skip_to_newline(c);
-            const char *definition_end = c->c;
-
-            l->token = (clex_Token){
-                .data = { .start = directive, .end = directive_end },
-                .data2 = { .start = definition, .end = definition_end },
-            };
-
-            if (clex__string_equals(directive, directive_end, "define")) {
-                l->token.kind = clex_Token_DEFINE;
-
-                clex_Cursor *d = &cursor_at_definition;
-                l->token.data.start = d->c;
-
-                clex__skip_identifier(d);
-                if (d->c == l->token.data.start) { l->error_message = "expected a macro name after `#define`"; goto error; }
-                l->token.data.end = d->c;
-
-                l->token.data2.start = d->c;
-                clex__skip_to_newline(d);
-                l->token.data2.end = d->c;
-            } else if (clex__string_equals(directive, directive_end, "elif")) {
-                l->token.kind = clex_Token_ELIF;
-            } else if (clex__string_equals(directive, directive_end, "else")) {
-                l->token.kind = clex_Token_ELSE;
-            } else if (clex__string_equals(directive, directive_end, "endif")) {
-                l->token.kind = clex_Token_ENDIF;
-            } else if (clex__string_equals(directive, directive_end, "error")) {
-                l->token.kind = clex_Token_ERROR_DIRECTIVE;
-            } else if (clex__string_equals(directive, directive_end, "if")) {
-                l->token.kind = clex_Token_IF;
-
-            } else if (clex__string_equals(directive, directive_end, "ifdef")) {
-                l->token.kind = clex_Token_IFDEF;
-            } else if (clex__string_equals(directive, directive_end, "ifndef")) {
-                l->token.kind = clex_Token_IFNDEF;
-            } else if (clex__string_equals(directive, directive_end, "include")) {
-                l->token.kind = clex_Token_INCLUDE;
-            } else if (clex__string_equals(directive, directive_end, "pragma")) {
-                l->token.kind = clex_Token_PRAGMA;
-            } else if (clex__string_equals(directive, directive_end, "undef")) {
-                l->token.kind = clex_Token_UNDEF;
-            } else { l->error_message = "unknown preprocessor directive"; goto error; }
-
-            return 1;
-        } break;
-        case '(': case ')': case ',': case ':': case ';': case'[': case ']': case '{': case '}': case '?': {
-            l->token = (clex_Token){
-                .kind = (clex_Token_Kind)(*c->c),
-                .data = { .start = c->c, .end = ++c->c },
-            };
-            return 1;
-        } break;
-        case '.': {
-            _Bool starts_fraction = clex__is_digit(c->c[1]);
-            if (starts_fraction) break;
-
-            _Bool is_ellipsis = c->c[1] == '.' && c->c[2] == '.';
-            const char *dot = c->c;
-            c->c += 1 + 2 * is_ellipsis;
-
-            l->token = (clex_Token){
-                .kind = is_ellipsis ? clex_Token_ELLIPSIS : clex_Token_DOT,
-                .data = { .start = dot, .end = c->c },
-            };
-            return 1;
-        } break;
-        case '!': case '%': case '&': case '*': case '+': case '-': case '/': case '<': case '>': case '^': case '|': // can be immediately followed by `=`
-        case '=': case '~':
-        {
-            _Bool single_line_comment = *c->c == '/' && c->c[1] == '/';
-            _Bool old_comment = *c->c == '/' && c->c[1] == '*';
-            _Bool any_comment = single_line_comment || old_comment;
-
-            if (any_comment) {
-                c->c += 2;
-                const char *comment = c->c;
-                const char *comment_end = comment;
-
-                if (single_line_comment) {
-                    while (*comment_end != 0 && !clex__is_newline(comment_end)) comment_end += 1;
-                    c->c = comment_end;
-                } else {
-                    CLEX_ASSERT(old_comment);
-                    while (*comment_end != 0 && !(*comment_end == '*' && comment_end[1] == '/')) comment_end += 1;
-                    if (*comment_end == 0) { l->error_message = "block comment has no closing `*/`"; goto error; }
-                    c->c = comment_end + 2;
-                }
-
-                if (!(l->flags & clex_Flag_PARSE_COMMENTS)) goto next_token;
-
-                l->token = (clex_Token){
-                    .kind = clex_Token_COMMENT,
-                    .data = { .start = comment, .end = comment_end },
-                };
-                return 1;
-            }
-
-            const char *operator = c->c;
-
-            _Bool is_arrow = *c->c == '-' && c->c[1] == '>';
-            if (is_arrow) {
-                c->c += 2;
-                l->token = (clex_Token){
-                    .kind = clex_Token_ARROW,
-                    .data = { .start = operator, .end = c->c },
-                };
-                return 1;
-            }
-
-            _Bool doubled = c->c[1] == *c->c;
-            if (doubled) switch (*operator) {
-                case '+': case '-': case '<': case '>': case '=': case '&': case '|': break;
-                default: doubled = 0; break;
-            }
-            c->c += doubled;
-
-            _Bool has_assignment_form = 0;
-            switch (*operator) {
-                case '!': case '<': case '>': case '*': case '/': case '%': case '+': case '-': case '&': case '^': case '|': has_assignment_form = 1; break;
-                default: break;
-            }
-            _Bool is_shift = *operator == '<' || *operator == '>';
-            if (doubled) has_assignment_form = is_shift;
-
-            _Bool assignment = has_assignment_form && c->c[1] == '=';
-            c->c += assignment;
-
-            const char *operator_end = ++c->c;
-
-            clex_Token_Kind kind = (clex_Token_Kind)(*operator + doubled * clex_Token__DOUBLE_OPERATOR + assignment * clex_Token__ASSIGNMENT_OPERATOR);
-
-            l->token = (clex_Token){
-                .kind = kind,
-                .data = { .start = operator, .end = operator_end },
-            };
-            return 1;
-        } break;
-        case '\'': {
-            if (c->c[1] == 0 || c->c[2] == 0) { l->error_message = "character constant has no closing quote"; goto error; }
-
-            c->c += 1;
-            const char *character = c->c;
-
-            const char *character_end = c->c + 1;
-            if (*c->c == '\\') {
-                if (!clex__skip_escape_sequence(c)) { l->error_message = "invalid escape sequence in character constant"; goto error; }
-                character_end = c->c;
-            }
-
-            if (*character_end != '\'') { l->error_message = "character constant has no closing quote after one character"; goto error; }
-            c->c = character_end + 1;
-
-            l->token = (clex_Token){
-                .kind = clex_Token_CHARACTER,
-                .data = { .start = character, .end = character_end },
-                .flags = prefix_flags,
-            };
-            return 1;
-        } break;
-        case '"': {
-            c->c += 1;
-            if (*c->c == 0) { l->error_message = "string has no closing quote"; goto error; }
-
-            const char *string = c->c;
-
-            while (*c->c != 0) {
-                if (*c->c == '\\') {
-                    if (!clex__skip_escape_sequence(c)) { l->error_message = "invalid escape sequence in string"; goto error; }
-                    continue;
-                }
-                if (*c->c == '"') break;
-                if (clex__is_newline(c->c)) { l->error_message = "string has no closing quote before the end of the line"; goto error; }
-
-                c->c += 1;
-            }
-            if (*c->c == 0) { l->error_message = "string has no closing quote"; goto error; }
-
-            const char *string_end = c->c++;
-            l->token = (clex_Token){
-                .kind = clex_Token_STRING,
-                .data = { .start = string, .end = string_end },
-                .flags = prefix_flags,
-            };
-            return 1;
-        } break;
-        default: break;
-    }
+    start = at;
+    unsigned char character_flags = clex__character_flags[(unsigned char)*at];
 
     // primary-expression:
     //      identifier
@@ -1067,16 +951,255 @@ CLEX_FUNCTION _Bool clex_lex(clex_Lexer *l) {
     // assignment-operator: one of
     //      = *= /= %= += -= <<= >>= &= ^= |=
 
-    const char *identifier = c->c;
-    clex__skip_identifier(c);
-    const char *identifier_end = c->c;
-    _Bool is_identifier = identifier_end > identifier;
-    if (is_identifier) {
-        l->token = (clex_Token){
-            .kind = clex_Token_IDENTIFIER,
-            .data = { .start = identifier, .end = identifier_end },
-        };
-        return 1;
+    if (character_flags & clex__Character_IDENTIFIER_START) {
+        at += 1;
+        while (clex__character_flags[(unsigned char)*at] & IDENTIFIER) at += 1;
+
+        _Bool is_before_quote = *at == '"' || *at == '\'';
+        if (is_before_quote) {
+            _Bool is_one_character = at - start == 1;
+            _Bool utf8_prefix = at - start == 2 && start[0] == 'u' && start[1] == '8';
+            _Bool utf16_prefix = is_one_character && *start == 'u';
+            _Bool utf32_prefix = is_one_character && *start == 'U';
+            _Bool wide_prefix = is_one_character && *start == 'L';
+            prefix |= utf8_prefix  * clex_Token_PREFIX_UTF8;
+            prefix |= utf16_prefix * clex_Token_PREFIX_UTF16;
+            prefix |= utf32_prefix * clex_Token_PREFIX_UTF32;
+            prefix |= wide_prefix  * clex_Token_PREFIX_WIDE;
+        }
+
+        if (prefix == 0) {
+            c->c = at;
+            kind = clex_Token_IDENTIFIER;
+            stop = at;
+            goto token_found;
+        }
+    }
+
+    if (character_flags & clex__Character_LONE_PUNCTUATOR) {
+        c->c = at + 1;
+        kind = (clex_Token_Kind)*at;
+        stop = at + 1;
+        goto token_found;
+    }
+
+    if (*at == '/' && at[1] == '/') {
+        const char *comment = at + 2;
+        c->c = comment;
+        clex__skip_to_newline(c);
+        at = c->c;
+
+        if (!(l->flags & clex_Flag_PARSE_COMMENTS)) goto next_token;
+        kind = clex_Token_COMMENT;
+        start = comment;
+        stop = at;
+        goto token_found;
+    }
+
+    if (*at == '/' && at[1] == '*') {
+        const char *comment = at + 2;
+        at = comment;
+        while (*at != 0 && !(*at == '*' && at[1] == '/')) at += 1;
+        if (*at == 0) {
+            c->c = comment;
+            l->error_message = "block comment has no closing `*/`";
+            goto error;
+        }
+
+        const char *comment_end = at;
+        at += 2;
+        c->c = at;
+
+        if (!(l->flags & clex_Flag_PARSE_COMMENTS)) goto next_token;
+        kind = clex_Token_COMMENT;
+        start = comment;
+        stop = comment_end;
+        goto token_found;
+    }
+
+    if (character_flags & clex__Character_OPERATOR) {
+        char operator = *at;
+        _Bool is_arrow = operator == '-' && at[1] == '>';
+        _Bool is_shift = operator == '<' || operator == '>';
+        _Bool doubled = at[1] == operator && (character_flags & clex__Character_OPERATOR_CAN_DOUBLE);
+        _Bool can_assign = (character_flags & clex__Character_OPERATOR_CAN_ASSIGN) && (!doubled || is_shift);
+        at += 1 + (doubled || is_arrow);
+        _Bool assignment = can_assign && !is_arrow && *at == '=';
+        at += assignment;
+
+        c->c = at;
+        kind = (clex_Token_Kind)(operator + doubled * clex_Token__DOUBLED + assignment * clex_Token__THEN_EQUALS);
+        if (is_arrow) kind = clex_Token_ARROW;
+        stop = at;
+        goto token_found;
+    }
+
+    if (character_flags & clex__Character_DIGIT) {
+        _Bool is_zero = *at == '0';
+        const char *digit = at + 1;
+        while (!is_zero && (clex__character_flags[(unsigned char)*digit] & clex__Character_DIGIT)) digit += 1;
+
+        _Bool is_plain_integer = !(clex__character_flags[(unsigned char)*digit] & IDENTIFIER) && *digit != '.';
+        if (is_plain_integer) {
+            c->c = digit;
+            kind = clex_Token_INTEGER | (is_zero ? clex_Token_BASE_8 : clex_Token_BASE_10);
+            stop = digit;
+            goto token_found;
+        }
+    }
+
+    c->c = at;
+    switch (*at) {
+        case '#': {
+            // If we find non-whitespace between this and the last newline, this is a punctuator, not a preprocessor directive.
+            _Bool is_directive = c->macro_name.start == 0;
+            for (const char *back = &c->c[-1]; is_directive && back >= c->start && *back != '\n'; back -= 1) {
+                is_directive = *back == ' ' || *back == '\t';
+            }
+
+            if (!is_directive) {
+                kind = (clex_Token_Kind)(*c->c);
+                start = c->c;
+                stop = ++c->c;
+                goto token_found;
+            }
+
+            c->c += 1;
+            clex__skip_horizontal_whitespace(c);
+
+            const char *directive = c->c;
+            clex__skip_identifier(c);
+            const char *directive_end = c->c;
+            if (directive_end == directive) {
+                l->error_message = "expected a directive name after `#`";
+                goto error;
+            }
+
+            start = directive;
+            stop = directive_end;
+            _Bool is_missing_name = 0;
+            if (clex__string_equals(directive, directive_end, "define")) {
+                kind = clex_Token_DEFINE;
+
+                clex_Cursor name = *c;
+                clex__skip_horizontal_whitespace(&name);
+                start = name.c;
+                clex__skip_identifier(&name);
+                stop = name.c;
+                is_missing_name = start == stop;
+            } else if (clex__string_equals(directive, directive_end, "elif")) {
+                kind = clex_Token_ELIF;
+            } else if (clex__string_equals(directive, directive_end, "else")) {
+                kind = clex_Token_ELSE;
+            } else if (clex__string_equals(directive, directive_end, "endif")) {
+                kind = clex_Token_ENDIF;
+            } else if (clex__string_equals(directive, directive_end, "error")) {
+                kind = clex_Token_ERROR_DIRECTIVE;
+            } else if (clex__string_equals(directive, directive_end, "if")) {
+                kind = clex_Token_IF;
+
+            } else if (clex__string_equals(directive, directive_end, "ifdef")) {
+                kind = clex_Token_IFDEF;
+            } else if (clex__string_equals(directive, directive_end, "ifndef")) {
+                kind = clex_Token_IFNDEF;
+            } else if (clex__string_equals(directive, directive_end, "include")) {
+                kind = clex_Token_INCLUDE;
+            } else if (clex__string_equals(directive, directive_end, "pragma")) {
+                kind = clex_Token_PRAGMA;
+            } else if (clex__string_equals(directive, directive_end, "undef")) {
+                kind = clex_Token_UNDEF;
+            }
+
+            clex__skip_to_newline(c);
+            if (kind == clex_Token_ERROR) {
+                l->error_message = "unknown preprocessor directive";
+                goto error;
+            }
+            if (is_missing_name) {
+                l->error_message = "expected a macro name after `#define`";
+                goto error;
+            }
+            goto token_found;
+        } break;
+        case '.': {
+            _Bool starts_fraction = clex__is_digit(c->c[1]);
+            if (starts_fraction) break;
+
+            _Bool is_ellipsis = c->c[1] == '.' && c->c[2] == '.';
+            const char *dot = c->c;
+            c->c += 1 + 2 * is_ellipsis;
+
+            kind = is_ellipsis ? clex_Token_ELLIPSIS : clex_Token_DOT;
+            start = dot;
+            stop = c->c;
+            goto token_found;
+        } break;
+        case '\'': {
+            if (c->c[1] == 0 || c->c[2] == 0) {
+                l->error_message = "character constant has no closing quote";
+                goto error;
+            }
+
+            c->c += 1;
+            const char *character = c->c;
+
+            const char *character_end = c->c + 1;
+            if (*c->c == '\\') {
+                if (!clex__skip_escape_sequence(c)) {
+                    l->error_message = "invalid escape sequence in character constant";
+                    goto error;
+                }
+                character_end = c->c;
+            }
+
+            if (*character_end != '\'') {
+                l->error_message = "character constant has no closing quote after one character";
+                goto error;
+            }
+            c->c = character_end + 1;
+
+            kind = clex_Token_CHARACTER | prefix;
+            start = character;
+            stop = character_end;
+            goto token_found;
+        } break;
+        case '"': {
+            c->c += 1;
+            if (*c->c == 0) {
+                l->error_message = "string has no closing quote";
+                goto error;
+            }
+
+            const char *string = c->c;
+
+            while (*c->c != 0) {
+                if (*c->c == '\\') {
+                    if (!clex__skip_escape_sequence(c)) {
+                        l->error_message = "invalid escape sequence in string";
+                        goto error;
+                    }
+                    continue;
+                }
+                if (*c->c == '"') break;
+                if (clex__is_newline(c->c)) {
+                    l->error_message = "string has no closing quote before the end of the line";
+                    goto error;
+                }
+
+                c->c += 1;
+            }
+            if (*c->c == 0) {
+                l->error_message = "string has no closing quote";
+                goto error;
+            }
+
+            const char *string_end = c->c++;
+            kind = clex_Token_STRING | prefix;
+            start = string;
+            stop = string_end;
+            goto token_found;
+        } break;
+        default: break;
     }
 
     // constant:
@@ -1108,12 +1231,12 @@ CLEX_FUNCTION _Bool clex_lex(clex_Lexer *l) {
         const char *number = c->c;
 
         unsigned base = 10;
-        clex_Token_Flags flags = clex_Token_Flag_BASE_10;
+        kind = clex_Token_INTEGER | clex_Token_BASE_10;
         if (*c->c == '0') switch (c->c[1] | 0x20) {
-            case 'b': base = 2;  flags = clex_Token_Flag_BASE_2;  c->c += 2; break;
-            case 'x': base = 16; flags = clex_Token_Flag_BASE_16; c->c += 2; break;
+            case 'b': base = 2;  kind = clex_Token_INTEGER | clex_Token_BASE_2;  c->c += 2; break;
+            case 'x': base = 16; kind = clex_Token_INTEGER | clex_Token_BASE_16; c->c += 2; break;
             case '.': break; // decimal fraction, as in 0.5
-            default:  base = 8;  flags = clex_Token_Flag_BASE_8;  c->c += 1; break;
+            default:  base = 8;  kind = clex_Token_INTEGER | clex_Token_BASE_8;  c->c += 1; break;
         }
 
         const char *digits = c->c;
@@ -1146,7 +1269,10 @@ CLEX_FUNCTION _Bool clex_lex(clex_Lexer *l) {
         if (has_exponent) {
             const char *exponent_digits = c->c + 1;
             exponent_digits += *exponent_digits == '+' || *exponent_digits == '-';
-            if (!clex__is_digit(*exponent_digits)) { l->error_message = "expected digits in the exponent"; goto error; }
+            if (!clex__is_digit(*exponent_digits)) {
+                l->error_message = "expected digits in the exponent";
+                goto error;
+            }
 
             c->c = exponent_digits;
             while (clex__is_digit(*c->c)) c->c += 1;
@@ -1155,56 +1281,66 @@ CLEX_FUNCTION _Bool clex_lex(clex_Lexer *l) {
         _Bool floating = has_fraction || has_exponent;
         const char *number_end = c->c;
 
-        for (;;) {
-            const char *old_c = c->c;
+        if (floating) kind = clex_Token_FLOAT;
+        _Bool suffix_ok = 1;
+        for (_Bool has_suffix = 1; has_suffix;) {
+            char lowercase = *c->c | 0x20;
+            char b_in_same_case = 'B' | (*c->c & 0x20);
+            _Bool is_float = lowercase == 'f';
+            _Bool is_unsigned = lowercase == 'u';
+            _Bool is_long_long = lowercase == 'l' && c->c[1] == *c->c;
+            _Bool is_long = lowercase == 'l' && !is_long_long;
+            _Bool is_bit_precise = lowercase == 'w' && c->c[1] == b_in_same_case;
 
-            _Bool floating_suffix = *c->c == 'f';
-            c->c += floating_suffix;
+            has_suffix = is_float || is_unsigned || is_long || is_long_long || is_bit_precise;
+            c->c += has_suffix + (is_long_long || is_bit_precise);
 
-            _Bool unsigned_suffix = (*c->c | 0x20) == 'u';
-            c->c += unsigned_suffix;
+            if (has_suffix && floating) {
+                suffix_ok = suffix_ok && kind == clex_Token_FLOAT && (is_float || is_long);
+                kind = is_float ? clex_Token_FLOAT_SUFFIX_FLOAT : clex_Token_FLOAT_SUFFIX_LONG;
+            } else if (has_suffix) {
+                _Bool has_size_already = !!(kind & clex_Token_SUFFIX_SIZE_MASK);
+                _Bool is_repeated = is_unsigned ? !!(kind & clex_Token_SUFFIX_UNSIGNED) : has_size_already;
+                suffix_ok = suffix_ok && !is_float && !is_repeated;
 
-            _Bool long_suffix = (*c->c | 0x20) == 'l';
-            _Bool long_long_suffix = long_suffix && c->c[1] == *c->c;
-            long_suffix = long_suffix && !long_long_suffix;
-            c->c += long_suffix;
-            c->c += 2 * long_long_suffix;
-
-            _Bool bit_suffix = 0;
-            if ((*c->c | 0x20) == 'w' && c->c[1] != 0) {
-                char next = 'B' | (*c->c & 0x20);
-                bit_suffix = c->c[1] == next;
+                if (is_unsigned) kind |= clex_Token_SUFFIX_UNSIGNED;
+                if (is_long) kind |= clex_Token_SUFFIX_LONG;
+                if (is_long_long) kind |= clex_Token_SUFFIX_LONG_LONG;
+                if (is_bit_precise) kind |= clex_Token_SUFFIX_BIT_PRECISE_INT;
             }
-            c->c += 2 * bit_suffix;
-
-            flags |= floating_suffix * clex_Token_Flag_SUFFIX_FLOAT;
-            flags |= unsigned_suffix * clex_Token_Flag_SUFFIX_UNSIGNED;
-            flags |= long_suffix * clex_Token_Flag_SUFFIX_LONG;
-            flags |= long_long_suffix * clex_Token_Flag_SUFFIX_LONG_LONG;
-            flags |= bit_suffix * clex_Token_Flag_SUFFIX_BIT_PRECISE_INT;
-
-            _Bool no_more_suffixes = c->c == old_c;
-            if (no_more_suffixes) break;
+        }
+        if (!suffix_ok) {
+            l->error_message = "number has an invalid suffix";
+            goto error;
         }
 
-        l->token = (clex_Token){
-            .kind = floating ? clex_Token_FLOAT : clex_Token_INTEGER,
-            .data = { .start = number, .end = number_end },
-            .flags = flags,
-        };
-        return 1;
+        start = number;
+        stop = number_end;
+        goto token_found;
     }
 
     l->error_message = "unexpected character";
 
     error:
     l->token = (clex_Token){0};
+    l->token_end_index = 0;
     return 0;
+
+    token_found:;
+    unsigned long long start_index = (unsigned long long)(start - c->start);
+    if (start_index > CLEX_TOKEN_START_INDEX_MAX) {
+        l->error_message = "file is 16 MB or larger";
+        goto error;
+    }
+
+    l->token.bits = (unsigned)start_index << CLEX_TOKEN_KIND_BITS | kind;
+    l->token_end_index = (unsigned)(stop - c->start);
+    return kind != clex_Token_END_OK;
 }
 
 static clex_Token_Kind clex__parse_peek(const clex_Parser *p) {
     clex_Token_Kind kind = clex_Token_END_OK;
-    if (p->token_index < p->token_count) kind = p->tokens[p->token_index].kind;
+    if (p->token_index < p->token_count) kind = clex_token_kind(p->tokens[p->token_index]);
     return kind;
 }
 
@@ -1224,20 +1360,20 @@ static void clex__parse_expect(clex_Parser *p, clex_Token_Kind kind, _Bool *ok) 
 // TODO(felix): Postfix operators (calls, subscripts, member access, `++`, `--`), casts, `sizeof`, `alignof`, compound literals and `_Generic`, for parsing C.
 static void clex__parse_expression(clex_Parser *p, unsigned min_binding_power, _Bool *ok) {
     enum {
-        clex__Binding_Power_COMMA          =  1,
-        clex__Binding_Power_ASSIGNMENT     =  2,
-        clex__Binding_Power_TERNARY        =  3,
-        clex__Binding_Power_LOGICAL_OR     =  4,
-        clex__Binding_Power_LOGICAL_AND    =  5,
-        clex__Binding_Power_BIT_OR         =  6,
-        clex__Binding_Power_BIT_XOR        =  7,
-        clex__Binding_Power_BIT_AND        =  8,
-        clex__Binding_Power_EQUALITY       =  9,
-        clex__Binding_Power_RELATIONAL     = 10,
-        clex__Binding_Power_SHIFT          = 11,
-        clex__Binding_Power_ADDITIVE       = 12,
-        clex__Binding_Power_MULTIPLICATIVE = 13,
-        clex__Binding_Power_PREFIX         = 14,
+        Binding_Power_COMMA          =  1,
+        Binding_Power_ASSIGNMENT     =  2,
+        Binding_Power_TERNARY        =  3,
+        Binding_Power_LOGICAL_OR     =  4,
+        Binding_Power_LOGICAL_AND    =  5,
+        Binding_Power_BIT_OR         =  6,
+        Binding_Power_BIT_XOR        =  7,
+        Binding_Power_BIT_AND        =  8,
+        Binding_Power_EQUALITY       =  9,
+        Binding_Power_RELATIONAL     = 10,
+        Binding_Power_SHIFT          = 11,
+        Binding_Power_ADDITIVE       = 12,
+        Binding_Power_MULTIPLICATIVE = 13,
+        Binding_Power_PREFIX         = 14,
     };
 
     unsigned subtree_start = p->node_count;
@@ -1245,11 +1381,12 @@ static void clex__parse_expression(clex_Parser *p, unsigned min_binding_power, _
     *ok = *ok && p->depth <= CLEX_PARSE_DEPTH_MAX;
 
     unsigned operator_index = p->token_index;
-    if (*ok) switch (clex__parse_peek(p)) {
-        case clex_Token_INTEGER: case clex_Token_FLOAT: case clex_Token_CHARACTER: case clex_Token_STRING: {
-            p->token_index += 1;
-            clex__parse_push_node(p, clex_Node_LITERAL, operator_index, subtree_start, ok);
-        } break;
+    clex_Token_Kind first_kind = clex__parse_peek(p);
+    _Bool is_literal = first_kind >= clex_Token_STRING || first_kind == clex_Token_UNKNOWN_VALUE;
+    if (*ok && is_literal) {
+        p->token_index += 1;
+        clex__parse_push_node(p, clex_Node_LITERAL, operator_index, subtree_start, ok);
+    } else if (*ok) switch (first_kind) {
         case clex_Token_IDENTIFIER: {
             p->token_index += 1;
             clex__parse_push_node(p, clex_Node_NAME, operator_index, subtree_start, ok);
@@ -1262,7 +1399,7 @@ static void clex__parse_expression(clex_Parser *p, unsigned min_binding_power, _
         case clex_Token_PLUS: case clex_Token_MINUS: case clex_Token_NOT: case clex_Token_BIT_NOT:
         case clex_Token_ASTERISK: case clex_Token_AMPERSAND: case clex_Token_PLUS_PLUS: case clex_Token_MINUS_MINUS: {
             p->token_index += 1;
-            clex__parse_expression(p, clex__Binding_Power_PREFIX, ok);
+            clex__parse_expression(p, Binding_Power_PREFIX, ok);
             clex__parse_push_node(p, clex_Node_PREFIX, operator_index, subtree_start, ok);
         } break;
         default: *ok = 0; break;
@@ -1274,29 +1411,29 @@ static void clex__parse_expression(clex_Parser *p, unsigned min_binding_power, _
         unsigned char left_power = 0;
         _Bool is_right_associative = 0;
         switch (kind) {
-            case clex_Token_COMMA: left_power = clex__Binding_Power_COMMA; break;
+            case clex_Token_COMMA: left_power = Binding_Power_COMMA; break;
             case clex_Token_EQUALS: case clex_Token_MODULO_ASSIGN: case clex_Token_BIT_AND_ASSIGN: case clex_Token_MULTIPLY_ASSIGN:
             case clex_Token_PLUS_ASSIGN: case clex_Token_MINUS_ASSIGN: case clex_Token_DIVIDE_ASSIGN: case clex_Token_XOR_ASSIGN:
             case clex_Token_BIT_OR_ASSIGN: case clex_Token_LEFT_SHIFT_ASSIGN: case clex_Token_RIGHT_SHIFT_ASSIGN: {
-                left_power = clex__Binding_Power_ASSIGNMENT;
+                left_power = Binding_Power_ASSIGNMENT;
                 is_right_associative = 1;
             } break;
             case clex_Token_QUESTION: {
-                left_power = clex__Binding_Power_TERNARY;
+                left_power = Binding_Power_TERNARY;
                 is_right_associative = 1;
             } break;
-            case clex_Token_OR: left_power = clex__Binding_Power_LOGICAL_OR; break;
-            case clex_Token_AND: left_power = clex__Binding_Power_LOGICAL_AND; break;
-            case clex_Token_PIPE: left_power = clex__Binding_Power_BIT_OR; break;
-            case clex_Token_CARET: left_power = clex__Binding_Power_BIT_XOR; break;
-            case clex_Token_AMPERSAND: left_power = clex__Binding_Power_BIT_AND; break;
-            case clex_Token_EQUALITY_CHECK: case clex_Token_NOT_EQUALS: left_power = clex__Binding_Power_EQUALITY; break;
+            case clex_Token_OR: left_power = Binding_Power_LOGICAL_OR; break;
+            case clex_Token_AND: left_power = Binding_Power_LOGICAL_AND; break;
+            case clex_Token_PIPE: left_power = Binding_Power_BIT_OR; break;
+            case clex_Token_CARET: left_power = Binding_Power_BIT_XOR; break;
+            case clex_Token_AMPERSAND: left_power = Binding_Power_BIT_AND; break;
+            case clex_Token_EQUALITY_CHECK: case clex_Token_NOT_EQUALS: left_power = Binding_Power_EQUALITY; break;
             case clex_Token_LESS_THAN: case clex_Token_GREATER_THAN: case clex_Token_LESS_THAN_OR_EQUAL: case clex_Token_GREATER_THAN_OR_EQUAL: {
-                left_power = clex__Binding_Power_RELATIONAL;
+                left_power = Binding_Power_RELATIONAL;
             } break;
-            case clex_Token_LEFT_SHIFT: case clex_Token_RIGHT_SHIFT: left_power = clex__Binding_Power_SHIFT; break;
-            case clex_Token_PLUS: case clex_Token_MINUS: left_power = clex__Binding_Power_ADDITIVE; break;
-            case clex_Token_ASTERISK: case clex_Token_DIVIDE: case clex_Token_MODULO: left_power = clex__Binding_Power_MULTIPLICATIVE; break;
+            case clex_Token_LEFT_SHIFT: case clex_Token_RIGHT_SHIFT: left_power = Binding_Power_SHIFT; break;
+            case clex_Token_PLUS: case clex_Token_MINUS: left_power = Binding_Power_ADDITIVE; break;
+            case clex_Token_ASTERISK: case clex_Token_DIVIDE: case clex_Token_MODULO: left_power = Binding_Power_MULTIPLICATIVE; break;
             default: break;
         }
 
@@ -1335,10 +1472,10 @@ CLEX_FUNCTION unsigned clex_parse_expression(clex_Parser *p, _Bool *ok) {
 //  - `#` and `##`;
 //  - full expansion of arguments before substitution.
 // TODO(felix): A name that is not expanded because its macro is already being expanded must stay unexpandable afterwards (C11 6.10.3.4p2).
-CLEX_FUNCTION _Bool clex_push_expansion(clex_Lexer *l, clex_Data name, clex_Data definition, _Bool *ok) {
+CLEX_FUNCTION _Bool clex_push_expansion(clex_Lexer *l, clex_String name, clex_String definition, _Bool *ok) {
     _Bool is_already_expanding = 0;
     for (int i = 0; i <= l->depth && !is_already_expanding; i += 1) {
-        clex_Data expanding = l->stack[i].macro_name;
+        clex_String expanding = l->stack[i].macro_name;
         is_already_expanding = expanding.start != 0 && expanding.end - expanding.start == name.end - name.start;
         for (const char *x = expanding.start, *y = name.start; is_already_expanding && x < expanding.end; x += 1, y += 1) is_already_expanding = *x == *y;
     }
@@ -1382,61 +1519,109 @@ CLEX_FUNCTION _Bool clex_push_file(clex_Lexer *l, const char *path, const char *
 
 CLEX_FUNCTION _Bool clex_skip_conditional_group(clex_Lexer *l) {
     clex_Cursor *c = &l->stack[l->depth];
+    _Bool is_at_end = clex__is_at_end(c);
+    CLEX_ASSERT(is_at_end || *c->end == 0);
+
+    static const _Bool stops_at[256] = { [0] = 1, ['#'] = 1, ['/'] = 1, ['"'] = 1, ['\''] = 1 };
+
     unsigned nesting = 0;
     _Bool found_group_end = 0;
-    _Bool is_in_block_comment = 0;
+    const char *at = c->c;
+    while (!found_group_end && !is_at_end) {
+        while (!stops_at[(unsigned char)*at]) at += 1;
 
-    while (!found_group_end && !clex__is_at_end(c)) {
-        const char *line = c->c;
+        char ch = *at;
+        switch (ch) {
+            case '#': {
+                const char *back = at;
+                while (back > c->start && (back[-1] == ' ' || back[-1] == '\t')) back -= 1;
+                _Bool is_directive = back == c->start || back[-1] == '\n';
 
-        clex_Cursor probe = *c;
-        clex__skip_horizontal_whitespace(&probe);
-        if (!is_in_block_comment && *probe.c == '#') {
-            probe.c += 1;
-            clex__skip_horizontal_whitespace(&probe);
-            const char *directive = probe.c;
-            clex__skip_identifier(&probe);
-            const char *directive_end = probe.c;
+                clex_Cursor probe = *c;
+                probe.c = at + 1;
+                if (is_directive) {
+                    clex__skip_horizontal_whitespace(&probe);
+                    const char *directive = probe.c;
+                    clex__skip_identifier(&probe);
+                    const char *directive_end = probe.c;
 
-            _Bool opens_group = clex__string_equals(directive, directive_end, "if");
-            opens_group = opens_group || clex__string_equals(directive, directive_end, "ifdef");
-            opens_group = opens_group || clex__string_equals(directive, directive_end, "ifndef");
-            _Bool closes_group = clex__string_equals(directive, directive_end, "endif");
-            _Bool continues_group = clex__string_equals(directive, directive_end, "elif") || clex__string_equals(directive, directive_end, "else");
+                    _Bool opens_group = clex__string_equals(directive, directive_end, "if");
+                    opens_group = opens_group || clex__string_equals(directive, directive_end, "ifdef");
+                    opens_group = opens_group || clex__string_equals(directive, directive_end, "ifndef");
+                    _Bool closes_group = clex__string_equals(directive, directive_end, "endif");
+                    _Bool continues_group = clex__string_equals(directive, directive_end, "elif") || clex__string_equals(directive, directive_end, "else");
 
-            found_group_end = nesting == 0 && (closes_group || continues_group);
-            nesting += opens_group;
-            nesting -= closes_group && !found_group_end;
-        }
-
-        if (found_group_end) c->c = line;
-        else {
-            while (!clex__is_at_end(c) && !clex__is_newline(c->c)) {
-                char ch = *c->c;
-                unsigned continuation_size = clex__line_continuation_size(c->c);
-                _Bool closes_block_comment = is_in_block_comment && ch == '*' && c->c[1] == '/';
-                _Bool opens_block_comment = !is_in_block_comment && ch == '/' && c->c[1] == '*';
-                _Bool opens_line_comment = !is_in_block_comment && ch == '/' && c->c[1] == '/';
-                _Bool opens_quote = !is_in_block_comment && (ch == '"' || ch == '\'');
-
-                if (continuation_size > 0) c->c += continuation_size;
-                else if (closes_block_comment || opens_block_comment) {
-                    is_in_block_comment = opens_block_comment;
-                    c->c += 2;
-                } else if (opens_line_comment) clex__skip_to_newline(c);
-                else if (opens_quote) {
-                    c->c += 1;
-                    while (!clex__is_at_end(c) && !clex__is_newline(c->c) && *c->c != ch) c->c += 1 + (*c->c == '\\' && c->c[1] != 0);
-                    c->c += *c->c == ch;
-                } else c->c += 1;
-            }
-
-            c->c += *c->c == '\r';
-            c->c += *c->c == '\n';
+                    found_group_end = nesting == 0 && (closes_group || continues_group);
+                    nesting += opens_group;
+                    nesting -= closes_group && !found_group_end;
+                }
+                if (!found_group_end) at = probe.c;
+            } break;
+            case '/': {
+                if (at[1] == '/') {
+                    c->c = at;
+                    clex__skip_to_newline(c);
+                    at = c->c;
+                } else if (at[1] == '*') {
+                    at += 2;
+                    while (*at != 0 && !(*at == '*' && at[1] == '/')) at += 1;
+                    if (*at != 0) at += 2;
+                } else at += 1;
+            } break;
+            case '"': case '\'': {
+                at += 1;
+                while (*at != 0 && *at != ch && *at != '\n') {
+                    unsigned continuation_size = clex__line_continuation_size(at);
+                    _Bool is_escape = *at == '\\' && at[1] != 0;
+                    at += continuation_size > 0 ? continuation_size : 1u + is_escape;
+                }
+                at += *at == ch;
+            } break;
+            default: is_at_end = 1; break;
         }
     }
 
+    c->c = at;
     return found_group_end;
+}
+
+CLEX_FUNCTION clex_String clex_token_string(const char *buffer, clex_Token token) {
+    clex_Token_Kind kind = clex_token_kind(token);
+    const char *start = buffer + clex_token_start_index(token);
+    clex_String string = { .start = start, .end = start };
+
+    _Bool is_empty = kind == clex_Token_ERROR || kind == clex_Token_END_OK;
+    _Bool is_name = kind == clex_Token_IDENTIFIER || kind == clex_Token_DEFINE;
+    _Bool is_string = kind >= clex_Token_STRING && kind <= (clex_Token_STRING | clex_Token_PREFIX_WIDE);
+    _Bool is_character = kind >= clex_Token_CHARACTER && kind <= (clex_Token_CHARACTER | clex_Token_PREFIX_WIDE);
+
+    if (is_name) {
+        enum { IDENTIFIER = clex__Character_IDENTIFIER_START | clex__Character_DIGIT };
+        while (clex__character_flags[(unsigned char)*string.end] & IDENTIFIER) string.end += 1;
+    } else if (kind == '#') {
+        string.end += 1;
+    } else if (!is_empty) {
+        const char *opening = start;
+        if (is_string || is_character) opening -= 1;
+        if (kind == clex_Token_COMMENT) opening -= 2;
+
+        const char *end_unknown = (const char *)-1;
+        clex_Lexer lexer;
+        lexer.stack[0] = (clex_Cursor){ .start = opening, .end = end_unknown, .c = opening };
+        lexer.depth = 0;
+        lexer.flags = clex_Flag_PARSE_COMMENTS;
+        lexer.error_message = 0;
+        clex_lex(&lexer);
+        string = clex_token_string_current(&lexer);
+    }
+
+    return string;
+}
+
+CLEX_FUNCTION clex_String clex_token_string_current(const clex_Lexer *l) {
+    const char *buffer = l->stack[l->depth].start;
+    clex_String string = { .start = buffer + clex_token_start_index(l->token), .end = buffer + l->token_end_index };
+    return string;
 }
 
 #endif // CLEX_IMPLEMENTATION

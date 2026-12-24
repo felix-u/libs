@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-26
+// https://github.com/felix-u 2026-12-23
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(CALC_H)
@@ -61,21 +61,22 @@ CALC_FUNCTION _Bool          calc_intersect_point_in_rectangle(calc_V2 point, ca
 CALC_FUNCTION _Bool          calc_is_power_of_2(unsigned long long x);
 CALC_FUNCTION float          calc_logf(float x);
 CALC_FUNCTION calc_M3        calc_m3_fill_diagonal(float value);
-CALC_FUNCTION calc_M3        calc_m3_from_rotation(float radians, calc_V2 pivot);
+CALC_FUNCTION calc_M3        calc_m3_from_rotation_column_major(float radians, calc_V2 pivot);
 CALC_FUNCTION calc_M3        calc_m3_inverse(calc_M3 m);
-CALC_FUNCTION calc_M3        calc_m3_model(calc_V2 scale, float radians, calc_V2 pivot, calc_V2 post_translation);
-CALC_FUNCTION calc_V3        calc_m3_mul_v3(calc_M3 m, calc_V3 v);
+CALC_FUNCTION calc_M3        calc_m3_model_column_major(calc_V2 scale, float radians, calc_V2 pivot, calc_V2 post_translation);
+CALC_FUNCTION calc_V3        calc_m3_mul_v3_column_major(calc_M3 m, calc_V3 v);
 CALC_FUNCTION calc_M3        calc_m3_transpose(calc_M3 m);
 CALC_FUNCTION calc_M4        calc_m4_fill_diagonal(float value);
-CALC_FUNCTION calc_M4        calc_m4_from_m3_affine(calc_M3 m);
-CALC_FUNCTION calc_M4        calc_m4_from_rotation(calc_V3 axis, float angle);
+CALC_FUNCTION calc_M4        calc_m4_from_m3_affine_column_major(calc_M3 m);
+CALC_FUNCTION calc_M4        calc_m4_from_rectangle_to_quad_column_major(calc_V4 rectangle, const calc_V2 quad[4]);
+CALC_FUNCTION calc_M4        calc_m4_from_rotation_column_major(calc_V3 axis, float angle);
 CALC_FUNCTION calc_M4        calc_m4_from_top_left_m3(calc_M3 m);
-CALC_FUNCTION calc_M4        calc_m4_from_translation(calc_V3 translation);
+CALC_FUNCTION calc_M4        calc_m4_from_translation_column_major(calc_V3 translation);
 CALC_FUNCTION calc_M4        calc_m4_inverse(calc_M4 m);
-CALC_FUNCTION calc_M4        calc_m4_look_at(calc_V3 eye, calc_V3 centre, calc_V3 up_direction);
-CALC_FUNCTION calc_M4        calc_m4_mul_m4(calc_M4 a, calc_M4 b);
-CALC_FUNCTION calc_V4        calc_m4_mul_v4(calc_M4 m, calc_V4 v);
-CALC_FUNCTION calc_M4        calc_m4_perspective_projection(float fov_vertical_radians, float width_over_height, float range_near, float range_far);
+CALC_FUNCTION calc_M4        calc_m4_look_at_column_major(calc_V3 eye, calc_V3 centre, calc_V3 up_direction);
+CALC_FUNCTION calc_M4        calc_m4_mul_m4_column_major(calc_M4 a, calc_M4 b);
+CALC_FUNCTION calc_V4        calc_m4_mul_v4_column_major(calc_M4 m, calc_V4 v);
+CALC_FUNCTION calc_M4        calc_m4_perspective_projection_column_major(float fov_vertical_radians, float width_over_height, float range_near, float range_far);
 CALC_FUNCTION calc_M4        calc_m4_transpose(calc_M4 m);
 CALC_FUNCTION double         calc_pow(double x, double e);
 CALC_FUNCTION calc_Quat      calc_quat_from_rotation(calc_V3 axis, float angle);
@@ -84,6 +85,7 @@ CALC_FUNCTION calc_V3        calc_quat_rotate_v3(calc_Quat q, calc_V3 v);
 CALC_FUNCTION float          calc_radians_from_degrees(float degrees);
 CALC_FUNCTION double         calc_round(double x);
 CALC_FUNCTION float          calc_roundf(float x);
+CALC_FUNCTION double         calc_sin(double x);
 CALC_FUNCTION float          calc_sinf(float x);
 CALC_FUNCTION double         calc_sqrt(double x);
 CALC_FUNCTION float          calc_sqrtf(float x);
@@ -91,6 +93,7 @@ CALC_FUNCTION float          calc_tanf(float x);
 CALC_FUNCTION float          calc_tanhf(float x);
 CALC_FUNCTION calc_V2        calc_v2(float value);
 CALC_FUNCTION calc_V2        calc_v2_add(calc_V2 a, calc_V2 b);
+CALC_FUNCTION float          calc_v2_cross(calc_V2 a, calc_V2 b);
 CALC_FUNCTION _Bool          calc_v2_difference_within_margin(calc_V2 a, calc_V2 b, float margin);
 CALC_FUNCTION calc_V2        calc_v2_div(calc_V2 a, calc_V2 b);
 CALC_FUNCTION float          calc_v2_dot(calc_V2 a, calc_V2 b);
@@ -112,17 +115,17 @@ CALC_FUNCTION calc_V3        calc_v3_add(calc_V3 a, calc_V3 b);
 CALC_FUNCTION calc_V3        calc_v3_cross(calc_V3 a, calc_V3 b);
 CALC_FUNCTION _Bool          calc_v3_difference_within_margin(calc_V3 a, calc_V3 b, float margin);
 CALC_FUNCTION float          calc_v3_dot(calc_V3 a, calc_V3 b);
-CALC_FUNCTION calc_V3        calc_v3_forward_from_view(calc_M4 view);
+CALC_FUNCTION calc_V3        calc_v3_forward_from_view_column_major(calc_M4 view);
 CALC_FUNCTION float          calc_v3_len(calc_V3 v);
 CALC_FUNCTION float          calc_v3_len_squared(calc_V3 v);
 CALC_FUNCTION calc_V3        calc_v3_lerp(calc_V3 a, calc_V3 b, float amount);
 CALC_FUNCTION calc_V3        calc_v3_neg(calc_V3 v);
 CALC_FUNCTION calc_V3        calc_v3_norm(calc_V3 v);
-CALC_FUNCTION calc_V3        calc_v3_right_from_view(calc_M4 view);
+CALC_FUNCTION calc_V3        calc_v3_right_from_view_column_major(calc_M4 view);
 CALC_FUNCTION calc_V3        calc_v3_scale(calc_V3 v, float s);
 CALC_FUNCTION calc_V3        calc_v3_sub(calc_V3 a, calc_V3 b);
-CALC_FUNCTION calc_V3        calc_v3_unproject(calc_V3 pos, calc_M4 view_projection);
-CALC_FUNCTION calc_V3        calc_v3_up_from_view(calc_M4 view);
+CALC_FUNCTION calc_V3        calc_v3_unproject_column_major(calc_V3 pos, calc_M4 view_projection);
+CALC_FUNCTION calc_V3        calc_v3_up_from_view_column_major(calc_M4 view);
 CALC_FUNCTION calc_V4        calc_v4_add(calc_V4 a, calc_V4 b);
 CALC_FUNCTION _Bool          calc_v4_difference_within_margin(calc_V4 a, calc_V4 b, float margin);
 CALC_FUNCTION float          calc_v4_dot(calc_V4 a, calc_V4 b);
@@ -139,6 +142,54 @@ CALC_FUNCTION calc_V4        calc_v4v(calc_V3 xyz, float w);
 
 
 #if defined(CALC_IMPLEMENTATION)
+
+
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_X64)
+    #define CALC__SQRT_USES_MSVC_SSE2_INTRINSICS 1
+#else
+    #define CALC__SQRT_USES_MSVC_SSE2_INTRINSICS 0
+#endif
+
+#if defined(__clang__) && (defined(__SSE2__) || (defined(__ARM_FP) && (__ARM_FP & 8)) || defined(__wasm__))
+    #define CALC__SQRT_USES_CLANG_BUILTIN 1
+#else
+    #define CALC__SQRT_USES_CLANG_BUILTIN 0
+#endif
+
+#if defined(__clang__) && (defined(__SSE__) || (defined(__ARM_FP) && (__ARM_FP & 4)) || defined(__wasm__))
+    #define CALC__SQRTF_USES_CLANG_BUILTIN 1
+#else
+    #define CALC__SQRTF_USES_CLANG_BUILTIN 0
+#endif
+
+#if CALC__SQRT_USES_MSVC_SSE2_INTRINSICS
+    #if !defined(_INCLUDED_MM2) && !defined(INTRINSIC_M128_DECLARED)
+        #define INTRINSIC_M128_DECLARED
+        typedef union __declspec(intrin_type) __declspec(align(16)) __m128 {
+            float m128_f32[4];
+            unsigned __int64 m128_u64[2];
+            __int8 m128_i8[16];
+            __int16 m128_i16[8];
+            __int32 m128_i32[4];
+            __int64 m128_i64[2];
+            unsigned __int8 m128_u8[16];
+            unsigned __int16 m128_u16[8];
+            unsigned __int32 m128_u32[4];
+        } __m128;
+    #endif
+    #if !defined(_INCLUDED_EMM) && !defined(INTRINSIC_M128D_DECLARED)
+        #define INTRINSIC_M128D_DECLARED
+        typedef struct __declspec(intrin_type) __declspec(align(16)) __m128d {
+            double m128d_f64[2];
+        } __m128d;
+    #endif
+    extern float   _mm_cvtss_f32(__m128 a);
+    extern double  _mm_cvtsd_f64(__m128d a);
+    extern __m128  _mm_set_ss(float a);
+    extern __m128d _mm_set_sd(double a);
+    extern __m128  _mm_sqrt_ss(__m128 a);
+    extern __m128d _mm_sqrt_sd(__m128d a, __m128d b);
+#endif
 
 
 #if !defined(CALC_ASSERT)
@@ -237,7 +288,10 @@ CALC_FUNCTION double calc_cos(double x) {
     if (x < 0) x = -x;
 
     double sign = 1.0;
-    if (x > CALC__PI_F64 * 0.5) { x = CALC__PI_F64 - x; sign = -1.0; }
+    if (x > CALC__PI_F64 * 0.5) {
+        x = CALC__PI_F64 - x;
+        sign = -1.0;
+    }
 
     double x2 = x * x;
     double r = -1.0 / 3628800.0;
@@ -383,8 +437,8 @@ CALC_FUNCTION calc_M3 calc_m3_fill_diagonal(float value) {
     return result;
 }
 
-CALC_FUNCTION calc_M3 calc_m3_from_rotation(float radians, calc_V2 pivot) {
-    return calc_m3_model((calc_V2){ .x = 1.f, .y = 1.f }, radians, pivot, (calc_V2){0});
+CALC_FUNCTION calc_M3 calc_m3_from_rotation_column_major(float radians, calc_V2 pivot) {
+    return calc_m3_model_column_major((calc_V2){ .x = 1.f, .y = 1.f }, radians, pivot, (calc_V2){0});
 }
 
 CALC_FUNCTION calc_M3 calc_m3_inverse(calc_M3 m) {
@@ -406,7 +460,7 @@ CALC_FUNCTION calc_M3 calc_m3_inverse(calc_M3 m) {
     return result;
 }
 
-CALC_FUNCTION calc_M3 calc_m3_model(calc_V2 scale, float radians, calc_V2 pivot, calc_V2 post_translation) {
+CALC_FUNCTION calc_M3 calc_m3_model_column_major(calc_V2 scale, float radians, calc_V2 pivot, calc_V2 post_translation) {
     float cos_value = CALC_COSF(radians);
     float sin_value = CALC_SINF(radians);
 
@@ -434,11 +488,11 @@ CALC_FUNCTION calc_M3 calc_m3_model(calc_V2 scale, float radians, calc_V2 pivot,
     return result;
 }
 
-CALC_FUNCTION calc_V3 calc_m3_mul_v3(calc_M3 m, calc_V3 v) {
+CALC_FUNCTION calc_V3 calc_m3_mul_v3_column_major(calc_M3 m, calc_V3 v) {
     return (calc_V3){
-        .x = calc_v3_dot(v, (calc_V3){ .x = m.c[0][0], .y = m.c[0][1], .z = m.c[0][2] }),
-        .y = calc_v3_dot(v, (calc_V3){ .x = m.c[1][0], .y = m.c[1][1], .z = m.c[1][2] }),
-        .z = calc_v3_dot(v, (calc_V3){ .x = m.c[2][0], .y = m.c[2][1], .z = m.c[2][2] }),
+        .x = calc_v3_dot(v, (calc_V3){ .x = m.c[0][0], .y = m.c[1][0], .z = m.c[2][0] }),
+        .y = calc_v3_dot(v, (calc_V3){ .x = m.c[0][1], .y = m.c[1][1], .z = m.c[2][1] }),
+        .z = calc_v3_dot(v, (calc_V3){ .x = m.c[0][2], .y = m.c[1][2], .z = m.c[2][2] }),
     };
 }
 
@@ -457,7 +511,7 @@ CALC_FUNCTION calc_M4 calc_m4_fill_diagonal(float value) {
     return (calc_M4){ .c = { [0][0] = value, [1][1] = value, [2][2] = value, [3][3] = value } };
 }
 
-CALC_FUNCTION calc_M4 calc_m4_from_m3_affine(calc_M3 m) {
+CALC_FUNCTION calc_M4 calc_m4_from_m3_affine_column_major(calc_M3 m) {
     calc_M4 result = { .c = {
         [0][0] = m.c[0][0],
         [0][1] = m.c[0][1],
@@ -474,7 +528,46 @@ CALC_FUNCTION calc_M4 calc_m4_from_m3_affine(calc_M3 m) {
     return result;
 }
 
-CALC_FUNCTION calc_M4 calc_m4_from_rotation(calc_V3 axis, float angle) {
+CALC_FUNCTION calc_M4 calc_m4_from_rectangle_to_quad_column_major(calc_V4 rectangle, const calc_V2 quad[4]) {
+    float sum_x = quad[0].x - quad[1].x + quad[2].x - quad[3].x;
+    float sum_y = quad[0].y - quad[1].y + quad[2].y - quad[3].y;
+    float delta_x_1 = quad[1].x - quad[2].x;
+    float delta_x_2 = quad[3].x - quad[2].x;
+    float delta_y_1 = quad[1].y - quad[2].y;
+    float delta_y_2 = quad[3].y - quad[2].y;
+    float denominator = delta_x_1 * delta_y_2 - delta_y_1 * delta_x_2;
+    _Bool is_degenerate = -1e-12f < denominator && denominator < 1e-12f;
+    float g = is_degenerate ? 0 : (sum_x * delta_y_2 - sum_y * delta_x_2) / denominator;
+    float h = is_degenerate ? 0 : (delta_x_1 * sum_y - delta_y_1 * sum_x) / denominator;
+
+    calc_M4 quad_from_unit_square = { .c = {
+        [0][0] = quad[1].x - quad[0].x + g * quad[1].x,
+        [0][1] = quad[1].y - quad[0].y + g * quad[1].y,
+        [0][3] = g,
+        [1][0] = quad[3].x - quad[0].x + h * quad[3].x,
+        [1][1] = quad[3].y - quad[0].y + h * quad[3].y,
+        [1][3] = h,
+        [3][0] = quad[0].x,
+        [3][1] = quad[0].y,
+        [3][3] = 1.f,
+    } };
+
+    float width = rectangle.z - rectangle.x;
+    float height = rectangle.w - rectangle.y;
+    calc_M4 unit_square_from_rectangle = { .c = {
+        [0][0] = 1.f / width,
+        [1][1] = 1.f / height,
+        [2][2] = 1.f,
+        [3][0] = -rectangle.x / width,
+        [3][1] = -rectangle.y / height,
+        [3][3] = 1.f,
+    } };
+
+    calc_M4 result = calc_m4_mul_m4_column_major(quad_from_unit_square, unit_square_from_rectangle);
+    return result;
+}
+
+CALC_FUNCTION calc_M4 calc_m4_from_rotation_column_major(calc_V3 axis, float angle) {
     axis = calc_v3_norm(axis);
 
     float sin_theta = CALC_SINF(angle);
@@ -506,7 +599,7 @@ CALC_FUNCTION calc_M4 calc_m4_from_top_left_m3(calc_M3 m) {
     return result;
 }
 
-CALC_FUNCTION calc_M4 calc_m4_from_translation(calc_V3 translation) {
+CALC_FUNCTION calc_M4 calc_m4_from_translation_column_major(calc_V3 translation) {
     calc_M4 result = calc_m4_fill_diagonal(1.f);
     result.c[3][0] = translation.x;
     result.c[3][1] = translation.y;
@@ -536,7 +629,7 @@ CALC_FUNCTION calc_M4 calc_m4_inverse(calc_M4 m) {
     } });
 }
 
-CALC_FUNCTION calc_M4 calc_m4_look_at(calc_V3 eye, calc_V3 centre, calc_V3 up_direction) {
+CALC_FUNCTION calc_M4 calc_m4_look_at_column_major(calc_V3 eye, calc_V3 centre, calc_V3 up_direction) {
     calc_V3 forward = calc_v3_norm(calc_v3_sub(centre, eye));
     calc_V3 right   = calc_v3_norm(calc_v3_cross(forward, up_direction));
     calc_V3 up      = calc_v3_cross(right, forward);
@@ -561,7 +654,7 @@ CALC_FUNCTION calc_M4 calc_m4_look_at(calc_V3 eye, calc_V3 centre, calc_V3 up_di
     } };
 }
 
-CALC_FUNCTION calc_M4 calc_m4_mul_m4(calc_M4 a, calc_M4 b) {
+CALC_FUNCTION calc_M4 calc_m4_mul_m4_column_major(calc_M4 a, calc_M4 b) {
     calc_M4 result = {0};
     for (int col = 0; col < 4; col += 1) for (int row = 0; row < 4; row += 1) {
         float sum = 0;
@@ -571,16 +664,16 @@ CALC_FUNCTION calc_M4 calc_m4_mul_m4(calc_M4 a, calc_M4 b) {
     return result;
 }
 
-CALC_FUNCTION calc_V4 calc_m4_mul_v4(calc_M4 m, calc_V4 v) {
+CALC_FUNCTION calc_V4 calc_m4_mul_v4_column_major(calc_M4 m, calc_V4 v) {
     return (calc_V4){
-        .x = calc_v4_dot(v, (calc_V4){ .x = m.c[0][0], .y = m.c[0][1], .z = m.c[0][2], .w = m.c[0][3] }),
-        .y = calc_v4_dot(v, (calc_V4){ .x = m.c[1][0], .y = m.c[1][1], .z = m.c[1][2], .w = m.c[1][3] }),
-        .z = calc_v4_dot(v, (calc_V4){ .x = m.c[2][0], .y = m.c[2][1], .z = m.c[2][2], .w = m.c[2][3] }),
-        .w = calc_v4_dot(v, (calc_V4){ .x = m.c[3][0], .y = m.c[3][1], .z = m.c[3][2], .w = m.c[3][3] }),
+        .x = calc_v4_dot(v, (calc_V4){ .x = m.c[0][0], .y = m.c[1][0], .z = m.c[2][0], .w = m.c[3][0] }),
+        .y = calc_v4_dot(v, (calc_V4){ .x = m.c[0][1], .y = m.c[1][1], .z = m.c[2][1], .w = m.c[3][1] }),
+        .z = calc_v4_dot(v, (calc_V4){ .x = m.c[0][2], .y = m.c[1][2], .z = m.c[2][2], .w = m.c[3][2] }),
+        .w = calc_v4_dot(v, (calc_V4){ .x = m.c[0][3], .y = m.c[1][3], .z = m.c[2][3], .w = m.c[3][3] }),
     };
 }
 
-CALC_FUNCTION calc_M4 calc_m4_perspective_projection(float fov_vertical_radians, float width_over_height, float range_near, float range_far) {
+CALC_FUNCTION calc_M4 calc_m4_perspective_projection_column_major(float fov_vertical_radians, float width_over_height, float range_near, float range_far) {
     float cot = 1.f / CALC_TANF(fov_vertical_radians / 2.f);
     return (calc_M4){ .c = {
         [0][0] = cot / width_over_height,
@@ -745,6 +838,10 @@ CALC_FUNCTION float calc_roundf(float x) {
     else return calc_ceilf(x - 0.5f);
 }
 
+CALC_FUNCTION double calc_sin(double x) {
+    return calc_cos(x - CALC__PI_F64 * 0.5);
+}
+
 CALC_FUNCTION float calc_sinf(float x) {
     float t = x * (1.f / 6.28318530f);
     t -= calc_floorf(t); // [0, 1) representing [0, 2pi)
@@ -767,39 +864,52 @@ CALC_FUNCTION float calc_sinf(float x) {
     return sign * result_unsigned;
 }
 
-// Newton-Raphson
 CALC_FUNCTION double calc_sqrt(double x) {
-    // false comparison catches nan
-    if (!(x > 0)) return 0;
+    double result = 0;
 
-    union { double floating; unsigned long long bits; } value = { .floating = x };
-    value.bits = 0x5fe6eb50c7b537a9 - (value.bits >> 1); // rsqrt initial guess
-
-    double half = 0.5 * x;
-    unsigned long long iterations = 2;
-    for (unsigned long long i = 0; i < iterations; i += 1) {
-        value.floating *= 1.5 - half * value.floating * value.floating;
+    #if CALC__SQRT_USES_MSVC_SSE2_INTRINSICS
+    {
+        __m128d value = _mm_set_sd(x);
+        result = _mm_cvtsd_f64(_mm_sqrt_sd(value, value));
     }
+    #elif CALC__SQRT_USES_CLANG_BUILTIN
+    {
+        result = __builtin_elementwise_sqrt(x);
+    }
+    #else
+    {
+        union { double floating; unsigned long long bits; } reciprocal = { .floating = x };
+        reciprocal.bits = 0x5fe6eb50c7b537a9ull - (reciprocal.bits >> 1);
+        double half = 0.5 * x;
+        for (unsigned i = 0; i < 2; i += 1) reciprocal.floating *= 1.5 - half * reciprocal.floating * reciprocal.floating;
+        result = x > 0 ? x * reciprocal.floating : 0;
+    }
+    #endif
 
-    double result = x * value.floating; // sqrt from rsqrt
     return result;
 }
 
-// Newton-Raphson
 CALC_FUNCTION float calc_sqrtf(float x) {
-    // false comparison catches nan
-    if (!(x > 0)) return 0;
+    float result = 0;
 
-    union { float floating; unsigned bits; } value = { .floating = x };
-    value.bits = 0x5f375a86 - (value.bits >> 1); // rsqrt initial guess
-
-    float half = 0.5f * x;
-    unsigned long long iterations = 2;
-    for (unsigned long long i = 0; i < iterations; i += 1) {
-        value.floating *= 1.5f - half * value.floating * value.floating;
+    #if CALC__SQRT_USES_MSVC_SSE2_INTRINSICS
+    {
+        result = _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(x)));
     }
+    #elif CALC__SQRTF_USES_CLANG_BUILTIN
+    {
+        result = __builtin_elementwise_sqrt(x);
+    }
+    #else
+    {
+        union { float floating; unsigned bits; } reciprocal = { .floating = x };
+        reciprocal.bits = 0x5f375a86u - (reciprocal.bits >> 1);
+        float half = 0.5f * x;
+        for (unsigned i = 0; i < 2; i += 1) reciprocal.floating *= 1.5f - half * reciprocal.floating * reciprocal.floating;
+        result = x > 0 ? x * reciprocal.floating : 0;
+    }
+    #endif
 
-    float result = x * value.floating; // sqrt from rsqrt
     return result;
 }
 
@@ -828,6 +938,8 @@ CALC_FUNCTION float calc_tanhf(float x) {
 CALC_FUNCTION calc_V2 calc_v2(float value) { return (calc_V2){ .x = value, .y = value }; }
 
 CALC_FUNCTION calc_V2 calc_v2_add(calc_V2 a, calc_V2 b) { return (calc_V2){ .x = a.x + b.x, .y = a.y + b.y }; }
+
+CALC_FUNCTION float calc_v2_cross(calc_V2 a, calc_V2 b) { return a.x * b.y - a.y * b.x; }
 
 CALC_FUNCTION _Bool calc_v2_difference_within_margin(calc_V2 a, calc_V2 b, float margin) {
     _Bool result = CALC_FABSF(a.x - b.x) <= margin;
@@ -903,7 +1015,7 @@ CALC_FUNCTION _Bool calc_v3_difference_within_margin(calc_V3 a, calc_V3 b, float
 
 CALC_FUNCTION float calc_v3_dot(calc_V3 a, calc_V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
-CALC_FUNCTION calc_V3 calc_v3_forward_from_view(calc_M4 view) {
+CALC_FUNCTION calc_V3 calc_v3_forward_from_view_column_major(calc_M4 view) {
     return (calc_V3){ .x = -view.c[0][2], .y = -view.c[1][2], .z = -view.c[2][2] };
 }
 
@@ -928,7 +1040,7 @@ CALC_FUNCTION calc_V3 calc_v3_norm(calc_V3 v) {
     };
 }
 
-CALC_FUNCTION calc_V3 calc_v3_right_from_view(calc_M4 view) {
+CALC_FUNCTION calc_V3 calc_v3_right_from_view_column_major(calc_M4 view) {
     return (calc_V3){ .x = view.c[0][0], .y = view.c[1][0], .z = view.c[2][0] };
 }
 
@@ -936,14 +1048,14 @@ CALC_FUNCTION calc_V3 calc_v3_scale(calc_V3 v, float s) { return (calc_V3){ .x =
 
 CALC_FUNCTION calc_V3 calc_v3_sub(calc_V3 a, calc_V3 b) { return (calc_V3){ .x = a.x - b.x, .y = a.y - b.y, .z = a.z - b.z }; }
 
-CALC_FUNCTION calc_V3 calc_v3_unproject(calc_V3 pos, calc_M4 view_projection) {
+CALC_FUNCTION calc_V3 calc_v3_unproject_column_major(calc_V3 pos, calc_M4 view_projection) {
     calc_M4 view_projection_inv = calc_m4_inverse(view_projection);
     calc_Quat q = calc_v4v(pos, 1.f);
-    calc_Quat q_trans = calc_m4_mul_v4(view_projection_inv, q);
+    calc_Quat q_trans = calc_m4_mul_v4_column_major(view_projection_inv, q);
     return calc_v3_scale(calc_v4_xyz(q_trans), 1.f / q_trans.w);
 }
 
-CALC_FUNCTION calc_V3 calc_v3_up_from_view(calc_M4 view) {
+CALC_FUNCTION calc_V3 calc_v3_up_from_view_column_major(calc_M4 view) {
     return (calc_V3){ .x = view.c[0][1], .y = view.c[1][1], .z = view.c[2][1] };
 }
 

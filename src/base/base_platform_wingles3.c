@@ -86,43 +86,42 @@ struct Platform_Implementation {
     void *device_context;
 };
 
+static bool gles3__context_is_lost(void) {
+    return false;
+}
+
 static GLES3_GPU *gles3__gpu_from_platform(Platform *platform) {
     return &((Platform_Implementation *)platform)->gpu;
 }
 
-static void wingles3_update_and_render(Platform_Implementation *platform) {
+static bool wingles3_update_and_render(Platform *base) {
+    Platform_Implementation *platform = (Platform_Implementation *)base;
     App_Frame_Info *frame = &platform->base.frame;
 
-    static Time_Averaged_Sampler sampler = {0};
-    static bool sampler_init = false;
-    if (!sampler_init) {
-        #define PLATFORM__TIME_SAMPLES 16
-        static f64 samples[PLATFORM__TIME_SAMPLES] = {0};
-        sampler = time_averaged_sampler(samples, PLATFORM__TIME_SAMPLES);
-        sampler_init = true;
-    }
-
+    bool frame_is_drawn = false;
     bool window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
-    if (!window_has_area) sampler.last_timestamp = 0;
-
     if (window_has_area) {
         Scratch frame_scratch = scratch_begin(platform->base.frame_arena);
         gles3__begin_frame(&platform->base);
-        frame->id += 1;
-        frame->seconds_since_last_frame = (f32)time_averaged_sample_elapsed_seconds(&sampler);
+        base_platform_begin_frame(&platform->base);
+        win32_camera_update(&platform->base);
 
         app_update_and_render(&platform->base);
+        bool camera_needs_update = base_platform_camera_should_be_on(&platform->base) != platform->base.camera_is_turned_on;
+        if (camera_needs_update) base_platform_request_frame(&platform->base);
         win32_cursor_update(&platform->base, false);
         win32_text_input_update(&platform->base, (calc_V2){ .x = 1.f, .y = 1.f });
-        gles3__end_frame(&platform->base);
-
-        int ok = SwapBuffers(platform->device_context);
-        ensure(ok);
+        frame_is_drawn = gles3__end_frame(&platform->base);
+        if (frame_is_drawn) {
+            int ok = SwapBuffers(platform->device_context);
+            ensure(ok);
+        }
         win32_title_bar_update(&platform->base, (calc_V2){ .x = 1.f, .y = 1.f });
 
         app_frame_info_reset_end_of_frame(frame);
         scratch_end(frame_scratch);
     }
+    return frame_is_drawn;
 }
 
 
@@ -130,13 +129,17 @@ static void wingles3_update_and_render(Platform_Implementation *platform) {
 static Platform_Implementation *window_procedure__platform;
 static i64 window_procedure__(void *window, u32 message, u64 w, i64 l) {
     Platform_Implementation *platform = window_procedure__platform;
-    i64 result = win32_window_procedure(window, message, w, l, &platform->base, &platform->base.frame.window_size.x, &platform->base.frame.mouse_position.x);
+    i64 result = win32_window_procedure(window, message, w, l, &platform->base, &platform->base.frame.window_size.x, &platform->base.frame.mouse_position_read_without_redraw_on_move.x);
 
     // TODO(felix): Live resize is 30-50 fps for me. Frames are ~1.2 ms, but SwapBuffers is 15-45 ms and grows with window area. vsync off with glFinish and DwmFlush didn't help. Nor did a pixel format without depth and stencil. Investigate once base supports profiling. We could try DirectComposition with a flip-model swap chain that presents the new size from WM_NCCALCSIZE.
-    enum { WM_SIZE = 0x0005, WM_ENTERSIZEMOVE = 0x0231 };
-    bool frames_are_blocked_by_move_or_resize = message == WM_SIZE || message == WM_ENTERSIZEMOVE;
+    enum { WM_SIZE = 0x0005, WM_TIMER = 0x0113, WM_ENTERSIZEMOVE = 0x0231, WM_EXITSIZEMOVE = 0x0232 };
+    enum { MOVE_OR_RESIZE_TIMER_ID = 1, USER_TIMER_MINIMUM = 0x0000000A };
+    if (message == WM_ENTERSIZEMOVE) SetTimer(window, MOVE_OR_RESIZE_TIMER_ID, USER_TIMER_MINIMUM, 0);
+    if (message == WM_EXITSIZEMOVE) KillTimer(window, MOVE_OR_RESIZE_TIMER_ID);
+    bool is_move_or_resize_timer = message == WM_TIMER && w == MOVE_OR_RESIZE_TIMER_ID;
+    bool frames_are_blocked_by_move_or_resize = message == WM_SIZE || message == WM_ENTERSIZEMOVE || is_move_or_resize_timer;
     bool should_render = frames_are_blocked_by_move_or_resize && platform->gpu.is_ready;
-    if (should_render) wingles3_update_and_render(platform);
+    if (should_render) wingles3_update_and_render(&platform->base);
 
     return result;
 }
@@ -154,6 +157,7 @@ static void program(void) {
 
     app_start(&platform.base);
     base_platform_reserve_frame_arena(&platform.base);
+    base_platform_start_lanes(&platform.base);
 
     window_procedure__platform = &platform;
     void *window = win32_create_window(platform.base.window_name, window_procedure__);
@@ -272,14 +276,54 @@ static void program(void) {
     win32_preferences_read(frame);
 
     ShowWindow(window, SW_SHOWDEFAULT);
-    wingles3_update_and_render(&platform);
+    wingles3_update_and_render(&platform.base);
     win32_window_uncloak(window);
 
-    while (!platform.base.should_quit) {
-        win32_process_messages(&platform.base.should_quit);
-        if (!platform.base.should_quit) wingles3_update_and_render(&platform);
+    Platform *base = &platform.base;
+    atomic_store_u32(&base->frame_is_requested, 1);
 
+    enum { QS_ALLINPUT = 0x04ff, MWMO_INPUTAVAILABLE = 0x0004 };
+    enum { CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x00000002, TIMER_ALL_ACCESS = 0x001f0003 };
+    enum { HUNDRED_NANOSECONDS_PER_SECOND = 10000000 };
+    static const u32 INFINITE = UINT32_MAX;
+
+    void *timer = CreateWaitableTimerExW(0, 0, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (timer == 0) timer = CreateWaitableTimerExW(0, 0, 0, TIMER_ALL_ACCESS);
+    ensure(timer != 0);
+
+    while (!base->should_quit) {
+        f64 requested_timestamp = base->frame_requested_timestamp;
         bool window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
-        if (!platform.base.should_quit && !window_has_area) WaitMessage();
+        bool waits_for_timestamp = requested_timestamp != 0.0 && window_has_area && !frame->window_is_hidden;
+        if (waits_for_timestamp) {
+            f64 seconds_left = MAX(requested_timestamp - time_relative_timestamp(), 0);
+            long long relative_due_time = -(long long)(seconds_left * (f64)HUNDRED_NANOSECONDS_PER_SECOND) - 1;
+            int timer_ok = SetWaitableTimer(timer, &relative_due_time, 0, 0, 0, 0);
+            ensure(timer_ok);
+        }
+        bool frame_is_requested = atomic_load_u32(&base->frame_is_requested) != 0;
+        if (!frame_is_requested) MsgWaitForMultipleObjectsEx(waits_for_timestamp ? 1 : 0, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+
+        Win32_Messages messages = win32_process_messages(&base->should_quit);
+        bool mouse_moves_matter = messages.had_mouse_moves && !base_platform_mouse_is_resting(base);
+
+        frame_is_requested = atomic_exchange_u32(&base->frame_is_requested, 0) != 0;
+        requested_timestamp = base->frame_requested_timestamp;
+        bool timed_frame_is_due = requested_timestamp != 0.0 && !frame->window_is_hidden && time_relative_timestamp() >= requested_timestamp;
+        window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
+        bool renders = !base->should_quit && window_has_area && (messages.had_other_messages || mouse_moves_matter || frame_is_requested || timed_frame_is_due);
+        if (renders) wingles3_update_and_render(base);
+
+        if (BUILD_DEBUG) {
+            requested_timestamp = base->frame_requested_timestamp;
+            bool follow_up_is_requested = atomic_load_u32(&base->frame_is_requested) != 0 || (requested_timestamp != 0.0 && time_relative_timestamp() >= requested_timestamp);
+            bool verifies = renders && !follow_up_is_requested;
+            if (verifies) {
+                f64 timestamp_before_verification = base->frame_requested_timestamp;
+                bool picture_changed = wingles3_update_and_render(base);
+                bool request_arrived = atomic_load_u32(&base->frame_is_requested) != 0 || (timestamp_before_verification != 0.0 && time_relative_timestamp() >= timestamp_before_verification);
+                assert((!picture_changed || request_arrived) && "a frame changed the picture without requesting a follow-up frame");
+            }
+        }
     }
 }

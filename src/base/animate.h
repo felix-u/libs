@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-20
+// https://github.com/felix-u 2026-12-23
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(ANIMATE_H)
@@ -40,10 +40,12 @@ typedef struct {
     int animation_count;
 } animate_State;
 
+ANIMATE_FUNCTION animate_Animation *animate_find(animate_State *state, unsigned long long id);
 ANIMATE_FUNCTION float animate_get(animate_State *state, unsigned long long id, float target);
 ANIMATE_FUNCTION float animate_phase_advance(float phase, float delta_time_seconds, float period_seconds);
 ANIMATE_FUNCTION float animate_pulse(float phase);
 ANIMATE_FUNCTION void  animate_start(animate_State *state, unsigned long long id, float from, float to, animate_Curve curve);
+ANIMATE_FUNCTION void  animate_stop(animate_State *state, unsigned long long id);
 ANIMATE_FUNCTION void  animate_update_all(animate_State *state, float delta_time_seconds);
 
 
@@ -68,7 +70,7 @@ ANIMATE_FUNCTION void  animate_update_all(animate_State *state, float delta_time
 
 #define ANIMATE__PI 3.14159265358979f
 
-static animate_Animation *animate__find(animate_State *state, unsigned long long id) {
+ANIMATE_FUNCTION animate_Animation *animate_find(animate_State *state, unsigned long long id) {
     animate_Animation *found = 0;
     for (int i = 0; i < state->animation_count && found == 0; i += 1) {
         if (state->animations[i].id == id) found = &state->animations[i];
@@ -78,7 +80,7 @@ static animate_Animation *animate__find(animate_State *state, unsigned long long
 
 ANIMATE_FUNCTION float animate_get(animate_State *state, unsigned long long id, float target) {
     float value = target;
-    animate_Animation *animation = animate__find(state, id);
+    animate_Animation *animation = animate_find(state, id);
     if (animation != 0) {
         animation->target = target;
         value = animation->value;
@@ -100,7 +102,7 @@ ANIMATE_FUNCTION float animate_pulse(float phase) {
 }
 
 ANIMATE_FUNCTION void animate_start(animate_State *state, unsigned long long id, float from, float to, animate_Curve curve) {
-    animate_Animation *animation = animate__find(state, id);
+    animate_Animation *animation = animate_find(state, id);
     if (animation == 0) {
         ANIMATE_ASSERT(state->animation_count < ANIMATE_MAX_ACTIVE);
         animation = &state->animations[state->animation_count];
@@ -109,6 +111,14 @@ ANIMATE_FUNCTION void animate_start(animate_State *state, unsigned long long id,
     }
     animation->curve = curve;
     animation->target = to;
+}
+
+ANIMATE_FUNCTION void animate_stop(animate_State *state, unsigned long long id) {
+    animate_Animation *animation = animate_find(state, id);
+    if (animation != 0) {
+        state->animation_count -= 1;
+        *animation = state->animations[state->animation_count];
+    }
 }
 
 ANIMATE_FUNCTION void animate_update_all(animate_State *state, float delta_time_seconds) {

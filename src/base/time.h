@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-03
+// https://github.com/felix-u 2026-12-22
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(TIME_H)
@@ -29,6 +29,15 @@
 #endif
 
 typedef struct {
+    int year;
+    int month;
+    int day;
+    int hour;
+    int minute;
+    int second;
+} Time_Calendar;
+
+typedef struct {
     double *samples;
     unsigned count;
     unsigned index;
@@ -39,6 +48,7 @@ typedef struct {
 TIME_FUNCTION double                time_relative_timestamp(void);
 TIME_FUNCTION double                time_averaged_sample_elapsed_seconds(Time_Averaged_Sampler *sampler);
 TIME_FUNCTION Time_Averaged_Sampler time_averaged_sampler(double *samples, unsigned sample_count);
+TIME_FUNCTION Time_Calendar         time_calendar_local(void);
 TIME_FUNCTION double                time_seconds_between_relative_timestamps(double former, double latter);
 
 
@@ -52,9 +62,31 @@ TIME_FUNCTION double                time_seconds_between_relative_timestamps(dou
     #error "define `double TIME_JS_PERFORMANCE_NOW(void)` (intended to be used with performance.now() from JS)"
 #endif
 
+#if defined(TIME_OS_WASM) && !defined(TIME_JS_DATE_NOW)
+    #error "define `double TIME_JS_DATE_NOW(void)` (intended to be used with Date.now() from JS)"
+#endif
+
+#if defined(TIME_OS_WASM) && !defined(TIME_JS_DATE_GET_TIMEZONE_OFFSET)
+    #error "define `double TIME_JS_DATE_GET_TIMEZONE_OFFSET(double date)` (intended to be used with new Date(date).getTimezoneOffset() from JS)"
+#endif
+
 #if defined(TIME_OS_WINDOWS)
     unsigned char RtlQueryPerformanceCounter(long long *PerformanceCounter);
     unsigned char RtlQueryPerformanceFrequency(long long *PerformanceFrequency);
+
+    typedef struct {
+        short Year;
+        short Month;
+        short Day;
+        short Hour;
+        short Minute;
+        short Second;
+        short Milliseconds;
+        short Weekday;
+    } TIME__TIME_FIELDS;
+    long NtQuerySystemTime(long long *SystemTime);
+    long RtlSystemTimeToLocalTime(long long *SystemTime, long long *LocalTime);
+    void RtlTimeToTimeFields(long long *Time, TIME__TIME_FIELDS *TimeFields);
 #elif defined(TIME_OS_POSIX)
     #if defined(CLOCK_MONOTONIC)
         #define TIME__CLOCK_MONOTONIC CLOCK_MONOTONIC
@@ -124,6 +156,58 @@ TIME_FUNCTION double time_averaged_sample_elapsed_seconds(Time_Averaged_Sampler 
 TIME_FUNCTION Time_Averaged_Sampler time_averaged_sampler(double *samples, unsigned sample_count) {
     Time_Averaged_Sampler sampler = { .samples = samples, .count = sample_count };
     return sampler;
+}
+
+TIME_FUNCTION Time_Calendar time_calendar_local(void) {
+    Time_Calendar calendar = {0};
+
+    #if defined(TIME_OS_WINDOWS)
+    {
+        long long system_time = 0;
+        long long local_time = 0;
+        TIME__TIME_FIELDS fields = {0};
+        NtQuerySystemTime(&system_time);
+        RtlSystemTimeToLocalTime(&system_time, &local_time);
+        RtlTimeToTimeFields(&local_time, &fields);
+        calendar = (Time_Calendar){ .year = fields.Year, .month = fields.Month, .day = fields.Day, .hour = fields.Hour, .minute = fields.Minute, .second = fields.Second };
+    }
+    #elif defined(TIME_OS_POSIX)
+    {
+        time_t now = time(0);
+        struct tm local = {0};
+        localtime_r(&now, &local);
+        calendar = (Time_Calendar){ .year = local.tm_year + 1900, .month = local.tm_mon + 1, .day = local.tm_mday, .hour = local.tm_hour, .minute = local.tm_min, .second = local.tm_sec };
+    }
+    #elif defined(TIME_OS_WASM)
+    {
+        enum { SECONDS_PER_DAY = 86400, DAYS_PER_ERA = 146097, DAYS_FROM_YEAR_0_MARCH_TO_1970 = 719468 };
+        double milliseconds_utc = TIME_JS_DATE_NOW();
+        double minutes_behind_utc = TIME_JS_DATE_GET_TIMEZONE_OFFSET(milliseconds_utc);
+        long long seconds = (long long)(milliseconds_utc / 1000 - minutes_behind_utc * 60);
+        long long second_of_day = seconds % SECONDS_PER_DAY;
+        long long days_from_march = seconds / SECONDS_PER_DAY + DAYS_FROM_YEAR_0_MARCH_TO_1970;
+        long long era = days_from_march / DAYS_PER_ERA;
+        long long day_of_era = days_from_march % DAYS_PER_ERA;
+        long long year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+        long long day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        long long month_from_march = (5 * day_of_year + 2) / 153;
+        long long day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
+        long long month = month_from_march < 10 ? month_from_march + 3 : month_from_march - 9;
+        long long year = year_of_era + era * 400 + (month <= 2 ? 1 : 0);
+        calendar = (Time_Calendar){
+            .year = (int)year,
+            .month = (int)month,
+            .day = (int)day,
+            .hour = (int)(second_of_day / 3600),
+            .minute = (int)(second_of_day / 60 % 60),
+            .second = (int)(second_of_day % 60),
+        };
+    }
+    #else
+        #error "UNIMPLEMENTED"
+    #endif
+
+    return calendar;
 }
 
 TIME_FUNCTION double time_seconds_between_relative_timestamps(double former, double latter) {

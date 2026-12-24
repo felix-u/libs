@@ -78,6 +78,7 @@ static void program(void) {
     App_Frame_Info *frame = &platform.base.frame;
 
     app_start(&platform.base);
+    base_platform_start_lanes(&platform.base);
     if (!platform.base.should_quit) {
         window_procedure__platform = &platform;
         platform.window = win32_create_window(platform.base.window_name, window_procedure__);
@@ -132,19 +133,11 @@ static void program(void) {
             platform.base.frame.window_size = calc_v2_scale(platform.real_window_size, 1.f / actual_real_over_virtual_window_scale);
 
             for (u64 i = 0; i < 2; i += 1) {
-                (&frame->mouse_position.x)[i] = (&platform.real_mouse_position.x)[i] * ((&frame->window_size.x)[i] / (&platform.real_window_size.x)[i]);
+                (&frame->mouse_position_read_without_redraw_on_move.x)[i] = (&platform.real_mouse_position.x)[i] * ((&frame->window_size.x)[i] / (&platform.real_window_size.x)[i]);
             }
 
-            static Time_Averaged_Sampler sampler = {0};
-            static bool sampler_init = false;
-            if (!sampler_init) {
-                #define PLATFORM__TIME_SAMPLES 16
-                static f64 samples[PLATFORM__TIME_SAMPLES] = {0};
-                sampler = time_averaged_sampler(samples, PLATFORM__TIME_SAMPLES);
-                sampler_init = true;
-            }
-            platform.base.frame.seconds_since_last_frame = (f32)time_averaged_sample_elapsed_seconds(&sampler);
-            platform.base.frame.id += 1;
+            base_platform_begin_frame(&platform.base);
+            win32_camera_update(&platform.base);
 
             app_update_and_render(&platform.base);
             win32_cursor_update(&platform.base, false);
