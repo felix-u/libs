@@ -1,9 +1,14 @@
-// https://github.com/felix-u 2026-12-23
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(TEXT_INPUT_H)
 #define TEXT_INPUT_H
 
+
+#if !defined(TEXT_INPUT_ASSERT)
+    #include <assert.h>
+    #define TEXT_INPUT_ASSERT assert
+#endif
 
 #if !defined(TEXT_INPUT_FUNCTION)
     #define TEXT_INPUT_FUNCTION
@@ -141,10 +146,8 @@ static int text_input__byte(const text_input_Text *text, unsigned long long offs
 }
 
 static text_input__Codepoint text_input__codepoint_at(const text_input_Text *text, unsigned long long offset) {
-    text_input__Codepoint result = { .codepoint = 0xfffd, .start = offset, .end = offset + 1 };
-
-    int lead = text_input__byte(text, offset);
     unsigned length = 1;
+    int lead = text_input__byte(text, offset);
     unsigned codepoint = (unsigned)lead;
     if (lead >= 0xf0 && lead < 0xf8) {
         length = 4;
@@ -157,13 +160,15 @@ static text_input__Codepoint text_input__codepoint_at(const text_input_Text *tex
         codepoint = (unsigned)lead & 0x1f;
     }
 
-    _Bool is_valid = lead >= 0 && (lead < 0x80 || lead >= 0xc0) && lead < 0xf8;
+    _Bool is_continuation = 0x80 <= lead && lead < 0xc0;
+    _Bool is_valid = 0 <= lead && lead < 0xf8 && !is_continuation;
     for (unsigned i = 1; i < length && is_valid; i += 1) {
         int continuation = text_input__byte(text, offset + i);
         is_valid = continuation >= 0 && (continuation & 0xc0) == 0x80;
         codepoint = (codepoint << 6) | ((unsigned)continuation & 0x3f);
     }
 
+    text_input__Codepoint result = { .codepoint = 0xfffd, .start = offset, .end = offset + 1 };
     if (is_valid) {
         result.codepoint = codepoint;
         result.end = offset + length;
@@ -190,26 +195,38 @@ static _Bool text_input__is_zero_width_joiner(unsigned codepoint) {
     return codepoint == 0x200d;
 }
 
+typedef struct {
+    unsigned first;
+    unsigned last;
+} text_input__Range;
+
+static _Bool text_input__is_in_ranges(unsigned codepoint, const text_input__Range *ranges, unsigned long long range_count) {
+    _Bool is_in_range = 0;
+    for (unsigned long long i = 0; i < range_count && !is_in_range; i += 1) is_in_range = ranges[i].first <= codepoint && codepoint <= ranges[i].last;
+    return is_in_range;
+}
+
 static _Bool text_input__extends_cluster(unsigned codepoint) {
-    _Bool extends = 0;
-    extends = extends || (codepoint >=  0x0300 && codepoint <=  0x036f);
-    extends = extends || (codepoint >=  0x0483 && codepoint <=  0x0489);
-    extends = extends || (codepoint >=  0x0591 && codepoint <=  0x05bd);
-    extends = extends || (codepoint >=  0x0610 && codepoint <=  0x061a);
-    extends = extends || (codepoint >=  0x064b && codepoint <=  0x065f);
-    extends = extends || (codepoint >=  0x0900 && codepoint <=  0x0903);
-    extends = extends || (codepoint >=  0x093a && codepoint <=  0x094f);
-    extends = extends || (codepoint >=  0x1ab0 && codepoint <=  0x1aff);
-    extends = extends || (codepoint >=  0x1dc0 && codepoint <=  0x1dff);
-    extends = extends || (codepoint >=  0x200c && codepoint <=  0x200d);
-    extends = extends || (codepoint >=  0x20d0 && codepoint <=  0x20ff);
-    extends = extends || (codepoint >=  0x3099 && codepoint <=  0x309a);
-    extends = extends || (codepoint >=  0xfe00 && codepoint <=  0xfe0f);
-    extends = extends || (codepoint >=  0xfe20 && codepoint <=  0xfe2f);
-    extends = extends || (codepoint >= 0x1f3fb && codepoint <= 0x1f3ff);
-    extends = extends || (codepoint >= 0xe0020 && codepoint <= 0xe007f);
-    extends = extends || (codepoint >= 0xe0100 && codepoint <= 0xe01ef);
-    return extends;
+    static const text_input__Range extending[] = {
+        { 0x0300, 0x036f },
+        { 0x0483, 0x0489 },
+        { 0x0591, 0x05bd },
+        { 0x0610, 0x061a },
+        { 0x064b, 0x065f },
+        { 0x0900, 0x0903 },
+        { 0x093a, 0x094f },
+        { 0x1ab0, 0x1aff },
+        { 0x1dc0, 0x1dff },
+        { 0x200c, 0x200d },
+        { 0x20d0, 0x20ff },
+        { 0x3099, 0x309a },
+        { 0xfe00, 0xfe0f },
+        { 0xfe20, 0xfe2f },
+        { 0x1f3fb, 0x1f3ff },
+        { 0xe0020, 0xe007f },
+        { 0xe0100, 0xe01ef },
+    };
+    return text_input__is_in_ranges(codepoint, extending, sizeof extending / sizeof extending[0]);
 }
 
 // TODO(felix): Full UAX #29 grapheme cluster boundaries from the Unicode tables. These two functions approximate them with combining marks, variation selectors, emoji modifiers, tags, zero width joiner sequences, regional indicator pairs and CR LF.
@@ -222,7 +239,7 @@ static unsigned long long text_input__cluster_next(const text_input_Text *text, 
     _Bool pairs_regional_indicator = text_input__is_regional_indicator(current.codepoint);
     _Bool after_joiner = 0;
     _Bool extends = !is_crlf && current.codepoint != '\n';
-    while (extends && end < window_end) {
+    for (unsigned long long codepoint_number = 0; codepoint_number < window_end && extends && end < window_end; codepoint_number += 1) {
         text_input__Codepoint next = text_input__codepoint_at(text, end);
         _Bool joins = text_input__extends_cluster(next.codepoint) || after_joiner;
         _Bool completes_pair = pairs_regional_indicator && text_input__is_regional_indicator(next.codepoint);
@@ -245,9 +262,9 @@ static unsigned long long text_input__cluster_previous(const text_input_Text *te
     if (is_crlf) start -= 1;
 
     _Bool keeps_going = !is_crlf;
-    while (keeps_going && start > window_start) {
-        text_input__Codepoint before = text_input__codepoint_before(text, start);
+    for (unsigned long long codepoint_number = 0; codepoint_number < offset && keeps_going && start > window_start; codepoint_number += 1) {
         _Bool current_extends = text_input__extends_cluster(current.codepoint);
+        text_input__Codepoint before = text_input__codepoint_before(text, start);
         _Bool before_is_joiner = text_input__is_zero_width_joiner(before.codepoint);
 
         keeps_going = current_extends || before_is_joiner;
@@ -262,7 +279,7 @@ static unsigned long long text_input__cluster_previous(const text_input_Text *te
         unsigned run_count = 0;
 
         _Bool in_run = 1;
-        while (in_run && run_start > window_start) {
+        for (unsigned long long codepoint_number = 0; codepoint_number < offset && in_run && run_start > window_start; codepoint_number += 1) {
             text_input__Codepoint before = text_input__codepoint_before(text, run_start);
 
             in_run = text_input__is_regional_indicator(before.codepoint);
@@ -283,31 +300,51 @@ static unsigned long long text_input__cluster_previous(const text_input_Text *te
 static text_input__Class text_input__class(unsigned codepoint, text_input_Flags flags) {
     text_input__Class class = text_input__Class_WORD;
 
-    _Bool is_space = codepoint <= ' ' || codepoint == 0x7f || codepoint == 0xa0 || codepoint == 0x1680 || (codepoint >= 0x2000 && codepoint <= 0x200a);
-    is_space = is_space || codepoint == 0x2028 || codepoint == 0x2029 || codepoint == 0x202f || codepoint == 0x205f || codepoint == 0x3000;
+    static const text_input__Range ideographs[] = {
+        { 0x3400, 0x4dbf },
+        { 0x4e00, 0x9fff },
+        { 0xf900, 0xfaff },
+        { 0x20000, 0x2fa1f },
+        { 0x30000, 0x323af },
+    };
+    if (text_input__is_in_ranges(codepoint, ideographs, sizeof ideographs / sizeof ideographs[0])) class = text_input__Class_IDEOGRAPH;
 
-    _Bool is_ascii_punctuation =
-        (codepoint >= '!' && codepoint <= '/') ||
-        (codepoint >= ':' && codepoint <= '@') ||
-        (codepoint >= '[' && codepoint <= '^') ||
-        codepoint == '`' ||
-        (codepoint >= '{' && codepoint <= '~');
-    _Bool stops_at_underscore = !!(flags & text_input_Flag_WORD_STOPS_AT_UNDERSCORE);
+    static const text_input__Range punctuation[] = {
+        { '!', '/' },
+        { ':', '@' },
+        { '[', '^' },
+        { '`', '`' },
+        { '{', '~' },
+        { 0xa1, 0xa9 },
+        { 0xab, 0xb4 },
+        { 0xb6, 0xb9 },
+        { 0xbb, 0xbf },
+        { 0xd7, 0xd7 },
+        { 0xf7, 0xf7 },
+        { 0x2010, 0x2027 },
+        { 0x2030, 0x205e },
+        { 0x2190, 0x23ff },
+        { 0x3001, 0x303f },
+        { 0xff01, 0xff0f },
+        { 0xff1a, 0xff20 },
+        { 0xff3b, 0xff40 },
+        { 0xff5b, 0xff65 },
+    };
+    _Bool is_stopping_underscore = codepoint == '_' && !!(flags & text_input_Flag_WORD_STOPS_AT_UNDERSCORE);
+    if (is_stopping_underscore || text_input__is_in_ranges(codepoint, punctuation, sizeof punctuation / sizeof punctuation[0])) class = text_input__Class_PUNCTUATION;
 
-    _Bool is_punctuation = is_ascii_punctuation || (codepoint == '_' && stops_at_underscore);
-    is_punctuation = is_punctuation || (codepoint >= 0xa1 && codepoint <= 0xbf && codepoint != 0xaa && codepoint != 0xb5 && codepoint != 0xba);
-    is_punctuation = is_punctuation || codepoint == 0xd7 || codepoint == 0xf7;
-    is_punctuation = is_punctuation || (codepoint >= 0x2010 && codepoint <= 0x2027) || (codepoint >= 0x2030 && codepoint <= 0x205e);
-    is_punctuation = is_punctuation || (codepoint >= 0x2190 && codepoint <= 0x23ff);
-    is_punctuation = is_punctuation || (codepoint >= 0x3001 && codepoint <= 0x303f);
-    is_punctuation = is_punctuation || (codepoint >= 0xff01 && codepoint <= 0xff0f) || (codepoint >= 0xff1a && codepoint <= 0xff20);
-    is_punctuation = is_punctuation || (codepoint >= 0xff3b && codepoint <= 0xff40) || (codepoint >= 0xff5b && codepoint <= 0xff65);
-
-    _Bool is_ideograph = (codepoint >= 0x3400 && codepoint <= 0x4dbf) || (codepoint >= 0x4e00 && codepoint <= 0x9fff) || (codepoint >= 0xf900 && codepoint <= 0xfaff);
-    is_ideograph = is_ideograph || (codepoint >= 0x20000 && codepoint <= 0x2fa1f) || (codepoint >= 0x30000 && codepoint <= 0x323af);
-    if (is_ideograph) class = text_input__Class_IDEOGRAPH;
-    if (is_punctuation) class = text_input__Class_PUNCTUATION;
-    if (is_space) class = text_input__Class_SPACE;
+    static const text_input__Range spaces[] = {
+        { 0, ' ' },
+        { 0x7f, 0x7f },
+        { 0xa0, 0xa0 },
+        { 0x1680, 0x1680 },
+        { 0x2000, 0x200a },
+        { 0x2028, 0x2029 },
+        { 0x202f, 0x202f },
+        { 0x205f, 0x205f },
+        { 0x3000, 0x3000 },
+    };
+    if (text_input__is_in_ranges(codepoint, spaces, sizeof spaces / sizeof spaces[0])) class = text_input__Class_SPACE;
 
     return class;
 }
@@ -320,7 +357,7 @@ static unsigned long long text_input__clamp(unsigned long long offset, unsigned 
 static unsigned long long text_input__run_start(const text_input_Text *text, unsigned long long offset, unsigned long long window_start, text_input__Class class) {
     unsigned long long start = offset;
     _Bool in_run = 1;
-    while (in_run && start > window_start) {
+    for (unsigned long long codepoint_number = 0; codepoint_number < offset && in_run && start > window_start; codepoint_number += 1) {
         text_input__Codepoint before = text_input__codepoint_before(text, start);
         in_run = text_input__class(before.codepoint, text->flags) == class || text_input__extends_cluster(before.codepoint);
         if (in_run) start = before.start;
@@ -332,7 +369,7 @@ static unsigned long long text_input__run_end(const text_input_Text *text, unsig
     unsigned long long end = offset;
 
     _Bool in_run = 1;
-    while (in_run && end < window_end) {
+    for (unsigned long long codepoint_number = 0; codepoint_number < window_end && in_run && end < window_end; codepoint_number += 1) {
         text_input__Codepoint next = text_input__codepoint_at(text, end);
         in_run = text_input__class(next.codepoint, text->flags) == class || text_input__extends_cluster(next.codepoint);
         if (in_run) end = next.end;
@@ -345,14 +382,6 @@ static unsigned long long text_input__line_start(const text_input_Text *text, un
     unsigned long long start = offset;
     while (start > window_start && text_input__byte(text, start - 1) != '\n') start -= 1;
     return start;
-}
-
-static unsigned long long text_input__line_end(const text_input_Text *text, unsigned long long offset, unsigned long long window_end) {
-    unsigned long long end = offset;
-    while (end < window_end && text_input__byte(text, end) != '\n') end += 1;
-    _Bool ends_with_crlf = end > offset && end < window_end && text_input__byte(text, end - 1) == '\r';
-    if (ends_with_crlf) end -= 1;
-    return end;
 }
 
 TEXT_INPUT_FUNCTION unsigned long long text_input_offset_from_movement(text_input_Text text, unsigned long long offset, text_input_Movement movement) {
@@ -369,8 +398,8 @@ TEXT_INPUT_FUNCTION unsigned long long text_input_offset_from_movement(text_inpu
             if (from < window_end) target = text_input__cluster_next(&text, from, window_end);
         } break;
         case text_input_Movement_WORD_START_PREVIOUS: {
-            unsigned long long after_space = text_input__run_start(&text, from, window_start, text_input__Class_SPACE);
             text_input__Class class = text_input__Class_NONE;
+            unsigned long long after_space = text_input__run_start(&text, from, window_start, text_input__Class_SPACE);
             unsigned long long previous_cluster_start = after_space;
             if (after_space > window_start) {
                 previous_cluster_start = text_input__cluster_previous(&text, after_space, window_start);
@@ -389,11 +418,15 @@ TEXT_INPUT_FUNCTION unsigned long long text_input_offset_from_movement(text_inpu
             else if (class != text_input__Class_NONE) target = text_input__run_end(&text, after_space, window_end, class);
         } break;
         case text_input_Movement_LINE_START: target = text_input__line_start(&text, from, window_start); break;
-        case text_input_Movement_LINE_END: target = text_input__line_end(&text, from, window_end); break;
+        case text_input_Movement_LINE_END: {
+            while (target < window_end && text_input__byte(&text, target) != '\n') target += 1;
+            _Bool ends_with_crlf = target > from && target < window_end && text_input__byte(&text, target - 1) == '\r';
+            if (ends_with_crlf) target -= 1;
+        } break;
         case text_input_Movement_START: target = 0; break;
         case text_input_Movement_END: target = text.total_count; break;
         case text_input_Movement_OFFSET: case text_input_Movement_OFFSET_VERTICAL: target = offset > text.total_count ? text.total_count : offset; break;
-        default: break;
+        default: TEXT_INPUT_ASSERT(0 && "unreachable"); break;
     }
 
     return target;
@@ -410,10 +443,11 @@ static void text_input__granular_range(const text_input_Text *text, unsigned lon
         case text_input_Granularity_WORD: {
             _Bool has_next = at < window_end;
             _Bool next_is_newline = has_next && text_input__byte(text, at) == '\n';
-            _Bool uses_previous = (!has_next || next_is_newline) && at > window_start;
-            text_input__Codepoint codepoint = uses_previous ? text_input__codepoint_before(text, at) : text_input__codepoint_at(text, at);
+            _Bool can_use_previous = !has_next || next_is_newline;
+            _Bool uses_previous = can_use_previous && at > window_start;
             _Bool has_codepoint = has_next || uses_previous;
             if (has_codepoint) {
+                text_input__Codepoint codepoint = uses_previous ? text_input__codepoint_before(text, at) : text_input__codepoint_at(text, at);
                 text_input__Class class = text_input__class(codepoint.codepoint, text->flags);
                 if (class == text_input__Class_IDEOGRAPH) {
                     range[0] = codepoint.start;
@@ -452,10 +486,10 @@ TEXT_INPUT_FUNCTION text_input_Result text_input_command(text_input_State state,
     unsigned long long delete_end = selection_end;
     switch (command.kind) {
         case text_input_Command_Kind_MOVE: {
-            _Bool collapses_left = has_selection && command.movement == text_input_Movement_LEFT;
-            _Bool collapses_right = has_selection && command.movement == text_input_Movement_RIGHT;
             unsigned long long target = movement_target;
+            _Bool collapses_left = has_selection && command.movement == text_input_Movement_LEFT;
             if (collapses_left) target = selection_start;
+            _Bool collapses_right = has_selection && command.movement == text_input_Movement_RIGHT;
             if (collapses_right) target = selection_end;
             next.head = target;
             next.tail = target;
@@ -464,8 +498,8 @@ TEXT_INPUT_FUNCTION text_input_Result text_input_command(text_input_State state,
             next.head = movement_target;
         } break;
         case text_input_Command_Kind_DELETE: {
-            unsigned long long target = movement_target;
             if (!has_selection) {
+                unsigned long long target = movement_target;
                 delete_start = target < state.head ? target : state.head;
                 delete_end = target < state.head ? state.head : target;
             }
@@ -500,7 +534,7 @@ TEXT_INPUT_FUNCTION text_input_Result text_input_command(text_input_State state,
         } break;
         case text_input_Command_Kind_CLICK: {
             unsigned char click_count = command.click_count == 0 ? 1 : command.click_count;
-            text_input_Granularity granularity = (text_input_Granularity)(click_count >= 3 ? text_input_Granularity_LINE : click_count - 1);
+            text_input_Granularity granularity = (text_input_Granularity)(click_count >= 3 ? (int)text_input_Granularity_LINE : click_count - 1);
             unsigned long long range[2] = {0};
             text_input__granular_range(&text, command.offset, granularity, range);
             next.click_granularity = granularity;
@@ -533,14 +567,13 @@ TEXT_INPUT_FUNCTION text_input_Result text_input_command(text_input_State state,
         next.tail = delete_start;
     }
 
-    _Bool keeps_caret_x_for_vertical_moves =
-        command.movement == text_input_Movement_OFFSET_VERTICAL &&
-        (command.kind == text_input_Command_Kind_MOVE || command.kind == text_input_Command_Kind_SELECT);
+    _Bool moves_or_selects = command.kind == text_input_Command_Kind_MOVE || command.kind == text_input_Command_Kind_SELECT;
+    _Bool keeps_caret_x_for_vertical_moves = command.movement == text_input_Movement_OFFSET_VERTICAL && moves_or_selects;
     if (!keeps_caret_x_for_vertical_moves) next.caret_x_for_vertical_moves_is_known = 0;
 
     unsigned long long window_start = text.first_offset;
-    unsigned long long window_end = text_input__window_end(&text);
     _Bool head_at_window_start = next.head == window_start && window_start > 0;
+    unsigned long long window_end = text_input__window_end(&text);
     _Bool head_at_window_end = next.head == window_end && window_end < total;
     result.needs_more_text = head_at_window_start || head_at_window_end;
     result.state = next;
@@ -551,13 +584,13 @@ TEXT_INPUT_FUNCTION unsigned long long text_input_buffer_edit(char *buffer, unsi
     unsigned long long new_count = count;
 
     if (result.has_edit) {
-        unsigned long long removed = result.edit_end - result.edit_start;
         unsigned long long tail_count = count - result.edit_end;
         char *tail_from = buffer + result.edit_end;
         char *tail_to = buffer + result.edit_start + result.insert_count;
         if (tail_to > tail_from) for (unsigned long long i = tail_count; i > 0; i -= 1) tail_to[i - 1] = tail_from[i - 1];
         if (tail_to < tail_from) for (unsigned long long i = 0; i < tail_count; i += 1) tail_to[i] = tail_from[i];
         for (unsigned long long i = 0; i < result.insert_count; i += 1) buffer[result.edit_start + i] = result.insert[i];
+        unsigned long long removed = result.edit_end - result.edit_start;
         new_count = count - removed + result.insert_count;
     }
     

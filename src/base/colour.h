@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-22
+// https://github.com/felix-u 2026-12-27
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(COLOUR_H)
@@ -69,11 +69,6 @@ COLOUR_FUNCTION unsigned colour_argb_from_rgba(unsigned rgba) {
 
 COLOUR_FUNCTION float colour_contrast_apca(unsigned text, unsigned background) {
     enum { TEXT, BACKGROUND, COUNT };
-    static const float black_threshold = 0.022f;
-    static const float black_clamp_exponent = 1.414f;
-    static const float scale = 1.14f;
-    static const float low_clip = 0.1f;
-    static const float offset = 0.027f;
 
     unsigned colors[COUNT] = { text, background };
     float luminances[COUNT] = {0};
@@ -83,7 +78,11 @@ COLOUR_FUNCTION float colour_contrast_apca(unsigned text, unsigned background) {
         float linear[3] = {0};
         for (int channel = 0; channel < 3; channel += 1) linear[channel] = srgb[channel] > 0 ? COLOUR_EXPF(2.4f * COLOUR_LOGF(srgb[channel])) : 0;
         float luminance = 0.2126729f * linear[0] + 0.7151522f * linear[1] + 0.0721750f * linear[2];
-        if (luminance < black_threshold) luminance += COLOUR_EXPF(black_clamp_exponent * COLOUR_LOGF(black_threshold - luminance));
+        static const float black_threshold = 0.022f;
+        if (luminance < black_threshold) {
+            static const float black_clamp_exponent = 1.414f;
+            luminance += COLOUR_EXPF(black_clamp_exponent * COLOUR_LOGF(black_threshold - luminance));
+        }
         luminances[color_index] = luminance;
     }
 
@@ -92,9 +91,12 @@ COLOUR_FUNCTION float colour_contrast_apca(unsigned text, unsigned background) {
     _Bool text_is_darker = background_luminance > text_luminance;
     float background_exponent = text_is_darker ? 0.56f : 0.65f;
     float text_exponent = text_is_darker ? 0.57f : 0.62f;
+    static const float scale = 1.14f;
     float difference = scale * (COLOUR_EXPF(background_exponent * COLOUR_LOGF(background_luminance)) - COLOUR_EXPF(text_exponent * COLOUR_LOGF(text_luminance)));
     float magnitude = difference < 0 ? -difference : difference;
     
+    static const float low_clip = 0.1f;
+    static const float offset = 0.027f;
     float lightness_contrast = magnitude < low_clip ? 0 : 100.f * (magnitude - offset);
     return lightness_contrast;
 }
@@ -138,8 +140,8 @@ COLOUR_FUNCTION unsigned colour_luma(unsigned rgba) {
 
 COLOUR_FUNCTION unsigned colour_mixed(unsigned from, unsigned to, float amount) {
     float a[4] = {0};
-    float b[4] = {0};
     colour_oklch_from_packed(from, a);
+    float b[4] = {0};
     colour_oklch_from_packed(to, b);
     float a_hue = a[2] * COLOUR__PI / 180.f;
     float b_hue = b[2] * COLOUR__PI / 180.f;

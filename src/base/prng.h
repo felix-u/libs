@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-02-12
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(PRNG_H)
@@ -30,14 +30,6 @@ PRNG_FUNCTION unsigned long long prng_next_u64(prng_State *state);
     #define PRNG_ASSERT assert
 #endif
 
-#if !defined(PRNG_MEMCPY)
-    #define PRNG_MEMCPY prng__memcpy
-    static inline void *prng__memcpy(void *destination, const void *source, unsigned long long count) {
-        for (unsigned long long i = 0; i < count; i += 1) ((char *)destination)[i] = ((const char *)source)[i];
-        return destination;
-    }
-#endif
-
 // based on https://prng.di.unimi.it/splitmix64.c, which is also in the public domain
 PRNG_FUNCTION prng_State prng_init(unsigned long long seed) {
     prng_State result = {0};
@@ -60,7 +52,7 @@ static unsigned long long prng__rotate(unsigned long long x, int k) {
 // based on https://prng.di.unimi.it/xoshiro256plus.c, which is also in the public domain
 PRNG_FUNCTION double prng_next_f64_between_1_and_2(prng_State *state) {
     unsigned long long *s = state->seed;
-    PRNG_ASSERT((s[0] != 0 || s[1] != 0 || s[2] != 0 || s[3] != 0) && "you didn't seed the PRGN");
+    PRNG_ASSERT((s[0] | s[1] | s[2] | s[3]) != 0 && "you didn't seed the PRGN");
 
     unsigned long long bits = s[0] + s[3];
 
@@ -75,16 +67,14 @@ PRNG_FUNCTION double prng_next_f64_between_1_and_2(prng_State *state) {
 
     s[3] = prng__rotate(s[3], 45);
 
-    bits = (bits >> 12) | 0x3ff0000000000000;
-    double result;
-    PRNG_MEMCPY(&result, &bits, sizeof result);
-    return result;
+    union { unsigned long long bits; double number; } result = { .bits = (bits >> 12) | 0x3ff0000000000000 };
+    return result.number;
 }
 
 // based on https://prng.di.unimi.it/xoshiro256plusplus.c, which is also in the public domain
 PRNG_FUNCTION unsigned long long prng_next_u64(prng_State *state) {
     unsigned long long *s = state->seed;
-    PRNG_ASSERT((s[0] != 0 || s[1] != 0 || s[2] != 0 || s[3] != 0) && "you didn't seed the PRGN");
+    PRNG_ASSERT((s[0] | s[1] | s[2] | s[3]) != 0 && "you didn't seed the PRGN");
 
     unsigned long long result = prng__rotate(s[0] + s[3], 23) + s[0];
 

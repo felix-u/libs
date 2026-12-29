@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-08
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(STR_H)
@@ -50,52 +50,46 @@ STR_FUNCTION _Bool              string_starts_with(String s, String start);
     #define STR_ASSERT assert
 #endif
 
+#define STR__CSTRING_LENGTH_MAX 0x7fffffff
+
 STR_FUNCTION _Bool cstring_equals(const char *a, const char *b) {
     if (*a == 0 || *b == 0) return 0;
-    while (*a != 0 && *a == *b) {
-        a += 1;
-        b += 1;
-    }
-    return *a == *b;
+    unsigned long long same_count = 0;
+    while (same_count < STR__CSTRING_LENGTH_MAX && a[same_count] != 0 && a[same_count] == b[same_count]) same_count += 1;
+    return a[same_count] == b[same_count];
 }
 
 STR_FUNCTION _Bool cstring_equals_case_insensitive(const char *a, const char *b) {
     if (*a == 0 || *b == 0) return 0;
     char lower_a = 0;
     char lower_b = 0;
-    do {
-        lower_a = (char)(*a | ((('A' <= *a) & (*a <= 'Z')) << 5));
-        lower_b = (char)(*b | ((('A' <= *b) & (*b <= 'Z')) << 5));
-        a += 1;
-        b += 1;
-    } while (lower_a != 0 && lower_a == lower_b);
+    _Bool is_same = 1;
+    for (unsigned long long i = 0; is_same && i < STR__CSTRING_LENGTH_MAX; i += 1) {
+        lower_a = (char)(a[i] | ((('A' <= a[i]) & (a[i] <= 'Z')) << 5));
+        lower_b = (char)(b[i] | ((('A' <= b[i]) & (b[i] <= 'Z')) << 5));
+        is_same = lower_a != 0 && lower_a == lower_b;
+    }
     return lower_a == lower_b;
 }
 
 STR_FUNCTION unsigned long long cstring_length(const char *cstring) {
     unsigned long long result = 0;
-    for (const char *c = cstring; c != 0 && *c != 0; c += 1) result += 1;
+    if (cstring != 0) while (result < STR__CSTRING_LENGTH_MAX && cstring[result] != 0) result += 1;
     return result;
 }
 
 STR_FUNCTION String_Has string_has(String s, String substring) {
     String_Has result = {0};
 
-    for (unsigned long long i = 0; i + substring.count <= s.count; i += 1) {
+    for (unsigned long long i = 0; !result.ok && i + substring.count <= s.count; i += 1) {
         const char *maybe_substring = &s.data[i];
 
         _Bool found = 1;
-        for (unsigned long long j = 0; j < substring.count; j += 1) {
-            if (maybe_substring[j] != substring.data[j]) {
-                found = 0;
-                break;
-            }
-        }
+        for (unsigned long long j = 0; found && j < substring.count; j += 1) found = maybe_substring[j] == substring.data[j];
 
         if (found) {
             result.index = i;
             result.ok = 1;
-            break;
         }
     }
 
@@ -105,13 +99,12 @@ STR_FUNCTION String_Has string_has(String s, String substring) {
 STR_FUNCTION String_Cut string_cut_last(String s, char c) {
     String_Cut cut = { .head = s, .tail = s };
 
-    for (unsigned long long i = 0; i < s.count; i += 1) {
+    for (unsigned long long i = 0; !cut.ok && i < s.count; i += 1) {
         unsigned long long index = s.count - 1 - i;
         if (s.data[index] == c) {
             cut.head = string_range(s, 0, index);
             cut.tail = string_range(s, index + 1, s.count);
             cut.ok = 1;
-            break;
         }
     }
 
@@ -119,16 +112,14 @@ STR_FUNCTION String_Cut string_cut_last(String s, char c) {
 }
 
 static _Bool string_equals(String a, String b) {
-    if (a.count != b.count) return 0;
-    for (unsigned long long i = 0; i < a.count; i += 1) {
-        if (a.data[i] != b.data[i]) return 0;
-    }
-    return 1;
+    _Bool result = a.count == b.count;
+    for (unsigned long long i = 0; result && i < a.count; i += 1) result = a.data[i] == b.data[i];
+    return result;
 }
 
 static String string_from_cstring(const char *s) {
     String result = { .data = s };
-    if (s != 0) while (s[result.count] != 0) result.count += 1;
+    if (s != 0) while (result.count < STR__CSTRING_LENGTH_MAX && s[result.count] != 0) result.count += 1;
     return result;
 }
 
@@ -146,9 +137,9 @@ static String string_range(String s, unsigned long long start, unsigned long lon
 }
 
 static _Bool string_starts_with(String s, String start) {
-    if (s.count < start.count) return 0;
-    for (unsigned long long i = 0; i < start.count; i += 1) if (s.data[i] != start.data[i]) return 0;
-    return 1;
+    _Bool result = s.count >= start.count;
+    for (unsigned long long i = 0; result && i < start.count; i += 1) result = s.data[i] == start.data[i];
+    return result;
 }
 
 

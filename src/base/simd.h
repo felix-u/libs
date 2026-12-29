@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-28
+// https://github.com/felix-u 2026-12-27
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(SIMD_H)
@@ -94,16 +94,24 @@
     extern __m128  _mm_min_ps(__m128 a, __m128 b);
     extern int     _mm_movemask_ps(__m128 a);
     extern __m128  _mm_mul_ps(__m128 a, __m128 b);
+    extern __m128i _mm_mulhi_epi16(__m128i a, __m128i b);
     extern __m128i _mm_or_si128(__m128i a, __m128i b);
+    extern __m128i _mm_packus_epi16(__m128i a, __m128i b);
     extern __m128  _mm_set_ps1(float a);
+    extern __m128i _mm_set1_epi8(char a);
+    extern __m128i _mm_set1_epi16(short a);
     extern __m128i _mm_set1_epi32(int a);
     extern __m128  _mm_setr_ps(float a, float b, float c, float d);
     extern __m128i _mm_setzero_si128(void);
+    extern __m128i _mm_sll_epi16(__m128i a, __m128i count);
     extern __m128i _mm_sll_epi32(__m128i a, __m128i count);
     extern __m128  _mm_sqrt_ps(__m128 a);
+    extern __m128i _mm_sra_epi16(__m128i a, __m128i count);
+    extern __m128i _mm_srl_epi16(__m128i a, __m128i count);
     extern __m128i _mm_srl_epi32(__m128i a, __m128i count);
     extern void    _mm_storeu_ps(float *destination, __m128 value);
     extern void    _mm_storeu_si128(__m128i *destination, __m128i value);
+    extern __m128i _mm_sub_epi16(__m128i a, __m128i b);
     extern __m128  _mm_sub_ps(__m128 a, __m128 b);
     extern __m128i _mm_sub_epi32(__m128i a, __m128i b);
     extern __m128  _mm_unpackhi_ps(__m128 a, __m128 b);
@@ -119,6 +127,7 @@
     typedef float          simd_f32x4 __attribute__((vector_size(16)));
     typedef unsigned       simd_u32x4 __attribute__((vector_size(16)));
     typedef int            simd_i32x4 __attribute__((vector_size(16)));
+    typedef short          simd_i16x8 __attribute__((vector_size(16)));
     typedef unsigned short simd_u16x8 __attribute__((vector_size(16)));
     typedef unsigned char  simd_u8x16 __attribute__((vector_size(16)));
     typedef float          simd_f32x8 __attribute__((vector_size(32)));
@@ -129,12 +138,14 @@
         typedef struct { __m128 v; } simd_f32x4;
         typedef struct { __m128i v; } simd_u32x4;
         typedef struct { __m128i v; } simd_i32x4;
+        typedef struct { __m128i v; } simd_i16x8;
         typedef struct { __m128i v; } simd_u16x8;
         typedef struct { __m128i v; } simd_u8x16;
     #else
         typedef struct { float lane[4]; } simd_f32x4;
         typedef struct { unsigned lane[4]; } simd_u32x4;
         typedef struct { int lane[4]; } simd_i32x4;
+        typedef struct { short lane[8]; } simd_i16x8;
         typedef struct { unsigned short lane[8]; } simd_u16x8;
         typedef struct { unsigned char lane[16]; } simd_u8x16;
     #endif
@@ -143,9 +154,9 @@
     typedef struct { simd_i32x4 low, high; } simd_i32x8;
 #endif
 
-typedef float simd_f32x1;
-typedef unsigned simd_u32x1;
-typedef int simd_i32x1;
+#define simd_f32x1 float
+#define simd_u32x1 unsigned
+#define simd_i32x1 int
 
 #if SIMD_WIDE_COUNT == 8
     typedef simd_f32x8 simd_wide_f32;
@@ -156,10 +167,247 @@ typedef int simd_i32x1;
     typedef simd_u32x4 simd_wide_u32;
     typedef simd_i32x4 simd_wide_i32;
 #else
-    typedef simd_f32x1 simd_wide_f32;
-    typedef simd_u32x1 simd_wide_u32;
-    typedef simd_i32x1 simd_wide_i32;
+    #define simd_wide_f32 simd_f32x1
+    #define simd_wide_u32 simd_u32x1
+    #define simd_wide_i32 simd_i32x1
 #endif
+
+#if SIMD_BACKEND_CLANG_VECTOR
+    typedef simd_f32x4 simd_f32x4_unaligned __attribute__((aligned(1), may_alias));
+    typedef simd_i32x4 simd_i32x4_unaligned __attribute__((aligned(1), may_alias));
+    typedef simd_u32x4 simd_u32x4_unaligned __attribute__((aligned(1), may_alias));
+    typedef simd_u8x16 simd_u8x16_unaligned __attribute__((aligned(1), may_alias));
+
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_eq(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_max(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_min(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_ne(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION unsigned   simd_u32x4_bits(simd_u32x4 mask);
+
+    #define simd_f32x4_add(a, b)                                    ((a) + (b))
+    #define simd_f32x4_div(a, b)                                    ((a) / (b))
+    #define simd_f32x4_from_i32x4(value)                            __builtin_convertvector(value, simd_f32x4)
+    #define simd_f32x4_from_u32x4_bits(value)                       ((simd_f32x4)(value))
+    #define simd_f32x4_ge(a, b)                                     ((simd_u32x4)((a) >= (b)))
+    #define simd_f32x4_get(value, lane)                             ((value)[lane])
+    #define simd_f32x4_gt(a, b)                                     ((simd_u32x4)((a) > (b)))
+    #define simd_f32x4_interleave_high(a, b)                        __builtin_shufflevector(a, b, 2, 6, 3, 7)
+    #define simd_f32x4_interleave_low(a, b)                         __builtin_shufflevector(a, b, 0, 4, 1, 5)
+    #define simd_f32x4_le(a, b)                                     ((simd_u32x4)((a) <= (b)))
+    #define simd_f32x4_load(source)                                 (*(const simd_f32x4_unaligned *)(source))
+    #define simd_f32x4_lt(a, b)                                     ((simd_u32x4)((a) < (b)))
+    #define simd_f32x4_mul(a, b)                                    ((a) * (b))
+    #define simd_f32x4_set(a, b, c, d)                              ((simd_f32x4){ a, b, c, d })
+    #define simd_f32x4_splat(value)                                 ((simd_f32x4){0} + (float)(value))
+    #define simd_f32x4_sqrt(a)                                      __builtin_elementwise_sqrt(a)
+    #define simd_f32x4_store(destination, value)                    ((void)(*(simd_f32x4_unaligned *)(destination) = (value)))
+    #define simd_f32x4_sub(a, b)                                    ((a) - (b))
+    #define simd_i16x8_add(a, b)                                    ((a) + (b))
+    #define simd_i16x8_from_u16x8_bits(value)                       ((simd_i16x8)(value))
+    #define simd_i16x8_interleave_high(a, b)                        __builtin_shufflevector(a, b, 4, 12, 5, 13, 6, 14, 7, 15)
+    #define simd_i16x8_interleave_low(a, b)                         __builtin_shufflevector(a, b, 0, 8, 1, 9, 2, 10, 3, 11)
+    #if defined(__SSE2__)
+        #define simd_i16x8_multiply_high(a, b)                      __builtin_ia32_pmulhw128(a, b)
+    #else
+        #define simd_i16x8_multiply_high(a, b)                      __builtin_convertvector((__builtin_convertvector(a, simd_i32x8) * __builtin_convertvector(b, simd_i32x8)) >> 16, simd_i16x8)
+    #endif
+    #define simd_i16x8_shift_right(a, count)                        ((a) >> (short)(count))
+    #define simd_i16x8_splat(value)                                 ((simd_i16x8){0} + (short)(value))
+    #define simd_i16x8_sub(a, b)                                    ((a) - (b))
+    #define simd_i32x4_add(a, b)                                    ((a) + (b))
+    #define simd_i32x4_eq(a, b)                                     ((simd_u32x4)((a) == (b)))
+    #define simd_i32x4_from_f32x4_truncate(value)                   __builtin_convertvector(value, simd_i32x4)
+    #define simd_i32x4_from_u32x4_bits(value)                       ((simd_i32x4)(value))
+    #define simd_i32x4_get(value, lane)                             ((value)[lane])
+    #define simd_i32x4_gt(a, b)                                     ((simd_u32x4)((a) > (b)))
+    #define simd_i32x4_load(source)                                 (*(const simd_i32x4_unaligned *)(source))
+    #define simd_i32x4_lt(a, b)                                     ((simd_u32x4)((a) < (b)))
+    #define simd_i32x4_splat(value)                                 ((simd_i32x4){0} + (int)(value))
+    #define simd_i32x4_store(destination, value)                    ((void)(*(simd_i32x4_unaligned *)(destination) = (value)))
+    #define simd_i32x4_sub(a, b)                                    ((a) - (b))
+    #define simd_u16x8_add(a, b)                                    ((a) + (b))
+    #define simd_u16x8_from_u8x16_bits(value)                       ((simd_u16x8)(value))
+    #define simd_u16x8_from_u8x16_high(value)                       __builtin_convertvector(__builtin_shufflevector(value, (simd_u8x16){0}, 8, 9, 10, 11, 12, 13, 14, 15), simd_u16x8)
+    #define simd_u16x8_from_u8x16_low(value)                        __builtin_convertvector(__builtin_shufflevector(value, (simd_u8x16){0}, 0, 1, 2, 3, 4, 5, 6, 7), simd_u16x8)
+    #define simd_u16x8_shift_left(a, count)                         ((a) << (unsigned short)(count))
+    #define simd_u16x8_shift_right(a, count)                        ((a) >> (unsigned short)(count))
+    #define simd_u32x4_add(a, b)                                    ((a) + (b))
+    #define simd_u32x4_and(a, b)                                    ((a) & (b))
+    #define simd_u32x4_and_not(a, b)                                ((a) & ~(b))
+    #define simd_u32x4_eq(a, b)                                     ((simd_u32x4)((a) == (b)))
+    #define simd_u32x4_from_f32x4_bits(value)                       ((simd_u32x4)(value))
+    #define simd_u32x4_from_i32x4_bits(value)                       ((simd_u32x4)(value))
+    #define simd_u32x4_from_u16x8_high(value)                       __builtin_convertvector(__builtin_shufflevector(value, (simd_u16x8){0}, 4, 5, 6, 7), simd_u32x4)
+    #define simd_u32x4_from_u16x8_low(value)                        __builtin_convertvector(__builtin_shufflevector(value, (simd_u16x8){0}, 0, 1, 2, 3), simd_u32x4)
+    #define simd_u32x4_get(value, lane)                             ((value)[lane])
+    #define simd_u32x4_load(source)                                 (*(const simd_u32x4_unaligned *)(source))
+    #define simd_u32x4_or(a, b)                                     ((a) | (b))
+    #define simd_u32x4_shift_left(a, count)                         ((a) << (count))
+    #define simd_u32x4_shift_right(a, count)                        ((a) >> (count))
+    #define simd_u32x4_splat(value)                                 ((simd_u32x4){0} + (unsigned)(value))
+    #define simd_u32x4_store(destination, value)                    ((void)(*(simd_u32x4_unaligned *)(destination) = (value)))
+    #define simd_u32x4_sub(a, b)                                    ((a) - (b))
+    #define simd_u32x4_xor(a, b)                                    ((a) ^ (b))
+    #define simd_u8x16_from_i16x8_pair_saturating(low, high)        __builtin_convertvector(__builtin_shufflevector(__builtin_elementwise_min(__builtin_elementwise_max(low, (simd_i16x8){0}), simd_i16x8_splat(255)), __builtin_elementwise_min(__builtin_elementwise_max(high, (simd_i16x8){0}), simd_i16x8_splat(255)), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15), simd_u8x16)
+    #define simd_u8x16_interleave_high(a, b)                        __builtin_shufflevector(a, b, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31)
+    #define simd_u8x16_interleave_low(a, b)                         __builtin_shufflevector(a, b, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23)
+    #define simd_u8x16_load(source)                                 (*(const simd_u8x16_unaligned *)(source))
+    #define simd_u8x16_splat(value)                                 ((simd_u8x16){0} + (unsigned char)(value))
+    #define simd_u8x16_store(destination, value)                    ((void)(*(simd_u8x16_unaligned *)(destination) = (value)))
+#elif SIMD_BACKEND_SSE2
+    SIMD_FUNCTION simd_u8x16 simd_u8x16_splat(unsigned char value);
+
+    #define simd_f32x4_add(a, b)                                    ((simd_f32x4){ _mm_add_ps((a).v, (b).v) })
+    #define simd_f32x4_div(a, b)                                    ((simd_f32x4){ _mm_div_ps((a).v, (b).v) })
+    #define simd_f32x4_eq(a, b)                                     ((simd_u32x4){ _mm_castps_si128(_mm_cmpeq_ps((a).v, (b).v)) })
+    #define simd_f32x4_from_i32x4(value)                            ((simd_f32x4){ _mm_cvtepi32_ps((value).v) })
+    #define simd_f32x4_from_u32x4_bits(value)                       ((simd_f32x4){ _mm_castsi128_ps((value).v) })
+    #define simd_f32x4_ge(a, b)                                     ((simd_u32x4){ _mm_castps_si128(_mm_cmpge_ps((a).v, (b).v)) })
+    #define simd_f32x4_get(value, lane)                             ((value).v.m128_f32[lane])
+    #define simd_f32x4_gt(a, b)                                     ((simd_u32x4){ _mm_castps_si128(_mm_cmpgt_ps((a).v, (b).v)) })
+    #define simd_f32x4_interleave_high(a, b)                        ((simd_f32x4){ _mm_unpackhi_ps((a).v, (b).v) })
+    #define simd_f32x4_interleave_low(a, b)                         ((simd_f32x4){ _mm_unpacklo_ps((a).v, (b).v) })
+    #define simd_f32x4_le(a, b)                                     ((simd_u32x4){ _mm_castps_si128(_mm_cmple_ps((a).v, (b).v)) })
+    #define simd_f32x4_load(source)                                 ((simd_f32x4){ _mm_loadu_ps(source) })
+    #define simd_f32x4_lt(a, b)                                     ((simd_u32x4){ _mm_castps_si128(_mm_cmplt_ps((a).v, (b).v)) })
+    #define simd_f32x4_max(a, b)                                    ((simd_f32x4){ _mm_max_ps((a).v, (b).v) })
+    #define simd_f32x4_min(a, b)                                    ((simd_f32x4){ _mm_min_ps((a).v, (b).v) })
+    #define simd_f32x4_mul(a, b)                                    ((simd_f32x4){ _mm_mul_ps((a).v, (b).v) })
+    #define simd_f32x4_ne(a, b)                                     ((simd_u32x4){ _mm_castps_si128(_mm_cmpneq_ps((a).v, (b).v)) })
+    #define simd_f32x4_set(a, b, c, d)                              ((simd_f32x4){ _mm_setr_ps(a, b, c, d) })
+    #define simd_f32x4_splat(value)                                 ((simd_f32x4){ _mm_set_ps1(value) })
+    #define simd_f32x4_sqrt(a)                                      ((simd_f32x4){ _mm_sqrt_ps((a).v) })
+    #define simd_f32x4_store(destination, value)                    _mm_storeu_ps(destination, (value).v)
+    #define simd_f32x4_sub(a, b)                                    ((simd_f32x4){ _mm_sub_ps((a).v, (b).v) })
+    #define simd_i16x8_add(a, b)                                    ((simd_i16x8){ _mm_add_epi16((a).v, (b).v) })
+    #define simd_i16x8_from_u16x8_bits(value)                       ((simd_i16x8){ (value).v })
+    #define simd_i16x8_interleave_high(a, b)                        ((simd_i16x8){ _mm_unpackhi_epi16((a).v, (b).v) })
+    #define simd_i16x8_interleave_low(a, b)                         ((simd_i16x8){ _mm_unpacklo_epi16((a).v, (b).v) })
+    #define simd_i16x8_multiply_high(a, b)                          ((simd_i16x8){ _mm_mulhi_epi16((a).v, (b).v) })
+    #define simd_i16x8_shift_right(a, count)                        ((simd_i16x8){ _mm_sra_epi16((a).v, _mm_cvtsi32_si128((int)(count))) })
+    #define simd_i16x8_splat(value)                                 ((simd_i16x8){ _mm_set1_epi16(value) })
+    #define simd_i16x8_sub(a, b)                                    ((simd_i16x8){ _mm_sub_epi16((a).v, (b).v) })
+    #define simd_i32x4_add(a, b)                                    ((simd_i32x4){ _mm_add_epi32((a).v, (b).v) })
+    #define simd_i32x4_eq(a, b)                                     ((simd_u32x4){ _mm_cmpeq_epi32((a).v, (b).v) })
+    #define simd_i32x4_from_f32x4_truncate(value)                   ((simd_i32x4){ _mm_cvttps_epi32((value).v) })
+    #define simd_i32x4_from_u32x4_bits(value)                       ((simd_i32x4){ (value).v })
+    #define simd_i32x4_get(value, lane)                             ((value).v.m128i_i32[lane])
+    #define simd_i32x4_gt(a, b)                                     ((simd_u32x4){ _mm_cmpgt_epi32((a).v, (b).v) })
+    #define simd_i32x4_load(source)                                 ((simd_i32x4){ _mm_loadu_si128((const __m128i *)(source)) })
+    #define simd_i32x4_lt(a, b)                                     ((simd_u32x4){ _mm_cmplt_epi32((a).v, (b).v) })
+    #define simd_i32x4_splat(value)                                 ((simd_i32x4){ _mm_set1_epi32((int)(value)) })
+    #define simd_i32x4_store(destination, value)                    _mm_storeu_si128((__m128i *)(destination), (value).v)
+    #define simd_i32x4_sub(a, b)                                    ((simd_i32x4){ _mm_sub_epi32((a).v, (b).v) })
+    #define simd_u16x8_add(a, b)                                    ((simd_u16x8){ _mm_add_epi16((a).v, (b).v) })
+    #define simd_u16x8_from_u8x16_bits(value)                       ((simd_u16x8){ (value).v })
+    #define simd_u16x8_from_u8x16_high(value)                       ((simd_u16x8){ _mm_unpackhi_epi8((value).v, _mm_setzero_si128()) })
+    #define simd_u16x8_from_u8x16_low(value)                        ((simd_u16x8){ _mm_unpacklo_epi8((value).v, _mm_setzero_si128()) })
+    #define simd_u16x8_shift_left(a, count)                         ((simd_u16x8){ _mm_sll_epi16((a).v, _mm_cvtsi32_si128((int)(count))) })
+    #define simd_u16x8_shift_right(a, count)                        ((simd_u16x8){ _mm_srl_epi16((a).v, _mm_cvtsi32_si128((int)(count))) })
+    #define simd_u32x4_add(a, b)                                    ((simd_u32x4){ _mm_add_epi32((a).v, (b).v) })
+    #define simd_u32x4_and(a, b)                                    ((simd_u32x4){ _mm_and_si128((a).v, (b).v) })
+    #define simd_u32x4_and_not(a, b)                                ((simd_u32x4){ _mm_andnot_si128((b).v, (a).v) })
+    #define simd_u32x4_bits(mask)                                   ((unsigned)_mm_movemask_ps(_mm_castsi128_ps((mask).v)))
+    #define simd_u32x4_eq(a, b)                                     ((simd_u32x4){ _mm_cmpeq_epi32((a).v, (b).v) })
+    #define simd_u32x4_from_f32x4_bits(value)                       ((simd_u32x4){ _mm_castps_si128((value).v) })
+    #define simd_u32x4_from_i32x4_bits(value)                       ((simd_u32x4){ (value).v })
+    #define simd_u32x4_from_u16x8_high(value)                       ((simd_u32x4){ _mm_unpackhi_epi16((value).v, _mm_setzero_si128()) })
+    #define simd_u32x4_from_u16x8_low(value)                        ((simd_u32x4){ _mm_unpacklo_epi16((value).v, _mm_setzero_si128()) })
+    #define simd_u32x4_get(value, lane)                             ((value).v.m128i_u32[lane])
+    #define simd_u32x4_load(source)                                 ((simd_u32x4){ _mm_loadu_si128((const __m128i *)(source)) })
+    #define simd_u32x4_or(a, b)                                     ((simd_u32x4){ _mm_or_si128((a).v, (b).v) })
+    #define simd_u32x4_shift_left(a, count)                         ((simd_u32x4){ _mm_sll_epi32((a).v, _mm_cvtsi32_si128((int)(count))) })
+    #define simd_u32x4_shift_right(a, count)                        ((simd_u32x4){ _mm_srl_epi32((a).v, _mm_cvtsi32_si128((int)(count))) })
+    #define simd_u32x4_splat(value)                                 ((simd_u32x4){ _mm_set1_epi32((int)(value)) })
+    #define simd_u32x4_store(destination, value)                    _mm_storeu_si128((__m128i *)(destination), (value).v)
+    #define simd_u32x4_sub(a, b)                                    ((simd_u32x4){ _mm_sub_epi32((a).v, (b).v) })
+    #define simd_u32x4_xor(a, b)                                    ((simd_u32x4){ _mm_xor_si128((a).v, (b).v) })
+    #define simd_u8x16_from_i16x8_pair_saturating(low, high)        ((simd_u8x16){ _mm_packus_epi16((low).v, (high).v) })
+    #define simd_u8x16_interleave_high(a, b)                        ((simd_u8x16){ _mm_unpackhi_epi8((a).v, (b).v) })
+    #define simd_u8x16_interleave_low(a, b)                         ((simd_u8x16){ _mm_unpacklo_epi8((a).v, (b).v) })
+    #define simd_u8x16_load(source)                                 ((simd_u8x16){ _mm_loadu_si128((const __m128i *)(source)) })
+    #define simd_u8x16_store(destination, value)                    _mm_storeu_si128((__m128i *)(destination), (value).v)
+#else
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_add(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_div(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_eq(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_from_i32x4(simd_i32x4 value);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_from_u32x4_bits(simd_u32x4 value);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_ge(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION float      simd_f32x4_get(simd_f32x4 value, unsigned lane);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_gt(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_high(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_low(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_le(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_load(const float *source);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_lt(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_max(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_min(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_mul(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_f32x4_ne(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_set(float a, float b, float c, float d);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_splat(float value);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_sqrt(simd_f32x4 a);
+    SIMD_FUNCTION void       simd_f32x4_store(float *destination, simd_f32x4 value);
+    SIMD_FUNCTION simd_f32x4 simd_f32x4_sub(simd_f32x4 a, simd_f32x4 b);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_add(simd_i16x8 a, simd_i16x8 b);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_from_u16x8_bits(simd_u16x8 value);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_interleave_high(simd_i16x8 a, simd_i16x8 b);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_interleave_low(simd_i16x8 a, simd_i16x8 b);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_multiply_high(simd_i16x8 a, simd_i16x8 b);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_shift_right(simd_i16x8 a, unsigned count);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_splat(short value);
+    SIMD_FUNCTION simd_i16x8 simd_i16x8_sub(simd_i16x8 a, simd_i16x8 b);
+    SIMD_FUNCTION simd_i32x4 simd_i32x4_add(simd_i32x4 a, simd_i32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_i32x4_eq(simd_i32x4 a, simd_i32x4 b);
+    SIMD_FUNCTION simd_i32x4 simd_i32x4_from_f32x4_truncate(simd_f32x4 value);
+    SIMD_FUNCTION simd_i32x4 simd_i32x4_from_u32x4_bits(simd_u32x4 value);
+    SIMD_FUNCTION int        simd_i32x4_get(simd_i32x4 value, unsigned lane);
+    SIMD_FUNCTION simd_u32x4 simd_i32x4_gt(simd_i32x4 a, simd_i32x4 b);
+    SIMD_FUNCTION simd_i32x4 simd_i32x4_load(const int *source);
+    SIMD_FUNCTION simd_u32x4 simd_i32x4_lt(simd_i32x4 a, simd_i32x4 b);
+    SIMD_FUNCTION simd_i32x4 simd_i32x4_splat(int value);
+    SIMD_FUNCTION void       simd_i32x4_store(int *destination, simd_i32x4 value);
+    SIMD_FUNCTION simd_i32x4 simd_i32x4_sub(simd_i32x4 a, simd_i32x4 b);
+    SIMD_FUNCTION simd_u16x8 simd_u16x8_add(simd_u16x8 a, simd_u16x8 b);
+    SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_bits(simd_u8x16 value);
+    SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_high(simd_u8x16 value);
+    SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_low(simd_u8x16 value);
+    SIMD_FUNCTION simd_u16x8 simd_u16x8_shift_left(simd_u16x8 a, unsigned count);
+    SIMD_FUNCTION simd_u16x8 simd_u16x8_shift_right(simd_u16x8 a, unsigned count);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_add(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_and(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_and_not(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION unsigned   simd_u32x4_bits(simd_u32x4 mask);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_eq(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_from_f32x4_bits(simd_f32x4 value);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_from_i32x4_bits(simd_i32x4 value);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_high(simd_u16x8 value);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_low(simd_u16x8 value);
+    SIMD_FUNCTION unsigned   simd_u32x4_get(simd_u32x4 value, unsigned lane);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_load(const unsigned *source);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_or(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_left(simd_u32x4 a, unsigned count);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_right(simd_u32x4 a, unsigned count);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_splat(unsigned value);
+    SIMD_FUNCTION void       simd_u32x4_store(unsigned *destination, simd_u32x4 value);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_sub(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION simd_u32x4 simd_u32x4_xor(simd_u32x4 a, simd_u32x4 b);
+    SIMD_FUNCTION simd_u8x16 simd_u8x16_from_i16x8_pair_saturating(simd_i16x8 low, simd_i16x8 high);
+    SIMD_FUNCTION simd_u8x16 simd_u8x16_interleave_high(simd_u8x16 a, simd_u8x16 b);
+    SIMD_FUNCTION simd_u8x16 simd_u8x16_interleave_low(simd_u8x16 a, simd_u8x16 b);
+    SIMD_FUNCTION simd_u8x16 simd_u8x16_load(const unsigned char *source);
+    SIMD_FUNCTION simd_u8x16 simd_u8x16_splat(unsigned char value);
+    SIMD_FUNCTION void       simd_u8x16_store(unsigned char *destination, simd_u8x16 value);
+#endif
+
+#define simd_f32x4_abs(a)                                           simd_f32x4_from_u32x4_bits(simd_u32x4_and(simd_u32x4_from_f32x4_bits(a), simd_u32x4_splat(0x7fffffffu)))
+#define simd_f32x4_broadcast_lane(a, lane)                          simd_f32x4_splat(simd_f32x4_get(a, lane))
+#define simd_f32x4_mul_add(a, b, c)                                 simd_f32x4_add(simd_f32x4_mul(a, b), c)
+#define simd_f32x4_neg(a)                                           simd_f32x4_from_u32x4_bits(simd_u32x4_xor(simd_u32x4_from_f32x4_bits(a), simd_u32x4_splat(0x80000000u)))
+#define simd_i32x4_from_f32x4_round(value)                          simd_i32x4_from_f32x4_truncate(simd_f32x4_round(value))
+#define simd_u32x4_all(mask)                                        (simd_u32x4_bits(mask) == 0xfu)
+#define simd_u32x4_any(mask)                                        (simd_u32x4_bits(mask) != 0)
 
 SIMD_FUNCTION unsigned   simd_count_padded(unsigned count);
 SIMD_FUNCTION float      simd_f32x1_abs(float a);
@@ -193,39 +441,13 @@ SIMD_FUNCTION float      simd_f32x1_sqrt(float a);
 SIMD_FUNCTION void       simd_f32x1_store(float *destination, float value);
 SIMD_FUNCTION float      simd_f32x1_sub(float a, float b);
 SIMD_FUNCTION float      simd_f32x1_truncate(float a);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_abs(simd_f32x4 a);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_add(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_broadcast_lane(simd_f32x4 a, unsigned lane);
 SIMD_FUNCTION simd_f32x4 simd_f32x4_ceil(simd_f32x4 a);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_div(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_f32x4_eq(simd_f32x4 a, simd_f32x4 b);
 SIMD_FUNCTION simd_f32x4 simd_f32x4_floor(simd_f32x4 a);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_from_i32x4(simd_i32x4 value);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_from_u32x4_bits(simd_u32x4 value);
-SIMD_FUNCTION simd_u32x4 simd_f32x4_ge(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION float      simd_f32x4_get(simd_f32x4 value, unsigned lane);
-SIMD_FUNCTION simd_u32x4 simd_f32x4_gt(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_high(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_low(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_f32x4_le(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_load(const float *source);
-SIMD_FUNCTION simd_u32x4 simd_f32x4_lt(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_max(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_min(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_mul(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_mul_add(simd_f32x4 a, simd_f32x4 b, simd_f32x4 c);
-SIMD_FUNCTION simd_u32x4 simd_f32x4_ne(simd_f32x4 a, simd_f32x4 b);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_neg(simd_f32x4 a);
 SIMD_FUNCTION float      simd_f32x4_reduce_add_pairs(simd_f32x4 a);
 SIMD_FUNCTION float      simd_f32x4_reduce_max(simd_f32x4 a);
 SIMD_FUNCTION float      simd_f32x4_reduce_min(simd_f32x4 a);
 SIMD_FUNCTION simd_f32x4 simd_f32x4_round(simd_f32x4 a);
 SIMD_FUNCTION simd_f32x4 simd_f32x4_select(simd_u32x4 mask, simd_f32x4 if_true, simd_f32x4 if_false);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_set(float a, float b, float c, float d);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_splat(float value);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_sqrt(simd_f32x4 a);
-SIMD_FUNCTION void       simd_f32x4_store(float *destination, simd_f32x4 value);
-SIMD_FUNCTION simd_f32x4 simd_f32x4_sub(simd_f32x4 a, simd_f32x4 b);
 SIMD_FUNCTION simd_f32x4 simd_f32x4_truncate(simd_f32x4 a);
 SIMD_FUNCTION simd_f32x8 simd_f32x8_abs(simd_f32x8 a);
 SIMD_FUNCTION simd_f32x8 simd_f32x8_add(simd_f32x8 a, simd_f32x8 b);
@@ -271,19 +493,7 @@ SIMD_FUNCTION unsigned   simd_i32x1_lt(int a, int b);
 SIMD_FUNCTION int        simd_i32x1_splat(int value);
 SIMD_FUNCTION void       simd_i32x1_store(int *destination, int value);
 SIMD_FUNCTION int        simd_i32x1_sub(int a, int b);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_add(simd_i32x4 a, simd_i32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_i32x4_eq(simd_i32x4 a, simd_i32x4 b);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_from_f32x4_round(simd_f32x4 value);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_from_f32x4_truncate(simd_f32x4 value);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_from_u32x4_bits(simd_u32x4 value);
-SIMD_FUNCTION int        simd_i32x4_get(simd_i32x4 value, unsigned lane);
-SIMD_FUNCTION simd_u32x4 simd_i32x4_gt(simd_i32x4 a, simd_i32x4 b);
 SIMD_FUNCTION simd_i32x4 simd_i32x4_iota(void);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_load(const int *source);
-SIMD_FUNCTION simd_u32x4 simd_i32x4_lt(simd_i32x4 a, simd_i32x4 b);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_splat(int value);
-SIMD_FUNCTION void       simd_i32x4_store(int *destination, simd_i32x4 value);
-SIMD_FUNCTION simd_i32x4 simd_i32x4_sub(simd_i32x4 a, simd_i32x4 b);
 SIMD_FUNCTION simd_i32x8 simd_i32x8_add(simd_i32x8 a, simd_i32x8 b);
 SIMD_FUNCTION simd_u32x8 simd_i32x8_eq(simd_i32x8 a, simd_i32x8 b);
 SIMD_FUNCTION simd_i32x8 simd_i32x8_from_f32x8_round(simd_f32x8 value);
@@ -297,9 +507,6 @@ SIMD_FUNCTION simd_u32x8 simd_i32x8_lt(simd_i32x8 a, simd_i32x8 b);
 SIMD_FUNCTION simd_i32x8 simd_i32x8_splat(int value);
 SIMD_FUNCTION void       simd_i32x8_store(int *destination, simd_i32x8 value);
 SIMD_FUNCTION simd_i32x8 simd_i32x8_sub(simd_i32x8 a, simd_i32x8 b);
-SIMD_FUNCTION simd_u16x8 simd_u16x8_add(simd_u16x8 a, simd_u16x8 b);
-SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_high(simd_u8x16 value);
-SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_low(simd_u8x16 value);
 SIMD_FUNCTION unsigned   simd_u32x1_add(unsigned a, unsigned b);
 SIMD_FUNCTION _Bool      simd_u32x1_all(unsigned mask);
 SIMD_FUNCTION unsigned   simd_u32x1_and(unsigned a, unsigned b);
@@ -319,27 +526,7 @@ SIMD_FUNCTION unsigned   simd_u32x1_splat(unsigned value);
 SIMD_FUNCTION void       simd_u32x1_store(unsigned *destination, unsigned value);
 SIMD_FUNCTION unsigned   simd_u32x1_sub(unsigned a, unsigned b);
 SIMD_FUNCTION unsigned   simd_u32x1_xor(unsigned a, unsigned b);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_add(simd_u32x4 a, simd_u32x4 b);
-SIMD_FUNCTION _Bool      simd_u32x4_all(simd_u32x4 mask);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_and(simd_u32x4 a, simd_u32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_and_not(simd_u32x4 a, simd_u32x4 b);
-SIMD_FUNCTION _Bool      simd_u32x4_any(simd_u32x4 mask);
-SIMD_FUNCTION unsigned   simd_u32x4_bits(simd_u32x4 mask);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_eq(simd_u32x4 a, simd_u32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_f32x4_bits(simd_f32x4 value);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_i32x4_bits(simd_i32x4 value);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_high(simd_u16x8 value);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_low(simd_u16x8 value);
-SIMD_FUNCTION unsigned   simd_u32x4_get(simd_u32x4 value, unsigned lane);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_load(const unsigned *source);
 SIMD_FUNCTION simd_u32x4 simd_u32x4_mask_first(unsigned valid_lane_count);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_or(simd_u32x4 a, simd_u32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_left(simd_u32x4 a, unsigned count);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_right(simd_u32x4 a, unsigned count);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_splat(unsigned value);
-SIMD_FUNCTION void       simd_u32x4_store(unsigned *destination, simd_u32x4 value);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_sub(simd_u32x4 a, simd_u32x4 b);
-SIMD_FUNCTION simd_u32x4 simd_u32x4_xor(simd_u32x4 a, simd_u32x4 b);
 SIMD_FUNCTION simd_u32x8 simd_u32x8_add(simd_u32x8 a, simd_u32x8 b);
 SIMD_FUNCTION _Bool      simd_u32x8_all(simd_u32x8 mask);
 SIMD_FUNCTION simd_u32x8 simd_u32x8_and(simd_u32x8 a, simd_u32x8 b);
@@ -359,8 +546,6 @@ SIMD_FUNCTION simd_u32x8 simd_u32x8_splat(unsigned value);
 SIMD_FUNCTION void       simd_u32x8_store(unsigned *destination, simd_u32x8 value);
 SIMD_FUNCTION simd_u32x8 simd_u32x8_sub(simd_u32x8 a, simd_u32x8 b);
 SIMD_FUNCTION simd_u32x8 simd_u32x8_xor(simd_u32x8 a, simd_u32x8 b);
-SIMD_FUNCTION simd_u8x16 simd_u8x16_load(const unsigned char *source);
-SIMD_FUNCTION void       simd_u8x16_store(unsigned char *destination, simd_u8x16 value);
 
 #if SIMD_WIDE_COUNT == 8
     #define simd_wide_f32_abs               simd_f32x8_abs
@@ -573,6 +758,487 @@ SIMD_FUNCTION void       simd_u8x16_store(unsigned char *destination, simd_u8x16
     #pragma clang diagnostic ignored "-Wfloat-equal"
 #endif
 
+#if SIMD_BACKEND_CLANG_VECTOR
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_eq(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = (simd_u32x4)(a == b);
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_max(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = simd_f32x4_select(simd_f32x4_gt(a, b), a, b);
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_min(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = simd_f32x4_select(simd_f32x4_lt(a, b), a, b);
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_ne(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = (simd_u32x4)(a != b);
+    return result;
+}
+
+SIMD_FUNCTION unsigned simd_u32x4_bits(simd_u32x4 mask) {
+    unsigned result = 0;
+    for (unsigned i = 0; i < 4; i += 1) result |= (mask[i] >> 31) << i;
+    return result;
+}
+
+#elif SIMD_BACKEND_SSE2
+
+SIMD_FUNCTION simd_u8x16 simd_u8x16_splat(unsigned char value) {
+    simd_u8x16 result = {0};
+    result.v = _mm_set1_epi8((char)value);
+    return result;
+}
+
+#elif SIMD_BACKEND_SCALAR
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_add(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] + b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_div(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] / b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_eq(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] == b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_from_i32x4(simd_i32x4 value) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (float)value.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_from_u32x4_bits(simd_u32x4 value) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_f32x1_from_u32x1_bits(value.lane[i]);
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_ge(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] >= b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION float simd_f32x4_get(simd_f32x4 value, unsigned lane) {
+    float result = value.lane[lane];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_gt(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] > b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_high(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    result.lane[0] = a.lane[2];
+    result.lane[1] = b.lane[2];
+    result.lane[2] = a.lane[3];
+    result.lane[3] = b.lane[3];
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_low(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    result.lane[0] = a.lane[0];
+    result.lane[1] = b.lane[0];
+    result.lane[2] = a.lane[1];
+    result.lane[3] = b.lane[1];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_le(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] <= b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_load(const float *source) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = source[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_lt(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] < b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_max(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] > b.lane[i] ? a.lane[i] : b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_min(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] < b.lane[i] ? a.lane[i] : b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_mul(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] * b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_f32x4_ne(simd_f32x4 a, simd_f32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] != b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_set(float a, float b, float c, float d) {
+    simd_f32x4 result = {0};
+    result.lane[0] = a;
+    result.lane[1] = b;
+    result.lane[2] = c;
+    result.lane[3] = d;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_splat(float value) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value;
+    return result;
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_sqrt(simd_f32x4 a) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_f32x1_sqrt(a.lane[i]);
+    return result;
+}
+
+SIMD_FUNCTION void simd_f32x4_store(float *destination, simd_f32x4 value) {
+    for (unsigned i = 0; i < 4; i += 1) destination[i] = value.lane[i];
+}
+
+SIMD_FUNCTION simd_f32x4 simd_f32x4_sub(simd_f32x4 a, simd_f32x4 b) {
+    simd_f32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] - b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_add(simd_i16x8 a, simd_i16x8 b) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (short)(a.lane[i] + b.lane[i]);
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_from_u16x8_bits(simd_u16x8 value) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (short)value.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_interleave_high(simd_i16x8 a, simd_i16x8 b) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) {
+        result.lane[i * 2] = a.lane[i + 4];
+        result.lane[i * 2 + 1] = b.lane[i + 4];
+    }
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_interleave_low(simd_i16x8 a, simd_i16x8 b) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) {
+        result.lane[i * 2] = a.lane[i];
+        result.lane[i * 2 + 1] = b.lane[i];
+    }
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_multiply_high(simd_i16x8 a, simd_i16x8 b) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (short)((a.lane[i] * b.lane[i]) >> 16);
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_shift_right(simd_i16x8 a, unsigned count) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (short)(a.lane[i] >> count);
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_splat(short value) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = value;
+    return result;
+}
+
+SIMD_FUNCTION simd_i16x8 simd_i16x8_sub(simd_i16x8 a, simd_i16x8 b) {
+    simd_i16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (short)(a.lane[i] - b.lane[i]);
+    return result;
+}
+
+SIMD_FUNCTION simd_i32x4 simd_i32x4_add(simd_i32x4 a, simd_i32x4 b) {
+    simd_i32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] + b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_i32x4_eq(simd_i32x4 a, simd_i32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] == b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_i32x4 simd_i32x4_from_f32x4_truncate(simd_f32x4 value) {
+    simd_i32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (int)value.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_i32x4 simd_i32x4_from_u32x4_bits(simd_u32x4 value) {
+    simd_i32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (int)value.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION int simd_i32x4_get(simd_i32x4 value, unsigned lane) {
+    int result = value.lane[lane];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_i32x4_gt(simd_i32x4 a, simd_i32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] > b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_i32x4 simd_i32x4_load(const int *source) {
+    simd_i32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = source[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_i32x4_lt(simd_i32x4 a, simd_i32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] < b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_i32x4 simd_i32x4_splat(int value) {
+    simd_i32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value;
+    return result;
+}
+
+SIMD_FUNCTION void simd_i32x4_store(int *destination, simd_i32x4 value) {
+    for (unsigned i = 0; i < 4; i += 1) destination[i] = value.lane[i];
+}
+
+SIMD_FUNCTION simd_i32x4 simd_i32x4_sub(simd_i32x4 a, simd_i32x4 b) {
+    simd_i32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] - b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u16x8 simd_u16x8_add(simd_u16x8 a, simd_u16x8 b) {
+    simd_u16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (unsigned short)(a.lane[i] + b.lane[i]);
+    return result;
+}
+
+SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_bits(simd_u8x16 value) {
+    simd_u16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (unsigned short)(value.lane[i * 2] | (value.lane[i * 2 + 1] << 8));
+    return result;
+}
+
+SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_high(simd_u8x16 value) {
+    simd_u16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = value.lane[i + 8];
+    return result;
+}
+
+SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_low(simd_u8x16 value) {
+    simd_u16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = value.lane[i + 0];
+    return result;
+}
+
+SIMD_FUNCTION simd_u16x8 simd_u16x8_shift_left(simd_u16x8 a, unsigned count) {
+    simd_u16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (unsigned short)(a.lane[i] << count);
+    return result;
+}
+
+SIMD_FUNCTION simd_u16x8 simd_u16x8_shift_right(simd_u16x8 a, unsigned count) {
+    simd_u16x8 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (unsigned short)(a.lane[i] >> count);
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_add(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] + b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_and(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] & b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_and_not(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] & ~b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION unsigned simd_u32x4_bits(simd_u32x4 mask) {
+    unsigned result = 0;
+    for (unsigned i = 0; i < 4; i += 1) result |= (mask.lane[i] >> 31) << i;
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_eq(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] == b.lane[i] ? 0xffffffffu : 0;
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_from_f32x4_bits(simd_f32x4 value) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_u32x1_from_f32x1_bits(value.lane[i]);
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_from_i32x4_bits(simd_i32x4 value) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (unsigned)value.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_high(simd_u16x8 value) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value.lane[i + 4];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_low(simd_u16x8 value) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value.lane[i + 0];
+    return result;
+}
+
+SIMD_FUNCTION unsigned simd_u32x4_get(simd_u32x4 value, unsigned lane) {
+    unsigned result = value.lane[lane];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_load(const unsigned *source) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = source[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_or(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] | b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_left(simd_u32x4 a, unsigned count) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] << count;
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_right(simd_u32x4 a, unsigned count) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] >> count;
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_splat(unsigned value) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value;
+    return result;
+}
+
+SIMD_FUNCTION void simd_u32x4_store(unsigned *destination, simd_u32x4 value) {
+    for (unsigned i = 0; i < 4; i += 1) destination[i] = value.lane[i];
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_sub(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] - b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u32x4 simd_u32x4_xor(simd_u32x4 a, simd_u32x4 b) {
+    simd_u32x4 result = {0};
+    for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] ^ b.lane[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u8x16 simd_u8x16_from_i16x8_pair_saturating(simd_i16x8 low, simd_i16x8 high) {
+    simd_u8x16 result = {0};
+    for (unsigned i = 0; i < 16; i += 1) {
+        short value = i < 8 ? low.lane[i] : high.lane[i - 8];
+        if (value < 0) value = 0;
+        if (value > 255) value = 255;
+        result.lane[i] = (unsigned char)value;
+    }
+    return result;
+}
+
+SIMD_FUNCTION simd_u8x16 simd_u8x16_interleave_high(simd_u8x16 a, simd_u8x16 b) {
+    simd_u8x16 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) {
+        result.lane[i * 2] = a.lane[i + 8];
+        result.lane[i * 2 + 1] = b.lane[i + 8];
+    }
+    return result;
+}
+
+SIMD_FUNCTION simd_u8x16 simd_u8x16_interleave_low(simd_u8x16 a, simd_u8x16 b) {
+    simd_u8x16 result = {0};
+    for (unsigned i = 0; i < 8; i += 1) {
+        result.lane[i * 2] = a.lane[i];
+        result.lane[i * 2 + 1] = b.lane[i];
+    }
+    return result;
+}
+
+SIMD_FUNCTION simd_u8x16 simd_u8x16_load(const unsigned char *source) {
+    simd_u8x16 result = {0};
+    for (unsigned i = 0; i < 16; i += 1) result.lane[i] = source[i];
+    return result;
+}
+
+SIMD_FUNCTION simd_u8x16 simd_u8x16_splat(unsigned char value) {
+    simd_u8x16 result = {0};
+    for (unsigned i = 0; i < 16; i += 1) result.lane[i] = value;
+    return result;
+}
+
+SIMD_FUNCTION void simd_u8x16_store(unsigned char *destination, simd_u8x16 value) {
+    for (unsigned i = 0; i < 16; i += 1) destination[i] = value.lane[i];
+}
+
+#endif
+
 SIMD_FUNCTION unsigned simd_count_padded(unsigned count) {
     return (count + SIMD_WIDE_COUNT - 1) / SIMD_WIDE_COUNT * SIMD_WIDE_COUNT;
 }
@@ -713,381 +1379,15 @@ SIMD_FUNCTION float simd_f32x1_truncate(float a) {
     return is_fractional ? (float)(int)a : a;
 }
 
-SIMD_FUNCTION simd_f32x4 simd_f32x4_abs(simd_f32x4 a) {
-    simd_f32x4 result = simd_f32x4_from_u32x4_bits(simd_u32x4_and(simd_u32x4_from_f32x4_bits(a), simd_u32x4_splat(0x7fffffffu)));
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_add(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a + b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_add_ps(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] + b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_broadcast_lane(simd_f32x4 a, unsigned lane) {
-    simd_f32x4 result = simd_f32x4_splat(simd_f32x4_get(a, lane));
-    return result;
-}
-
 SIMD_FUNCTION simd_f32x4 simd_f32x4_ceil(simd_f32x4 a) {
     simd_f32x4 truncated = simd_f32x4_truncate(a);
     simd_f32x4 result = simd_f32x4_add(truncated, simd_f32x4_select(simd_f32x4_lt(truncated, a), simd_f32x4_splat(1.f), simd_f32x4_splat(0)));
     return result;
 }
 
-SIMD_FUNCTION simd_f32x4 simd_f32x4_div(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a / b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_div_ps(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] / b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_f32x4_eq(simd_f32x4 a, simd_f32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a == b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(_mm_cmpeq_ps(a.v, b.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] == b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
 SIMD_FUNCTION simd_f32x4 simd_f32x4_floor(simd_f32x4 a) {
     simd_f32x4 truncated = simd_f32x4_truncate(a);
     simd_f32x4 result = simd_f32x4_sub(truncated, simd_f32x4_select(simd_f32x4_gt(truncated, a), simd_f32x4_splat(1.f), simd_f32x4_splat(0)));
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_from_i32x4(simd_i32x4 value) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_convertvector(value, simd_f32x4);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_cvtepi32_ps(value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (float)value.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_from_u32x4_bits(simd_u32x4 value) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_f32x4)value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castsi128_ps(value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_f32x1_from_u32x1_bits(value.lane[i]);
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_f32x4_ge(simd_f32x4 a, simd_f32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a >= b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(_mm_cmpge_ps(a.v, b.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] >= b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION float simd_f32x4_get(simd_f32x4 value, unsigned lane) {
-    float result = 0;
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = value[lane];
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result = value.v.m128_f32[lane];
-    }
-    #else
-    {
-        result = value.lane[lane];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_f32x4_gt(simd_f32x4 a, simd_f32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a > b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(_mm_cmpgt_ps(a.v, b.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] > b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_high(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_shufflevector(a, b, 2, 6, 3, 7);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_unpackhi_ps(a.v, b.v);
-    }
-    #else
-    {
-        result.lane[0] = a.lane[2];
-        result.lane[1] = b.lane[2];
-        result.lane[2] = a.lane[3];
-        result.lane[3] = b.lane[3];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_interleave_low(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_shufflevector(a, b, 0, 4, 1, 5);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_unpacklo_ps(a.v, b.v);
-    }
-    #else
-    {
-        result.lane[0] = a.lane[0];
-        result.lane[1] = b.lane[0];
-        result.lane[2] = a.lane[1];
-        result.lane[3] = b.lane[1];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_f32x4_le(simd_f32x4 a, simd_f32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a <= b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(_mm_cmple_ps(a.v, b.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] <= b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_load(const float *source) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(&result, source, sizeof result);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_loadu_ps(source);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = source[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_f32x4_lt(simd_f32x4 a, simd_f32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a < b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(_mm_cmplt_ps(a.v, b.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] < b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_max(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = simd_f32x4_select(simd_f32x4_gt(a, b), a, b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_max_ps(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] > b.lane[i] ? a.lane[i] : b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_min(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = simd_f32x4_select(simd_f32x4_lt(a, b), a, b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_min_ps(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] < b.lane[i] ? a.lane[i] : b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_mul(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a * b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_mul_ps(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] * b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_mul_add(simd_f32x4 a, simd_f32x4 b, simd_f32x4 c) {
-    simd_f32x4 result = simd_f32x4_add(simd_f32x4_mul(a, b), c);
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_f32x4_ne(simd_f32x4 a, simd_f32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a != b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(_mm_cmpneq_ps(a.v, b.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] != b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_neg(simd_f32x4 a) {
-    simd_f32x4 result = simd_f32x4_from_u32x4_bits(simd_u32x4_xor(simd_u32x4_from_f32x4_bits(a), simd_u32x4_splat(0x80000000u)));
     return result;
 }
 
@@ -1131,105 +1431,6 @@ SIMD_FUNCTION simd_f32x4 simd_f32x4_select(simd_u32x4 mask, simd_f32x4 if_true, 
     #else
     {
         for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_f32x1_select(mask.lane[i], if_true.lane[i], if_false.lane[i]);
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_set(float a, float b, float c, float d) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_f32x4){ a, b, c, d };
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_setr_ps(a, b, c, d);
-    }
-    #else
-    {
-        result.lane[0] = a;
-        result.lane[1] = b;
-        result.lane[2] = c;
-        result.lane[3] = d;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_splat(float value) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result += value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_set_ps1(value);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_sqrt(simd_f32x4 a) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_elementwise_sqrt(a);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_sqrt_ps(a.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_f32x1_sqrt(a.lane[i]);
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION void simd_f32x4_store(float *destination, simd_f32x4 value) {
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(destination, &value, sizeof value);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        _mm_storeu_ps(destination, value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) destination[i] = value.lane[i];
-    }
-    #endif
-}
-
-SIMD_FUNCTION simd_f32x4 simd_f32x4_sub(simd_f32x4 a, simd_f32x4 b) {
-    simd_f32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a - b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_sub_ps(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] - b.lane[i];
     }
     #endif
 
@@ -1696,230 +1897,9 @@ SIMD_FUNCTION int simd_i32x1_sub(int a, int b) {
     return a - b;
 }
 
-SIMD_FUNCTION simd_i32x4 simd_i32x4_add(simd_i32x4 a, simd_i32x4 b) {
-    simd_i32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a + b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_add_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] + b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_i32x4_eq(simd_i32x4 a, simd_i32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a == b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_cmpeq_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] == b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_i32x4 simd_i32x4_from_f32x4_round(simd_f32x4 value) {
-    simd_i32x4 result = simd_i32x4_from_f32x4_truncate(simd_f32x4_round(value));
-    return result;
-}
-
-SIMD_FUNCTION simd_i32x4 simd_i32x4_from_f32x4_truncate(simd_f32x4 value) {
-    simd_i32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_convertvector(value, simd_i32x4);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_cvttps_epi32(value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (int)value.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_i32x4 simd_i32x4_from_u32x4_bits(simd_u32x4 value) {
-    simd_i32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_i32x4)value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = value.v;
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (int)value.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION int simd_i32x4_get(simd_i32x4 value, unsigned lane) {
-    int result = 0;
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = value[lane];
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result = value.v.m128i_i32[lane];
-    }
-    #else
-    {
-        result = value.lane[lane];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_i32x4_gt(simd_i32x4 a, simd_i32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a > b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_cmpgt_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] > b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
 SIMD_FUNCTION simd_i32x4 simd_i32x4_iota(void) {
     int lanes[4] = { 0, 1, 2, 3 };
     simd_i32x4 result = simd_i32x4_load(lanes);
-    return result;
-}
-
-SIMD_FUNCTION simd_i32x4 simd_i32x4_load(const int *source) {
-    simd_i32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(&result, source, sizeof result);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_loadu_si128((const __m128i *)source);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = source[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_i32x4_lt(simd_i32x4 a, simd_i32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a < b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_cmplt_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] < b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_i32x4 simd_i32x4_splat(int value) {
-    simd_i32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result += value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_set1_epi32((int)value);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION void simd_i32x4_store(int *destination, simd_i32x4 value) {
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(destination, &value, sizeof value);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        _mm_storeu_si128((__m128i *)destination, value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) destination[i] = value.lane[i];
-    }
-    #endif
-}
-
-SIMD_FUNCTION simd_i32x4 simd_i32x4_sub(simd_i32x4 a, simd_i32x4 b) {
-    simd_i32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a - b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_sub_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] - b.lane[i];
-    }
-    #endif
-
     return result;
 }
 
@@ -2116,66 +2096,6 @@ SIMD_FUNCTION simd_i32x8 simd_i32x8_sub(simd_i32x8 a, simd_i32x8 b) {
     return result;
 }
 
-SIMD_FUNCTION simd_u16x8 simd_u16x8_add(simd_u16x8 a, simd_u16x8 b) {
-    simd_u16x8 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a + b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_add_epi16(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 8; i += 1) result.lane[i] = (unsigned short)(a.lane[i] + b.lane[i]);
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_high(simd_u8x16 value) {
-    simd_u16x8 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_convertvector(__builtin_shufflevector(value, value, 8, 9, 10, 11, 12, 13, 14, 15), simd_u16x8);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_unpackhi_epi8(value.v, _mm_setzero_si128());
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 8; i += 1) result.lane[i] = value.lane[i + 8];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u16x8 simd_u16x8_from_u8x16_low(simd_u8x16 value) {
-    simd_u16x8 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_convertvector(__builtin_shufflevector(value, value, 0, 1, 2, 3, 4, 5, 6, 7), simd_u16x8);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_unpacklo_epi8(value.v, _mm_setzero_si128());
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 8; i += 1) result.lane[i] = value.lane[i + 0];
-    }
-    #endif
-
-    return result;
-}
-
 SIMD_FUNCTION unsigned simd_u32x1_add(unsigned a, unsigned b) {
     return a + b;
 }
@@ -2254,376 +2174,10 @@ SIMD_FUNCTION unsigned simd_u32x1_xor(unsigned a, unsigned b) {
     return a ^ b;
 }
 
-SIMD_FUNCTION simd_u32x4 simd_u32x4_add(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a + b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_add_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] + b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION _Bool simd_u32x4_all(simd_u32x4 mask) {
-    _Bool result = simd_u32x4_bits(mask) == 0xfu;
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_and(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a & b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_and_si128(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] & b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_and_not(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a & ~b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_andnot_si128(b.v, a.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] & ~b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION _Bool simd_u32x4_any(simd_u32x4 mask) {
-    _Bool result = simd_u32x4_bits(mask) != 0;
-    return result;
-}
-
-SIMD_FUNCTION unsigned simd_u32x4_bits(simd_u32x4 mask) {
-    unsigned result = 0;
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        for (unsigned i = 0; i < 4; i += 1) result |= (mask[i] >> 31) << i;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result = (unsigned)_mm_movemask_ps(_mm_castsi128_ps(mask.v));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result |= (mask.lane[i] >> 31) << i;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_eq(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)(a == b);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_cmpeq_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] == b.lane[i] ? 0xffffffffu : 0;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_f32x4_bits(simd_f32x4 value) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_castps_si128(value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = simd_u32x1_from_f32x1_bits(value.lane[i]);
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_i32x4_bits(simd_i32x4 value) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = (simd_u32x4)value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = value.v;
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = (unsigned)value.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_high(simd_u16x8 value) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_convertvector(__builtin_shufflevector(value, value, 4, 5, 6, 7), simd_u32x4);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_unpackhi_epi16(value.v, _mm_setzero_si128());
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value.lane[i + 4];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_from_u16x8_low(simd_u16x8 value) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = __builtin_convertvector(__builtin_shufflevector(value, value, 0, 1, 2, 3), simd_u32x4);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_unpacklo_epi16(value.v, _mm_setzero_si128());
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value.lane[i + 0];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION unsigned simd_u32x4_get(simd_u32x4 value, unsigned lane) {
-    unsigned result = 0;
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = value[lane];
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result = value.v.m128i_u32[lane];
-    }
-    #else
-    {
-        result = value.lane[lane];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_load(const unsigned *source) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(&result, source, sizeof result);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_loadu_si128((const __m128i *)source);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = source[i];
-    }
-    #endif
-
-    return result;
-}
-
 SIMD_FUNCTION simd_u32x4 simd_u32x4_mask_first(unsigned valid_lane_count) {
     unsigned lanes[4] = {0};
     for (unsigned i = 0; i < 4; i += 1) lanes[i] = i < valid_lane_count ? 0xffffffffu : 0;
     simd_u32x4 result = simd_u32x4_load(lanes);
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_or(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a | b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_or_si128(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] | b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_left(simd_u32x4 a, unsigned count) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a << count;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_sll_epi32(a.v, _mm_cvtsi32_si128((int)count));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] << count;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_shift_right(simd_u32x4 a, unsigned count) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a >> count;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_srl_epi32(a.v, _mm_cvtsi32_si128((int)count));
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] >> count;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_splat(unsigned value) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result += value;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_set1_epi32((int)value);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = value;
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION void simd_u32x4_store(unsigned *destination, simd_u32x4 value) {
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(destination, &value, sizeof value);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        _mm_storeu_si128((__m128i *)destination, value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) destination[i] = value.lane[i];
-    }
-    #endif
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_sub(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a - b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_sub_epi32(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] - b.lane[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION simd_u32x4 simd_u32x4_xor(simd_u32x4 a, simd_u32x4 b) {
-    simd_u32x4 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        result = a ^ b;
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_xor_si128(a.v, b.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 4; i += 1) result.lane[i] = a.lane[i] ^ b.lane[i];
-    }
-    #endif
-
     return result;
 }
 
@@ -2908,42 +2462,6 @@ SIMD_FUNCTION simd_u32x8 simd_u32x8_xor(simd_u32x8 a, simd_u32x8 b) {
     #endif
 
     return result;
-}
-
-SIMD_FUNCTION simd_u8x16 simd_u8x16_load(const unsigned char *source) {
-    simd_u8x16 result = {0};
-
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(&result, source, sizeof result);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        result.v = _mm_loadu_si128((const __m128i *)source);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 16; i += 1) result.lane[i] = source[i];
-    }
-    #endif
-
-    return result;
-}
-
-SIMD_FUNCTION void simd_u8x16_store(unsigned char *destination, simd_u8x16 value) {
-    #if SIMD_BACKEND_CLANG_VECTOR
-    {
-        __builtin_memcpy(destination, &value, sizeof value);
-    }
-    #elif SIMD_BACKEND_SSE2
-    {
-        _mm_storeu_si128((__m128i *)destination, value.v);
-    }
-    #else
-    {
-        for (unsigned i = 0; i < 16; i += 1) destination[i] = value.lane[i];
-    }
-    #endif
 }
 
 #if defined(__clang__)

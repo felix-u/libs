@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-20
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk
 
 #if !defined(DS_H)
@@ -55,8 +55,9 @@ DS_FUNCTION ds_u64 ds_array_grow_capacity(ds_u64 capacity, ds_u64 min) {
     if (result < min) {
         _Bool can_double_to_min = min <= ((ds_u64)1 << 62);
         if (can_double_to_min) {
+            enum { BIT_COUNT = 64 };
             result += result == 0;
-            while (result < min) result *= 2;
+            for (int doubled_count = 0; result < min && doubled_count < BIT_COUNT; doubled_count += 1) result *= 2;
         } else result = min;
     }
     return result;
@@ -139,10 +140,10 @@ DS_FUNCTION ds_u32 ds_hash_step_index(ds_u32 hash, int exponent, ds_u32 index) {
 #define DS__STATIC_BUFFER_ALIGNMENT 16
 
 DS_FUNCTION void *ds_static_buffer_allocate(void *context, void *pointer, ds_size_t old_size, ds_size_t new_size) {
-    ds_Static_Buffer *buffer = context;
-    unsigned char *old_bytes = pointer;
     void *result = 0;
 
+    ds_Static_Buffer *buffer = context;
+    unsigned char *old_bytes = pointer;
     _Bool is_last_allocation = old_bytes != 0 && (old_bytes + old_size) == (buffer->memory + buffer->used);
     if (is_last_allocation) {
         ds_size_t start = buffer->used - old_size;

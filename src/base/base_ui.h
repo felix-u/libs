@@ -1,6 +1,11 @@
 #if !defined(BASE_UI_H)
 #define BASE_UI_H
 
+META(applies_to = ui__memset: allow_ignored_result)
+META(applies_to = ui_push_styled: allow_ignored_result)
+META(applies_to = ui_set_disabled: allow_ignored_result)
+META(applies_to = ui_set_parent: allow_ignored_result)
+META(applies_to = ui_spacer: allow_ignored_result)
 #define UI_FUNCTION static
 #define UI_DISPLAY_STRING_BUFFER_SIZE 32768
 #define UI_TEXT_ELLIPSIS BASE_UTF8_CHAR_ELLIPSES
@@ -8,7 +13,7 @@
 #define ui_va_start va_start
 #define ui_va_end va_end
 #include "base/ui.h"
-_Static_assert(ui_Corner_Flag_TOP_LEFT == 1 << Corner_TOP_LEFT && ui_Corner_Flag_TOP_RIGHT == 1 << Corner_TOP_RIGHT && ui_Corner_Flag_BOTTOM_LEFT == 1 << Corner_BOTTOM_LEFT && ui_Corner_Flag_BOTTOM_RIGHT == 1 << Corner_BOTTOM_RIGHT, "square corner flags index the Corner enum");
+_Static_assert((u32)ui_Corner_Flag_TOP_LEFT == 1 << (u32)Corner_TOP_LEFT && (u32)ui_Corner_Flag_TOP_RIGHT == 1 << (u32)Corner_TOP_RIGHT && (u32)ui_Corner_Flag_BOTTOM_LEFT == 1 << (u32)Corner_BOTTOM_LEFT && (u32)ui_Corner_Flag_BOTTOM_RIGHT == 1 << (u32)Corner_BOTTOM_RIGHT, "square corner flags index the Corner enum");
 
 typedef u8 Base_UI_Draw;
 enum {
@@ -24,14 +29,16 @@ enum {
     Base_UI_Draw_TAB_VIEW,
     Base_UI_Draw_LIST_ROWS_STRIPED,
     Base_UI_Draw_ICON,
+    Base_UI_Draw_TEXTURE,
     Base_UI_Draw_PROGRESS_BAR,
     Base_UI_Draw_SPINNER,
     Base_UI_Draw_SWITCH,
     Base_UI_Draw_CUSTOM,
 };
 
-typedef void (Base_UI_Custom_Draw_Function)(Platform *platform, ui_Box *box, calc_V4 rectangle, Rectangle_Clip clip);
-static Base_UI_Custom_Draw_Function *base_ui_custom_draw_function;
+#if !PLATFORM_NONE
+    static void app_ui_box_draw(Platform *platform, ui_Box *box, V4 rectangle, Rectangle_Clip clip);
+#endif
 
 typedef u8 Base_UI_Button_Role;
 enum {
@@ -49,6 +56,7 @@ enum {
 
     Base_UI_Push_Button_Look_COUNT,
 };
+
 
 typedef struct {
     f32 font_size;
@@ -272,7 +280,7 @@ enum {
 };
 
 typedef struct {
-    calc_V4 rectangle;
+    V4 rectangle;
     Rectangle_Clip clip;
     f32 corner_radii[Corner_COUNT];
     u32 base_color;
@@ -285,23 +293,30 @@ typedef struct {
     bool is_lit_from_left;
     bool has_strong_style;
     const Base_UI_Material *material;
-    String material_color_function;
-    calc_V4 blur_area;
+    const GPU_Shader *material_shader;
+    V4 blur_area;
+    f32 blur_radius;
+    u64 blur_key;
     bool blur_is_drawn;
 } Base_UI_Material_Draw;
 
-typedef struct {
-    Base_UI_Material control_plain;
-    Base_UI_Material control_strong;
-    Base_UI_Material scroll_bar;
-    Base_UI_Material inset;
-    Base_UI_Material textured_inset;
-    Base_UI_Material selection;
-    Base_UI_Material panel;
-    Base_UI_Material menu;
-    Base_UI_Material scroll_trough;
-    Base_UI_Material scroll_arrow;
-} Base_UI_Theme_Materials;
+typedef u8 Base_UI_Material_Kind;
+enum {
+    Base_UI_Material_Kind_NONE,
+
+    Base_UI_Material_Kind_CONTROL_PLAIN,
+    Base_UI_Material_Kind_CONTROL_STRONG,
+    Base_UI_Material_Kind_SCROLL_BAR,
+    Base_UI_Material_Kind_INSET,
+    Base_UI_Material_Kind_INSET_TEXTURED,
+    Base_UI_Material_Kind_SELECTION,
+    Base_UI_Material_Kind_PANEL,
+    Base_UI_Material_Kind_MENU,
+    Base_UI_Material_Kind_SCROLL_TROUGH,
+    Base_UI_Material_Kind_SCROLL_ARROW,
+
+    Base_UI_Material_Kind_COUNT,
+};
 
 typedef struct {
     f32 checked_lightening;
@@ -452,47 +467,6 @@ enum {
     Base_UI_Color_WINDOW_TITLE_BAR_LINE,
     Base_UI_Color_WINDOW_TITLE_INACTIVE,
 
-    Base_UI_Color_MATERIAL_CONTROL_PLAIN,
-    Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_TOP,
-    Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_CONTROL_PLAIN_GLOW,
-    Base_UI_Color_MATERIAL_CONTROL_STRONG,
-    Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_TOP,
-    Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW,
-    Base_UI_Color_MATERIAL_SCROLL_BAR,
-    Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP,
-    Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_SCROLL_BAR_GLOW,
-    Base_UI_Color_MATERIAL_INSET,
-    Base_UI_Color_MATERIAL_INSET_BORDER_TOP,
-    Base_UI_Color_MATERIAL_INSET_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_INSET_GLOW,
-    Base_UI_Color_MATERIAL_INSET_TEXTURED,
-    Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_TOP,
-    Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_INSET_TEXTURED_GLOW,
-    Base_UI_Color_MATERIAL_SELECTION,
-    Base_UI_Color_MATERIAL_SELECTION_BORDER_TOP,
-    Base_UI_Color_MATERIAL_SELECTION_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_SELECTION_GLOW,
-    Base_UI_Color_MATERIAL_PANEL,
-    Base_UI_Color_MATERIAL_PANEL_BORDER_TOP,
-    Base_UI_Color_MATERIAL_PANEL_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_PANEL_GLOW,
-    Base_UI_Color_MATERIAL_MENU,
-    Base_UI_Color_MATERIAL_MENU_BORDER_TOP,
-    Base_UI_Color_MATERIAL_MENU_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_MENU_GLOW,
-    Base_UI_Color_MATERIAL_SCROLL_TROUGH,
-    Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_TOP,
-    Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_SCROLL_TROUGH_GLOW,
-    Base_UI_Color_MATERIAL_SCROLL_ARROW,
-    Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_TOP,
-    Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_BOTTOM,
-    Base_UI_Color_MATERIAL_SCROLL_ARROW_GLOW,
-
     Base_UI_Color_COUNT,
 };
 
@@ -506,9 +480,10 @@ typedef struct {
     ui_Style help_tag_style;
     ui_Style push_button_style;
     u32 colors[Base_UI_Color_COUNT];
-    Base_UI_Theme_Materials materials;
+    u32 material_colors[Base_UI_Material_Kind_COUNT][Base_UI_Material_Color_COUNT];
+    Base_UI_Material materials[Base_UI_Material_Kind_COUNT];
     Base_UI_Theme_Controls controls;
-    String material_color_function;
+    const GPU_Shader *material_shader;
     Base_UI_Metrics metrics;
     bool is_dark;
 } Base_UI_Theme;
@@ -571,9 +546,10 @@ typedef struct {
 
 typedef struct {
     Base_UI_Tone tones[Base_UI_Color_COUNT];
-    Base_UI_Theme_Materials materials;
+    Base_UI_Tone material_tones[Base_UI_Material_Kind_COUNT][Base_UI_Material_Color_COUNT];
+    Base_UI_Material materials[Base_UI_Material_Kind_COUNT];
     Base_UI_Theme_Controls controls;
-    String material_color_function;
+    const GPU_Shader *material_shader;
     Base_UI_Metrics metrics;
     bool text_contrast_picks_side;
 } Base_UI_Theme_Preset_Style;
@@ -591,17 +567,16 @@ enum {
     Base_UI_Appearance_DARK,
 };
 
-
 typedef struct {
     ui_Box *button;
     u32 item;
     u32 chosen_item;
     u32 item_count;
-    int axis;
     i32 next_row;
     ui_Box *previous_row;
     ui_Box *parent_after_rows;
     ui_Box *button_content_parent;
+    ui_Axis axis;
     bool is_button_content;
 } Base_UI_Popup;
 
@@ -830,7 +805,7 @@ typedef struct {
 typedef struct {
     ui_Box *thumb;
     ui_Box *track;
-    int axis;
+    ui_Axis axis;
     Base_UI_Scroll_Source source;
 } Base_UI_Thumb_To_Place;
 
@@ -877,6 +852,68 @@ enum {
     Base_UI_Sort_DESCENDING,
 };
 
+META(shader_code
+    typedef struct {
+        V4 position;
+        META(flat)
+        V4 box;
+        V4 corner_radii;
+        V4 rounded_clip;
+        V4 border_top_color;
+        V4 border_bottom_color;
+        V4 glow_color;
+        V3 base_color;
+        f32 scale;
+        f32 rounded_clip_radius;
+        u32 flags;
+        f32 transparency;
+        f32 background_blur;
+        f32 highlight;
+        f32 highlight_at_middle;
+        f32 highlight_softness;
+        f32 highlight_height;
+        f32 glow_start;
+        f32 rim;
+        f32 inner_shadow;
+        f32 inner_shadow_from_sides;
+        f32 inner_shadow_size;
+        f32 bottom_light;
+        f32 bottom_light_size;
+        f32 border;
+        f32 border_width;
+        f32 border_side_blend;
+        f32 shadow;
+        f32 coloured_shadow;
+        f32 bottom_point_height;
+    } Material;
+
+    typedef struct {
+        V2 pixel;
+        V2 position;
+        V2 half_size;
+        V2 lit_position;
+        V2 lit_half_size;
+        f32 lit_fraction;
+        f32 edge_distance;
+        f32 corner_radius;
+        f32 scale;
+        V3 base_color;
+        V4 background_area;
+        i32 background_blur_level_count;
+        bool is_pressed;
+        bool theme_is_dark;
+    } Material_Point;
+
+    V3 background_color(GPU_Texture_Id background, Material_Point point, V2 window_pixel);
+    V3 color_with_border(V3 color, Material material, Material_Point point);
+    V3 color_with_glow(V3 color, Material material, Material_Point point);
+    V3 color_with_highlight(V3 color, Material material, Material_Point point);
+    V3 color_with_inner_shadow(V3 color, Material material, Material_Point point);
+    V3 color_with_rim(V3 color, Material material, Material_Point point, V2 normal, f32 soft_amount, f32 bottom_amount);
+    V2 edge_normal(Material material, Material_Point point);
+    V3 material_color(Material material, Material_Point point, GPU_Texture_Id background, GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even);
+)
+
 // NOTE(felix): Consider removing these if unused in a production-sized app:
 //              - Textured bezels: base_ui_bezel_textured, the textured_* colours, Base_UI_Material_Part_INSET_TEXTURED, textured_highlight_below_color and textured_highlight_top_color, segment_selected_textured_text_color.
 //              - Gradient bezel: base_ui_bezel_gradient.
@@ -890,11 +927,11 @@ enum {
 //              - Token field: base_ui_token_field.
 //              - Emboss: emboss_highlight_color, emboss_shadow_color.
 //              - Theme presets the app does not use.
-static Base_UI_Popup        base_ui_combo_box_begin(ui_State *ui, u32 item_count, int axis, const char *format, ...);
+static Base_UI_Popup        base_ui_combo_box_begin(ui_State *ui, u32 item_count, ui_Axis axis, const char *format, ...);
 static Base_UI_List         base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u32 *selected_row, u32 virtual_row_count, i32 row_to_reveal, const char *format, ...);
 static Base_UI_List_Row     base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_UI_List_Row_Flags flags, i32 parent_row, const char *format, ...);
 
-static Base_UI_Popup        base_ui_popup_begin(ui_State *ui, u32 *selected_item, u32 item_count, int axis, const char *format, ...);
+static Base_UI_Popup        base_ui_popup_begin(ui_State *ui, u32 *selected_item, u32 item_count, ui_Axis axis, const char *format, ...);
 static bool                 base_ui_popup_row(ui_State *ui, Base_UI_Popup *popup);
 static i32                  base_ui_stepper(ui_State *ui, const char *format, ...);
 static void                 base_text_history_record(Arena *arena, Base_UI_Text_History *history, text_input_Result result, const char *removed, text_input_State before, Base_UI_Text_Edit_Kind kind, f64 seconds);
@@ -903,6 +940,7 @@ static text_input_Result    base_text_history_undo(Base_UI_Text_History *history
 static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_Field *field, const char *format, ...);
 static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token_Field *field, const char *format, ...);
 
+META(allow_ignored_result, closed_by = ui_end)
 static ui_Box              *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, const Base_UI_Theme_Preset *theme_preset, Base_UI_Appearance appearance);
 static void                 base_ui_bezel_gradient(ui_Box *control);
 static void                 base_ui_bezel_none(ui_Box *control);
@@ -935,30 +973,34 @@ static void                 base_ui_menu_separator(ui_State *ui, Base_UI_Menu *m
 static Base_UI_Shortcut     base_ui_shortcut(App_Modifiers modifiers, App_Key key);
 static ui_Box              *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, bool selected, const char *format, ...);
 static Base_UI_Document_Tabs base_ui_document_tabs_begin(ui_State *ui, const char *format, ...);
-static f32                  base_ui_drag_position(ui_State *ui, ui_Box *box, int axis, f32 position);
+static f32                  base_ui_drag_position(ui_State *ui, ui_Box *box, ui_Axis axis, f32 position);
 static ui_Box              *base_ui_progress_bar(ui_State *ui, f32 fraction, const char *format, ...);
 static ui_Box              *base_ui_radio_button(ui_State *ui, u32 *selection, u32 value, bool label_below, const char *format, ...);
 static ui_Box              *base_ui_radio_group(ui_State *ui);
-static ui_Box              *base_ui_scroll_bar(ui_State *ui, f32 *offset, f32 view_size, f32 content_size, Base_UI_Scroll_Source source, int axis, const char *format, ...);
+META(allow_ignored_result)
+static ui_Box              *base_ui_scroll_bar(ui_State *ui, f32 *offset, f32 view_size, f32 content_size, Base_UI_Scroll_Source source, ui_Axis axis, const char *format, ...);
 static Base_UI_Scroll_View  base_ui_scroll_view(ui_State *ui, ui_Flags scroll_axes, const char *format, ...);
 static ui_Box              *base_ui_segment(ui_State *ui, bool selected, const char *format, ...);
 static ui_Box              *base_ui_segment_inset(ui_State *ui, bool selected, const char *format, ...);
 static ui_Box              *base_ui_segmented_control(ui_State *ui);
 static ui_Box              *base_ui_separator(ui_State *ui);
+META(allow_ignored_result)
 static ui_Box              *base_ui_separator_line(ui_State *ui, u32 color);
 static ui_Box              *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 reset_value, u32 tick_count, Base_UI_Slider_Flags flags, const char *format, ...);
 static ui_Box              *base_ui_source_list_header(ui_State *ui, const char *format, ...);
+META(allow_ignored_result)
 static ui_Box              *base_ui_spinner(ui_State *ui, const char *format, ...);
-static ui_Box              *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, int axis, const char *format, ...);
+static ui_Box              *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, ui_Axis axis, const char *format, ...);
 static ui_Box              *base_ui_switch(ui_State *ui, bool *on, const char *format, ...);
 static ui_Box              *base_ui_tab_toolbar(ui_State *ui, bool selected, const char *format, ...);
 static ui_Box              *base_ui_tab_view(ui_State *ui);
+META(allow_ignored_result)
 static ui_Box              *base_ui_title_bar(ui_State *ui);
 static ui_Box              *base_ui_toolbar(ui_State *ui);
 static ui_Box              *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Window_Flags flags, const char *title, const char *format, ...);
 // TODO(felix): Progress indicators: a determinate progress bar, an indeterminate barber pole, and a busy state.
 static void                 base_ui_create(ui_State *ui, Platform *platform);
-static u64                  base_ui_gradient_user_data(int axis, u32 end_color);
+static u64                  base_ui_gradient_user_data(ui_Axis axis, u32 end_color);
 static ui_Box              *base_ui_icon(ui_State *ui, Icon_Id icon, f32 turns, f32 width, f32 height, bool embossed);
 static u64                  base_ui_icon_user_data(Icon_Id icon, f32 turns, bool embossed);
 static ui_Text_Measurement  base_ui_measure_text(ui_State *ui, const char *string, ui_Style style, f32 wrap_width);
@@ -971,6 +1013,7 @@ static void                 base_ui_render(ui_State *ui);
 #if defined(BASE_UI_IMPLEMENTATION)
 
 #define UI_ASSERT assert
+#define UI_MEASURE_TEXT base_ui_measure_text
 #define UI_VSNPRINTF small_vsnprintf
 #define ui_size_t size_t
 #define UI_IMPLEMENTATION
@@ -992,6 +1035,295 @@ static struct {
     Icon_Id title_bar_restore;
     Icon_Id triangle;
 } base_ui_icons;
+
+#if !BUILD_HAS_METAPROGRAM
+    const GPU_Shader shader_material_2009 = {0};
+    const GPU_Shader shader_material_2013 = {0};
+    const GPU_Shader shader_material_2019 = {0};
+    const GPU_Shader shader_material_default = {0};
+#endif
+
+enum {
+    Material_Flag_LIT_FROM_LEFT             = 1 << 0,
+    Material_Flag_BORDER_IS_HORIZONTAL_ONLY = 1 << 1,
+    Material_Flag_BORDER_SIDES_ARE_CONSTANT = 1 << 2,
+    Material_Flag_THEME_IS_DARK             = 1 << 3,
+    Material_Flag_HIGHLIGHT_IS_INSET        = 1 << 4,
+    Material_Flag_IS_PRESSED                = 1 << 5,
+};
+enum { MATERIAL_CLIP_SQUARE_CORNERS_SHIFT = 6 };
+
+typedef struct {
+    V4 rectangle;
+    V4 corner_radii;
+    V4 rounded_clip;
+    f32 rounded_clip_radius;
+    f32 margin;
+    f32 scale;
+    u32 base_color;
+    u32 border_top_color;
+    u32 border_bottom_color;
+    u32 glow_color;
+    u32 flags;
+    u32 transparency_and_background_blur;
+    u32 highlight_and_highlight_at_middle;
+    u32 highlight_softness_and_highlight_height;
+    u32 glow_start_and_rim;
+    u32 inner_shadow_and_inner_shadow_from_sides;
+    u32 inner_shadow_size_and_bottom_light;
+    u32 bottom_light_size_and_border;
+    u32 border_width_and_border_side_blend;
+    u32 shadow_and_coloured_shadow;
+    u32 bottom_point_height;
+} Material_Instance;
+
+typedef struct {
+    GPU_Texture_Id background;
+    GPU_Texture_Id background_blurred_odd;
+    GPU_Texture_Id background_blurred_even;
+    i32 background_blur_level_count;
+    V4 background_area;
+} Material_Arguments;
+
+META(shader_code
+    f32 edge_coverage(f32 d) {
+        return clamp(0.5 - d, 0.0, 1.0);
+    }
+
+    f32 edge_ring_coverage(f32 edge_distance, f32 start, f32 width) {
+        return clamp(edge_coverage(edge_distance + start) - edge_coverage(edge_distance + start + width), 0.0, 1.0);
+    }
+
+    f32 edge_coverage_soft(f32 d, f32 deviation) {
+        return 0.5 - 0.5 * erf7(d / (1.41421356 * max(deviation, 0.001)));
+    }
+
+    V3 lighten(V3 color, f32 amount) {
+        return mix(color, (V3){ 1.0, 0.0, 0.0 }, amount);
+    }
+
+    V3 darken(V3 color, f32 amount) {
+        return color * (1.0 - amount);
+    }
+
+    f32 rounded_distance(V2 position, V2 half_size, f32 radius) {
+        V2 superellipse = superellipse_radius_and_exponent_matching_circle(min(radius, min(half_size.x, half_size.y)), half_size);
+        return rounded_rectangle_distance(position, half_size, superellipse.x, superellipse.y);
+    }
+
+    f32 shape_distance(Material material, V2 position, V2 half_size) {
+        f32 radius = position.y < 0.0 ? (position.x < 0.0 ? material.corner_radii.x : material.corner_radii.y) : (position.x < 0.0 ? material.corner_radii.z : material.corner_radii.w);
+        V2 size = max(half_size, (V2)0.5);
+        f32 d = rounded_distance(position, size, radius);
+        f32 bottom_point_height = material.bottom_point_height;
+        if (bottom_point_height > 0.0) {
+            V2 point_edge_normal = normalize((V2){ bottom_point_height, size.x });
+            d = max(d, dot((V2){ abs(position.x), position.y - size.y }, point_edge_normal));
+        }
+        return d;
+    }
+
+    V2 edge_normal(Material material, Material_Point point) {
+        f32 right = shape_distance(material, point.position + (V2){ 0.5, 0.0 }, point.half_size);
+        f32 left = shape_distance(material, point.position - (V2){ 0.5, 0.0 }, point.half_size);
+        f32 below = shape_distance(material, point.position + (V2){ 0.0, 0.5 }, point.half_size);
+        f32 above = shape_distance(material, point.position - (V2){ 0.0, 0.5 }, point.half_size);
+        V2 gradient = (V2){ right - left, below - above };
+        return length(gradient) > 0.0001 ? normalize(gradient) : (V2){ 0.0, -1.0 };
+    }
+
+    V3 background_color(GPU_Texture_Id background, Material_Point point, V2 window_pixel) {
+        V2 pixel = clamp(window_pixel - point.background_area.xy, (V2)0.5, point.background_area.zw - point.background_area.xy - 0.5);
+        return oklab_from_srgb(texture(background, pixel / (V2)textureSize(background, 0)).rgb);
+    }
+
+    V3 color_with_glow(V3 color, Material material, Material_Point point) {
+        return mix(color, material.glow_color.rgb, material.glow_color.a * smoothstep(material.glow_start, 1.0, point.lit_fraction));
+    }
+
+    V3 color_with_inner_shadow(V3 color, Material material, Material_Point point) {
+        if (material.inner_shadow > 0.0 || material.bottom_light != 0.0) {
+            f32 top_distance = point.lit_position.y + point.lit_half_size.y;
+            f32 side_distance = point.lit_half_size.x - abs(point.lit_position.x);
+            f32 shadow_size = max(material.inner_shadow_size * point.scale, 0.001);
+            f32 shadow = material.inner_shadow * (exp(-top_distance / shadow_size) + material.inner_shadow_from_sides * exp(-side_distance / shadow_size));
+            color = darken(color, clamp(shadow, 0.0, 1.0));
+            f32 bottom_distance = point.lit_half_size.y - point.lit_position.y;
+            f32 light_size = max(material.bottom_light_size * point.scale, 0.001);
+            color = lighten(color, clamp(material.bottom_light * exp(-bottom_distance / light_size), -1.0, 1.0));
+        }
+        return color;
+    }
+
+    V3 color_with_highlight(V3 color, Material material, Material_Point point) {
+        if (material.highlight > 0.0 || material.highlight_at_middle > 0.0) {
+            f32 scale = point.scale;
+            bool is_inset = (material.flags & Material_Flag_HIGHLIGHT_IS_INSET) != 0;
+            f32 inset_across = is_inset ? max(0.55 * min(point.corner_radius, point.lit_half_size.y), 2.0 * scale) : 0.0;
+            f32 border_width = material.border_width * scale;
+            f32 top = -point.lit_half_size.y + (is_inset ? 1.5 * scale : border_width);
+            f32 height = max(material.highlight_height * 2.0 * point.lit_half_size.y - (top + point.lit_half_size.y), scale);
+            V2 half_size = (V2){ max(point.lit_half_size.x - inset_across, 0.5), 0.5 * height };
+            f32 radius = is_inset ? min(max(point.corner_radius - scale, scale), half_size.y) : max(point.corner_radius - scale, 0.0);
+            V2 position = point.lit_position - (V2){ 0.0, top + half_size.y };
+            f32 d = rounded_distance(position, half_size + (V2){ 0.0, is_inset ? 0.0 : half_size.y }, radius);
+            d = max(d, point.lit_position.y - (top + height));
+            f32 covered = mix(edge_coverage(d), edge_coverage_soft(d + 1.5 * scale, 2.5 * scale), material.highlight_softness) * edge_coverage(point.edge_distance + border_width);
+            f32 amount = min(mix(material.highlight, material.highlight_at_middle, clamp((point.lit_position.y - top) / height, 0.0, 1.0)), 1.0);
+            color = lighten(color, (point.is_pressed ? 0.55 : 1.0) * amount * covered);
+        }
+        return color;
+    }
+
+    V3 color_with_border(V3 color, Material material, Material_Point point) {
+        f32 blend = smoothstep(0.35, 0.9, point.lit_fraction);
+        V4 border = mix(material.border_top_color, material.border_bottom_color, blend);
+        if ((material.flags & Material_Flag_BORDER_SIDES_ARE_CONSTANT) != 0) {
+            V4 side_border = mix(material.border_top_color, material.border_bottom_color, material.border_side_blend);
+            f32 corner_size = max(point.corner_radius, point.scale);
+            f32 side_weight = clamp(0.5 + ((point.half_size.y - abs(point.position.y)) - (point.half_size.x - abs(point.position.x))) / (2.0 * corner_size), 0.0, 1.0);
+            border = mix(border, side_border, side_weight);
+        }
+        bool is_horizontal_only = (material.flags & Material_Flag_BORDER_IS_HORIZONTAL_ONLY) != 0;
+        f32 border_distance = is_horizontal_only ? abs(point.position.y) - point.half_size.y : point.edge_distance;
+        return mix(color, border.xyz, border.w * material.border * edge_ring_coverage(border_distance, 0.0, material.border_width * point.scale));
+    }
+
+    V3 color_with_rim(V3 color, Material material, Material_Point point, V2 normal, f32 soft_amount, f32 bottom_amount) {
+        f32 side = 1.0 - abs(normal.y);
+        f32 d = point.edge_distance;
+        f32 scale = point.scale;
+        color = mix(color, darken(point.base_color, 0.5), material.rim * (0.12 + 0.38 * side * side) * edge_ring_coverage(d, 0.0, 0.6 * scale));
+        f32 up = max(-normal.y, 0.0);
+        color = lighten(color, material.rim * 0.85 * up * up * edge_ring_coverage(d, 0.6 * scale, 0.6 * scale));
+        color = lighten(color, soft_amount * material.rim * 0.22 * up * up * edge_ring_coverage(d, 1.2 * scale, 1.2 * scale));
+        f32 down = max(normal.y, 0.0);
+        color = mix(color, lighten(point.base_color, 0.75), bottom_amount * material.rim * 0.6 * down * down * edge_ring_coverage(d, 0.6 * scale, 0.9 * scale));
+        return color;
+    }
+
+    V4 paint(V4 below, V3 color, f32 alpha) {
+        return (V4){ color * alpha, alpha } + below * (1.0 - alpha);
+    }
+
+    V4 oklab_from_packed(u32 packed_color) {
+        V4 color = color_from_packed(packed_color);
+        return (V4){ oklab_from_srgb(color.rgb), color.a };
+    }
+
+    Material material_vertex(GPU_Shader_Input gpu, Material_Instance instance) {
+        f32 margin = instance.margin;
+        V2 transparency_and_background_blur = unpackHalf2x16(instance.transparency_and_background_blur);
+        V2 highlight_and_highlight_at_middle = unpackHalf2x16(instance.highlight_and_highlight_at_middle);
+        V2 highlight_softness_and_highlight_height = unpackHalf2x16(instance.highlight_softness_and_highlight_height);
+        V2 glow_start_and_rim = unpackHalf2x16(instance.glow_start_and_rim);
+        V2 inner_shadow_and_inner_shadow_from_sides = unpackHalf2x16(instance.inner_shadow_and_inner_shadow_from_sides);
+        V2 inner_shadow_size_and_bottom_light = unpackHalf2x16(instance.inner_shadow_size_and_bottom_light);
+        V2 bottom_light_size_and_border = unpackHalf2x16(instance.bottom_light_size_and_border);
+        V2 border_width_and_border_side_blend = unpackHalf2x16(instance.border_width_and_border_side_blend);
+        V2 shadow_and_coloured_shadow = unpackHalf2x16(instance.shadow_and_coloured_shadow);
+        V2 bottom_point_height = unpackHalf2x16(instance.bottom_point_height);
+        return (Material){
+            .position = gpu.transform * (V4){ mix(instance.rectangle.xy, instance.rectangle.zw, gpu.uv), 0.0, 1.0 },
+            .box = instance.rectangle + (V4){ margin, margin, -margin, -margin },
+            .corner_radii = instance.corner_radii,
+            .rounded_clip = instance.rounded_clip,
+            .border_top_color = oklab_from_packed(instance.border_top_color),
+            .border_bottom_color = oklab_from_packed(instance.border_bottom_color),
+            .glow_color = oklab_from_packed(instance.glow_color),
+            .base_color = oklab_from_packed(instance.base_color).xyz,
+            .scale = instance.scale,
+            .rounded_clip_radius = instance.rounded_clip_radius,
+            .flags = instance.flags,
+            .transparency = transparency_and_background_blur.x,
+            .background_blur = transparency_and_background_blur.y,
+            .highlight = highlight_and_highlight_at_middle.x,
+            .highlight_at_middle = highlight_and_highlight_at_middle.y,
+            .highlight_softness = highlight_softness_and_highlight_height.x,
+            .highlight_height = highlight_softness_and_highlight_height.y,
+            .glow_start = glow_start_and_rim.x,
+            .rim = glow_start_and_rim.y,
+            .inner_shadow = inner_shadow_and_inner_shadow_from_sides.x,
+            .inner_shadow_from_sides = inner_shadow_and_inner_shadow_from_sides.y,
+            .inner_shadow_size = inner_shadow_size_and_bottom_light.x,
+            .bottom_light = inner_shadow_size_and_bottom_light.y,
+            .bottom_light_size = bottom_light_size_and_border.x,
+            .border = bottom_light_size_and_border.y,
+            .border_width = border_width_and_border_side_blend.x,
+            .border_side_blend = border_width_and_border_side_blend.y,
+            .shadow = shadow_and_coloured_shadow.x,
+            .coloured_shadow = shadow_and_coloured_shadow.y,
+            .bottom_point_height = bottom_point_height.x,
+        };
+    }
+
+    V4 material_fragment(Material varyings, Material_Arguments arguments) {
+        Material material = varyings;
+        bool is_lit_from_left = (material.flags & Material_Flag_LIT_FROM_LEFT) != 0;
+        V2 position = material.position.xy - 0.5 * (material.box.xy + material.box.zw);
+        V2 lit_position = is_lit_from_left ? position.yx : position;
+        V2 half_size = 0.5 * (material.box.zw - material.box.xy);
+        V2 lit_half_size = is_lit_from_left ? half_size.yx : half_size;
+        V4 radii = material.corner_radii;
+        Material_Point point = (Material_Point){
+            .pixel = material.position.xy,
+            .position = position,
+            .half_size = half_size,
+            .lit_position = lit_position,
+            .lit_half_size = lit_half_size,
+            .lit_fraction = clamp((lit_position.y + lit_half_size.y) / (2.0 * lit_half_size.y), 0.0, 1.0),
+            .edge_distance = shape_distance(material, position, half_size),
+            .corner_radius = min(max(max(radii.x, radii.y), max(radii.z, radii.w)), min(half_size.x, half_size.y)),
+            .scale = material.scale,
+            .base_color = material.base_color,
+            .background_area = arguments.background_area,
+            .background_blur_level_count = arguments.background_blur_level_count,
+            .is_pressed = (material.flags & Material_Flag_IS_PRESSED) != 0,
+            .theme_is_dark = (material.flags & Material_Flag_THEME_IS_DARK) != 0,
+        };
+
+        f32 shape_coverage = edge_coverage(point.edge_distance);
+        V4 painted = (V4)0.0;
+        if (shape_coverage < 1.0) {
+            f32 scale = point.scale;
+            if (material.coloured_shadow > 0.0) {
+                V2 offset = (V2){ 0.0, 3.0 * scale };
+                f32 shadow_distance = shape_distance(material, position - offset, half_size - (V2){ 2.0 * scale, scale });
+                f32 amount = material.coloured_shadow * (point.is_pressed ? 0.10 : 0.22);
+                painted = paint(painted, darken(point.base_color, 0.25), amount * edge_coverage_soft(shadow_distance, 5.0 * scale));
+            }
+            f32 contact_shadow_distance = shape_distance(material, position - (V2){ 0.0, 0.55 * scale }, half_size);
+            painted = paint(painted, (V3)0.0, material.shadow * 0.16 * edge_coverage_soft(contact_shadow_distance, 0.25 * scale));
+        }
+        if (shape_coverage > 0.0) {
+            V3 color = material_color(material, point, arguments.background, arguments.background_blurred_odd, arguments.background_blurred_even);
+            painted = paint(painted, color, shape_coverage);
+        }
+
+        f32 clip_coverage = 1.0;
+        if (material.rounded_clip_radius > 0.0) {
+            f32 square_corners = (f32)(material.flags >> MATERIAL_CLIP_SQUARE_CORNERS_SHIFT);
+            clip_coverage = rounded_clip_coverage(point.pixel, material.rounded_clip, material.rounded_clip_radius, square_corners);
+        }
+        V3 oklab = painted.rgb / max(painted.a, 0.0001);
+        f32 dither = (interleaved_gradient_noise(point.pixel) - 0.5) / 255.0;
+        f32 alpha = painted.a * clip_coverage;
+        f32 dithered_alpha = clamp(alpha + dither * clamp(alpha * 255.0, 0.0, 1.0), 0.0, 1.0);
+        return (V4){ (srgb_from_oklab(oklab) + dither) * dithered_alpha, dithered_alpha };
+    }
+)
+
+META(shader_code
+    V3 material_color_2013(Material material, Material_Point point, GPU_Texture_Id background, GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even) {
+        V3 color = color_with_glow(point.base_color, material, point);
+        color = color_with_inner_shadow(color, material, point);
+        if (point.is_pressed) color = darken(color, 0.17);
+        color = color_with_highlight(color, material, point);
+        return color_with_border(color, material, point);
+    }
+)
+META(vertex_shader = material_vertex, fragment_shader = material_fragment, material_color = material_color_2013)
+extern const GPU_Shader shader_material_2013;
 
 static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
     .colors_light = {
@@ -1015,16 +1347,13 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
         .textured_highlight_below_color = 0xffffff1f, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
     },
     .style = {
-        .material_color_function = STRING_LITERAL_CONSTANT(STRINGIFY(
-            vec3 material_color(Material material, Material_Point point) {
-                vec3 color = color_with_glow(point.base_color, material, point);
-                color = color_with_inner_shadow(color, material, point);
-                if (point.is_pressed) color = darken(color, 0.17);
-                color = color_with_highlight(color, material, point);
-                return color_with_border(color, material, point);
-            }
-        )),
+        .material_shader = &shader_material_2013,
         .tones = {
+            [Base_UI_Color_NONE] = {0},
+            [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXT_STRONG] = { .position = 1.f },
             [Base_UI_Color_BEZEL_GRADIENT_BORDER] = { .position = 0.2345f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_BEZEL_GRADIENT] = { .position = 0.4228f, .ink = Base_UI_Ink_CONTROL },
@@ -1129,9 +1458,9 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             [Base_UI_Color_WINDOW_TITLE_BAR_LINE] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_WINDOW_TITLE] = { .position = 0.5544f },
             [Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] = { .position = 0.09f, .chroma = 1.f, .tint = Base_UI_Tint_SIGNAL, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT + 0] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_FLAT] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] = { .position = 0.1108f, .chroma = 0.981f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR + 0] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_SEPARATOR] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE] = { .position = -0.2550f, .chroma = 0.577f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_BORDER] = { .position = 0.2724f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT] = { .position = 1.f },
@@ -1149,14 +1478,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             [Base_UI_Color_HELP_TAG_TEXT] = { .position = 1.f },
             [Base_UI_Color_HELP_TAG_BORDER] = { .position = 0.1668f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_HELP_TAG_SHADOW] = { .position = 1.f, .transparency = 0.8f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG] = { .position = -0.1464f, .chroma = 0.607f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_TOP] = { .position = 0.1934f, .chroma = 0.293f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_BOTTOM] = { .position = 0.2505f, .chroma = 0.317f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] = { .position = 1.f, .transparency = 0.42f, .ink = Base_UI_Ink_WHITE },
             [Base_UI_Color_INDICATOR_BORDER_TOP] = { .position = 0.2482f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_BORDER_BOTTOM] = { .position = 0.3248f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] = { .position = 0.3726f, .chroma = 0.164f, .ink = Base_UI_Ink_BLACK },
@@ -1165,41 +1486,73 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             [Base_UI_Color_TEXTURED_BOTTOM] = { .position = 0.2016f, .is_chrome = true, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_TEXTURED_BORDER] = { .position = 0.4376f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_SEGMENT_DIVIDER] = { .position = 0.2311f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_GLOW] = { .position = 0.655f, .chroma = 0.4f, .hue_offset = 9.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR] = { .position = 0.0872f, .chroma = 0.834f, .hue_offset = -5.8f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SELECTION] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+        },
+        .material_tones = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.1464f, .chroma = 0.607f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1934f, .chroma = 0.293f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2505f, .chroma = 0.317f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.42f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0872f, .chroma = 0.834f, .hue_offset = -5.8f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.655f, .chroma = 0.4f, .hue_offset = 9.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SELECTION] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_PANEL] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_MENU] = {
+                [Base_UI_Material_Color_BASE] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
         },
         .materials = {
-            .control_plain = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
                 .corner_radius = 4.f,
                 .highlight = 1.57f,
                 .highlight_at_middle = 0.29f,
@@ -1209,7 +1562,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
                 .border_width = 0.56f,
                 .shadow = 1.55f,
             },
-            .control_strong = {
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
                 .highlight = 0.5652f,
                 .highlight_at_middle = 0.1044f,
                 .highlight_height = 0.5f,
@@ -1218,7 +1571,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
                 .border_width = 0.56f,
                 .shadow = 1.55f,
             },
-            .scroll_bar = {
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
                 .highlight = 0.41f,
                 .highlight_at_middle = 0.55f,
                 .highlight_is_inset = true,
@@ -1227,7 +1580,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
                 .border_width = 0.97f,
                 .shadow = 1.4f,
             },
-            .inset = {
+            [Base_UI_Material_Kind_INSET] = {
                 .inner_shadow = 0.34f,
                 .inner_shadow_from_sides = 0.27f,
                 .inner_shadow_size = 2.26f,
@@ -1236,7 +1589,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
                 .border = 1.f,
                 .border_width = 0.51f,
             },
-            .textured_inset = {
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
                 .inner_shadow = 0.21f,
                 .inner_shadow_from_sides = 0.59f,
                 .inner_shadow_size = 2.23f,
@@ -1245,14 +1598,14 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
                 .border = 1.f,
                 .border_width = 0.8f,
             },
-            .selection = {
+            [Base_UI_Material_Kind_SELECTION] = {
                 .highlight = 0.27f,
                 .highlight_height = 1.f,
                 .border = 1.f,
                 .border_width = 1.f,
                 .border_is_horizontal_only = true,
             },
-            .panel = {
+            [Base_UI_Material_Kind_PANEL] = {
                 .inner_shadow = 0.27f,
                 .inner_shadow_from_sides = 0.08f,
                 .inner_shadow_size = 1.45f,
@@ -1261,14 +1614,15 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
                 .border_sides_are_constant = true,
                 .border_side_blend = 0.5f,
             },
-            .scroll_trough = {
+            [Base_UI_Material_Kind_MENU] = {0},
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
                 .inner_shadow = 0.23f,
                 .inner_shadow_from_sides = 1.f,
                 .inner_shadow_size = 3.4f,
                 .bottom_light = -0.11f,
                 .bottom_light_size = 0.56f,
             },
-            .scroll_arrow = {
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
                 .highlight = 0.41f,
                 .highlight_at_middle = 1.2f,
                 .highlight_height = 0.45f,
@@ -1445,6 +1799,23 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
     },
 };
 
+META(shader_code
+    V3 material_color_default(Material material, Material_Point point, GPU_Texture_Id background, GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even) {
+        V3 color = color_with_glow(point.base_color, material, point);
+        color = color_with_inner_shadow(color, material, point);
+        if (point.is_pressed) color = darken(color, 0.17);
+        color = color_with_highlight(color, material, point);
+        color = color_with_border(color, material, point);
+        if (material.rim > 0.0) {
+            f32 light_theme_only = point.theme_is_dark ? 0.0 : 1.0;
+            color = color_with_rim(color, material, point, edge_normal(material, point), light_theme_only, light_theme_only);
+        }
+        return color;
+    }
+)
+META(vertex_shader = material_vertex, fragment_shader = material_fragment, material_color = material_color_default)
+extern const GPU_Shader shader_material_default;
+
 static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
     .colors_light = {
         .background_color = 0xe4e4e6ff,
@@ -1467,20 +1838,14 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
         .textured_highlight_below_color = 0xffffff1f, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
     },
     .style = {
-        .material_color_function = STRING_LITERAL_CONSTANT(STRINGIFY(
-            vec3 material_color(Material material, Material_Point point) {
-                float light_theme_only = point.theme_is_dark ? 0.0 : 1.0;
-                vec3 color = color_with_glow(point.base_color, material, point);
-                color = color_with_inner_shadow(color, material, point);
-                if (point.is_pressed) color = darken(color, 0.17);
-                color = color_with_highlight(color, material, point);
-                color = color_with_border(color, material, point);
-                if (material.rim > 0.0) color = color_with_rim(color, material, point, edge_normal(point), light_theme_only, light_theme_only);
-                return color;
-            }
-        )),
+        .material_shader = &shader_material_default,
         .text_contrast_picks_side = true,
         .tones = {
+            [Base_UI_Color_NONE] = {0},
+            [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXT_STRONG] = { .position = 1.f },
             [Base_UI_Color_BEZEL_GRADIENT_BORDER] = { .position = 0.2345f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_BEZEL_GRADIENT] = { .position = 0.4228f, .ink = Base_UI_Ink_CONTROL },
@@ -1585,9 +1950,9 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             [Base_UI_Color_WINDOW_TITLE_BAR_LINE] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_WINDOW_TITLE] = { .position = 0.5544f },
             [Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] = { .position = 0.09f, .chroma = 1.f, .tint = Base_UI_Tint_SIGNAL, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT + 0] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_FLAT] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] = { .position = 0.1108f, .chroma = 0.981f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR + 0] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_SEPARATOR] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE] = { .position = -0.2550f, .chroma = 0.577f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_BORDER] = { .position = 0.2724f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT] = { .position = 1.f },
@@ -1605,14 +1970,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             [Base_UI_Color_HELP_TAG_TEXT] = { .position = 1.f },
             [Base_UI_Color_HELP_TAG_BORDER] = { .position = 0.1668f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_HELP_TAG_SHADOW] = { .position = 1.f, .transparency = 0.8f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG] = { .position = -0.01f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_TOP] = { .position = 0.11f, .chroma = 0.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_BOTTOM] = { .position = 0.14f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_GLOW] = { .position = 1.f, .transparency = 0.72f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] = { .position = 1.f, .transparency = 0.7f, .ink = Base_UI_Ink_WHITE },
             [Base_UI_Color_INDICATOR_BORDER_TOP] = { .position = 0.2482f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_BORDER_BOTTOM] = { .position = 0.3248f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] = { .position = 0.3726f, .chroma = 0.164f, .ink = Base_UI_Ink_BLACK },
@@ -1621,41 +1978,73 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             [Base_UI_Color_TEXTURED_BOTTOM] = { .position = 0.2016f, .is_chrome = true, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_TEXTURED_BORDER] = { .position = 0.4376f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_SEGMENT_DIVIDER] = { .position = 0.2311f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_GLOW] = { .position = 0.475f, .chroma = 0.554f, .hue_offset = 3.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR] = { .position = 0.0304f, .chroma = 0.87f, .hue_offset = -5.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SELECTION] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+        },
+        .material_tones = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.72f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.01f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.11f, .chroma = 0.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.14f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.7f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0304f, .chroma = 0.87f, .hue_offset = -5.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.475f, .chroma = 0.554f, .hue_offset = 3.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SELECTION] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_PANEL] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_MENU] = {
+                [Base_UI_Material_Color_BASE] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
         },
         .materials = {
-            .control_plain = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
                 .corner_radius = 5.5f,
                 .highlight = 0.3f,
                 .highlight_softness = 0.2f,
@@ -1668,7 +2057,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .shadow = 0.8f,
                 .coloured_shadow = 0.45f,
             },
-            .control_strong = {
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
                 .highlight = 0.21f,
                 .highlight_softness = 0.2f,
                 .highlight_is_inset = true,
@@ -1680,7 +2069,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .shadow = 0.8f,
                 .coloured_shadow = 0.45f,
             },
-            .scroll_bar = {
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
                 .highlight = 0.25f,
                 .highlight_softness = 1.f,
                 .highlight_is_inset = true,
@@ -1690,7 +2079,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .border_width = 0.7f,
                 .shadow = 1.f,
             },
-            .inset = {
+            [Base_UI_Material_Kind_INSET] = {
                 .inner_shadow = 0.34f,
                 .inner_shadow_from_sides = 0.27f,
                 .inner_shadow_size = 2.26f,
@@ -1699,7 +2088,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .border = 1.f,
                 .border_width = 0.51f,
             },
-            .textured_inset = {
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
                 .inner_shadow = 0.21f,
                 .inner_shadow_from_sides = 0.59f,
                 .inner_shadow_size = 2.23f,
@@ -1708,7 +2097,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .border = 1.f,
                 .border_width = 0.8f,
             },
-            .selection = {
+            [Base_UI_Material_Kind_SELECTION] = {
                 .highlight = 0.15f,
                 .highlight_softness = 1.f,
                 .highlight_height = 1.f,
@@ -1717,7 +2106,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .border_width = 1.f,
                 .border_is_horizontal_only = true,
             },
-            .panel = {
+            [Base_UI_Material_Kind_PANEL] = {
                 .inner_shadow = 0.27f,
                 .inner_shadow_from_sides = 0.08f,
                 .inner_shadow_size = 1.45f,
@@ -1726,14 +2115,15 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
                 .border_sides_are_constant = true,
                 .border_side_blend = 0.5f,
             },
-            .scroll_trough = {
+            [Base_UI_Material_Kind_MENU] = {0},
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
                 .inner_shadow = 0.23f,
                 .inner_shadow_from_sides = 1.f,
                 .inner_shadow_size = 3.4f,
                 .bottom_light = -0.11f,
                 .bottom_light_size = 0.56f,
             },
-            .scroll_arrow = {
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
                 .highlight = 0.41f,
                 .highlight_at_middle = 1.2f,
                 .highlight_height = 0.45f,
@@ -1933,20 +2323,14 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
         .textured_highlight_below_color = 0xffffff1f, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
     },
     .style = {
-        .material_color_function = STRING_LITERAL_CONSTANT(STRINGIFY(
-            vec3 material_color(Material material, Material_Point point) {
-                float light_theme_only = point.theme_is_dark ? 0.0 : 1.0;
-                vec3 color = color_with_glow(point.base_color, material, point);
-                color = color_with_inner_shadow(color, material, point);
-                if (point.is_pressed) color = darken(color, 0.17);
-                color = color_with_highlight(color, material, point);
-                color = color_with_border(color, material, point);
-                if (material.rim > 0.0) color = color_with_rim(color, material, point, edge_normal(point), light_theme_only, light_theme_only);
-                return color;
-            }
-        )),
+        .material_shader = &shader_material_default,
         .text_contrast_picks_side = true,
         .tones = {
+            [Base_UI_Color_NONE] = {0},
+            [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXT_STRONG] = { .position = 1.f },
             [Base_UI_Color_BEZEL_GRADIENT_BORDER] = { .position = 0.2345f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_BEZEL_GRADIENT] = { .position = 0.4228f, .ink = Base_UI_Ink_CONTROL },
@@ -2051,9 +2435,9 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
             [Base_UI_Color_WINDOW_TITLE_BAR_LINE] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_WINDOW_TITLE] = { .position = 0.5544f },
             [Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] = { .position = 0.09f, .chroma = 1.f, .tint = Base_UI_Tint_SIGNAL, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT + 0] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_FLAT] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] = { .position = 0.1108f, .chroma = 0.981f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR + 0] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_SEPARATOR] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE] = { .position = -0.2550f, .chroma = 0.577f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_BORDER] = { .position = 0.2724f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT] = { .position = 1.f },
@@ -2071,14 +2455,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
             [Base_UI_Color_HELP_TAG_TEXT] = { .position = 1.f },
             [Base_UI_Color_HELP_TAG_BORDER] = { .position = 0.1668f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_HELP_TAG_SHADOW] = { .position = 1.f, .transparency = 0.8f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG] = { .position = -0.01f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_TOP] = { .position = 0.11f, .chroma = 0.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_BOTTOM] = { .position = 0.14f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_GLOW] = { .position = 1.f, .transparency = 0.72f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] = { .position = 1.f, .transparency = 0.7f, .ink = Base_UI_Ink_WHITE },
             [Base_UI_Color_INDICATOR_BORDER_TOP] = { .position = 0.2482f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_BORDER_BOTTOM] = { .position = 0.3248f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] = { .position = 0.3726f, .chroma = 0.164f, .ink = Base_UI_Ink_BLACK },
@@ -2087,41 +2463,73 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
             [Base_UI_Color_TEXTURED_BOTTOM] = { .position = 0.2016f, .is_chrome = true, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_TEXTURED_BORDER] = { .position = 0.4376f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_SEGMENT_DIVIDER] = { .position = 0.2311f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_GLOW] = { .position = 0.475f, .chroma = 0.554f, .hue_offset = 3.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR] = { .position = 0.0304f, .chroma = 0.87f, .hue_offset = -5.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SELECTION] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+        },
+        .material_tones = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.72f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.01f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.11f, .chroma = 0.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.14f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.7f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0304f, .chroma = 0.87f, .hue_offset = -5.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.475f, .chroma = 0.554f, .hue_offset = 3.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SELECTION] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_PANEL] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_MENU] = {
+                [Base_UI_Material_Color_BASE] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
         },
         .materials = {
-            .control_plain = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
                 .corner_radius = 8.f,
                 .highlight = 0.3f,
                 .highlight_softness = 0.2f,
@@ -2134,7 +2542,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .shadow = 0.8f,
                 .coloured_shadow = 0.45f,
             },
-            .control_strong = {
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
                 .highlight = 0.21f,
                 .highlight_softness = 0.2f,
                 .highlight_is_inset = true,
@@ -2146,7 +2554,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .shadow = 0.8f,
                 .coloured_shadow = 0.45f,
             },
-            .scroll_bar = {
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
                 .highlight = 0.25f,
                 .highlight_softness = 1.f,
                 .highlight_is_inset = true,
@@ -2156,7 +2564,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .border_width = 0.7f,
                 .shadow = 1.f,
             },
-            .inset = {
+            [Base_UI_Material_Kind_INSET] = {
                 .inner_shadow = 0.34f,
                 .inner_shadow_from_sides = 0.27f,
                 .inner_shadow_size = 2.26f,
@@ -2165,7 +2573,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .border = 1.f,
                 .border_width = 0.51f,
             },
-            .textured_inset = {
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
                 .inner_shadow = 0.21f,
                 .inner_shadow_from_sides = 0.59f,
                 .inner_shadow_size = 2.23f,
@@ -2174,7 +2582,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .border = 1.f,
                 .border_width = 0.8f,
             },
-            .selection = {
+            [Base_UI_Material_Kind_SELECTION] = {
                 .highlight = 0.15f,
                 .highlight_softness = 1.f,
                 .highlight_height = 1.f,
@@ -2183,7 +2591,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .border_width = 1.f,
                 .border_is_horizontal_only = true,
             },
-            .panel = {
+            [Base_UI_Material_Kind_PANEL] = {
                 .inner_shadow = 0.27f,
                 .inner_shadow_from_sides = 0.08f,
                 .inner_shadow_size = 1.45f,
@@ -2192,14 +2600,15 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
                 .border_sides_are_constant = true,
                 .border_side_blend = 0.5f,
             },
-            .scroll_trough = {
+            [Base_UI_Material_Kind_MENU] = {0},
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
                 .inner_shadow = 0.23f,
                 .inner_shadow_from_sides = 1.f,
                 .inner_shadow_size = 3.4f,
                 .bottom_light = -0.11f,
                 .bottom_light_size = 0.56f,
             },
-            .scroll_arrow = {
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
                 .highlight = 0.41f,
                 .highlight_at_middle = 1.2f,
                 .highlight_height = 0.45f,
@@ -2378,6 +2787,18 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
     },
 };
 
+META(shader_code
+    V3 material_color_2009(Material material, Material_Point point, GPU_Texture_Id background, GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even) {
+        V3 color = color_with_glow(point.base_color, material, point);
+        color = color_with_inner_shadow(color, material, point);
+        if (point.is_pressed) color = darken(color, 0.17);
+        color = color_with_highlight(color, material, point);
+        return color_with_border(color, material, point);
+    }
+)
+META(vertex_shader = material_vertex, fragment_shader = material_fragment, material_color = material_color_2009)
+extern const GPU_Shader shader_material_2009;
+
 static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
     .colors_light = {
         .background_color = 0xecececff,
@@ -2400,16 +2821,13 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
         .textured_highlight_below_color = 0, .textured_highlight_top_color = 0xffffff45, .material_highlight_top_color = 0,
     },
     .style = {
-        .material_color_function = STRING_LITERAL_CONSTANT(STRINGIFY(
-            vec3 material_color(Material material, Material_Point point) {
-                vec3 color = color_with_glow(point.base_color, material, point);
-                color = color_with_inner_shadow(color, material, point);
-                if (point.is_pressed) color = darken(color, 0.17);
-                color = color_with_highlight(color, material, point);
-                return color_with_border(color, material, point);
-            }
-        )),
+        .material_shader = &shader_material_2009,
         .tones = {
+            [Base_UI_Color_NONE] = {0},
+            [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXT_STRONG] = { .position = 1.f },
             [Base_UI_Color_BEZEL_GRADIENT_BORDER] = { .position = 0.2345f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_BEZEL_GRADIENT] = { .position = 0.4228f, .ink = Base_UI_Ink_CONTROL },
@@ -2514,9 +2932,9 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             [Base_UI_Color_WINDOW_TITLE_BAR_LINE] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_WINDOW_TITLE] = { .position = 0.5544f },
             [Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] = { .position = 0.09f, .chroma = 1.f, .tint = Base_UI_Tint_SIGNAL, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT + 0] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_FLAT] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] = { .position = 0.1108f, .chroma = 0.981f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR + 0] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
+            [Base_UI_Color_LIST_SELECTION_SEPARATOR] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE] = { .position = -0.0051f, .chroma = 0.678f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_BORDER] = { .position = 0.2724f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT] = { .position = 1.f },
@@ -2534,14 +2952,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             [Base_UI_Color_HELP_TAG_TEXT] = { .position = 1.f },
             [Base_UI_Color_HELP_TAG_BORDER] = { .position = 0.1668f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_HELP_TAG_SHADOW] = { .position = 1.f, .transparency = 0.8f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG] = { .position = -0.1638f, .chroma = 0.476f, .hue_offset = -7.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN] = { .position = 0.1233f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_TOP] = { .position = 0.4966f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_BOTTOM] = { .position = 0.4966f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_TOP] = { .position = 0.4921f, .chroma = 1.097f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_BOTTOM] = { .position = 0.4777f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] = { .position = 0.809f, .chroma = 0.244f, .hue_offset = 4.2f, .transparency = 0.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
             [Base_UI_Color_INDICATOR_BORDER_TOP] = { .position = 0.3532f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_BORDER_BOTTOM] = { .position = 0.4739f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] = { .position = 0.3935f, .chroma = 0.891f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
@@ -2550,41 +2960,73 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             [Base_UI_Color_TEXTURED_BOTTOM] = { .position = 0.2174f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_TEXTURED_BORDER] = { .position = 0.5614f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_SEGMENT_DIVIDER] = { .position = 0.5349f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_GLOW] = { .position = 0.655f, .chroma = 0.4f, .hue_offset = 9.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR] = { .position = 0.0872f, .chroma = 0.834f, .hue_offset = -5.8f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET] = { .position = -0.1638f, .chroma = 0.476f, .hue_offset = -7.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_TOP] = { .position = 0.4921f, .chroma = 1.097f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_BOTTOM] = { .position = 0.4777f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_GLOW] = { .position = 0.78f, .chroma = 0.261f, .hue_offset = 1.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SELECTION] = { .position = 0.1703f, .chroma = 1.408f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_TOP] = { .position = 0.0443f, .chroma = 1.018f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_BOTTOM] = { .position = 0.2273f, .chroma = 1.432f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_TOP] = { .position = 0.214f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+        },
+        .material_tones = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.1233f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.4966f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.4966f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.1638f, .chroma = 0.476f, .hue_offset = -7.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.4921f, .chroma = 1.097f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.4777f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.809f, .chroma = 0.244f, .hue_offset = 4.2f, .transparency = 0.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0872f, .chroma = 0.834f, .hue_offset = -5.8f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.655f, .chroma = 0.4f, .hue_offset = 9.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.1638f, .chroma = 0.476f, .hue_offset = -7.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.4921f, .chroma = 1.097f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.4777f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.78f, .chroma = 0.261f, .hue_offset = 1.1f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SELECTION] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.1703f, .chroma = 1.408f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.0443f, .chroma = 1.018f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2273f, .chroma = 1.432f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_PANEL] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.214f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_MENU] = {
+                [Base_UI_Material_Color_BASE] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
         },
         .materials = {
-            .control_plain = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
                 .highlight = 1.1f,
                 .highlight_at_middle = 0.52f,
                 .highlight_is_inset = true,
@@ -2593,7 +3035,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
                 .border_width = 0.6f,
                 .shadow = 2.45f,
             },
-            .control_strong = {
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
                 .highlight = 0.55f,
                 .highlight_at_middle = 0.26f,
                 .highlight_is_inset = true,
@@ -2603,7 +3045,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
                 .border_width = 0.6f,
                 .shadow = 2.45f,
             },
-            .scroll_bar = {
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
                 .highlight = 0.41f,
                 .highlight_at_middle = 0.55f,
                 .highlight_is_inset = true,
@@ -2612,7 +3054,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
                 .border_width = 0.97f,
                 .shadow = 1.4f,
             },
-            .inset = {
+            [Base_UI_Material_Kind_INSET] = {
                 .highlight = 0.55f,
                 .highlight_at_middle = 0.26f,
                 .highlight_is_inset = true,
@@ -2623,7 +3065,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
                 .glow_start = 0.41f,
                 .coloured_shadow = 0,
             },
-            .textured_inset = {
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
                 .inner_shadow = 0.21f,
                 .inner_shadow_from_sides = 0.59f,
                 .inner_shadow_size = 2.23f,
@@ -2632,14 +3074,14 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
                 .border = 1.f,
                 .border_width = 0.8f,
             },
-            .selection = {
+            [Base_UI_Material_Kind_SELECTION] = {
                 .highlight = 0.28f,
                 .highlight_height = 1.f,
                 .border = 1.f,
                 .border_width = 1.f,
                 .border_is_horizontal_only = true,
             },
-            .panel = {
+            [Base_UI_Material_Kind_PANEL] = {
                 .inner_shadow = 0.67f,
                 .inner_shadow_from_sides = 0.1f,
                 .inner_shadow_size = 0.83f,
@@ -2648,14 +3090,15 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
                 .border_sides_are_constant = true,
                 .border_side_blend = 0.6f,
             },
-            .scroll_trough = {
+            [Base_UI_Material_Kind_MENU] = {0},
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
                 .inner_shadow = 0.23f,
                 .inner_shadow_from_sides = 1.f,
                 .inner_shadow_size = 3.4f,
                 .bottom_light = -0.11f,
                 .bottom_light_size = 0.56f,
             },
-            .scroll_arrow = {
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
                 .highlight = 0.41f,
                 .highlight_at_middle = 1.2f,
                 .highlight_height = 0.45f,
@@ -2833,6 +3276,52 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
     },
 };
 
+META(shader_code
+    V2 blur_level_size(V4 area, i32 level) {
+        return ceil((area.zw - area.xy) / exp2((f32)(level)));
+    }
+
+    V3 blur_level_tap(GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even, i32 level, V2 atlas_pixel) {
+        if (level == 2 || level == 4) return texture(background_blurred_even, atlas_pixel / (V2)textureSize(background_blurred_even, 0)).rgb;
+        return texture(background_blurred_odd, atlas_pixel / (V2)textureSize(background_blurred_odd, 0)).rgb;
+    }
+
+    V3 blur_level(GPU_Texture_Id background, GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even, V4 area, i32 level, V2 window_pixel) {
+        if (level == 0) return texture(background, (window_pixel - area.xy) / (V2)textureSize(background, 0)).rgb;
+        f32 gap = 8.0;
+        f32 offset = 0.0;
+        if (level >= 3) offset = blur_level_size(area, level - 2).x + gap;
+        if (level == 5) offset += blur_level_size(area, 1).x + gap;
+        V2 q = clamp((window_pixel - area.xy) / exp2((f32)(level)), (V2)1.5, max(blur_level_size(area, level) - 1.5, (V2)1.5));
+        q.x += offset;
+        V3 sum = 2.0 * (blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ -0.5, -0.5 }) + blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ 0.5, -0.5 }) + blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ -0.5, 0.5 }) + blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ 0.5, 0.5 }));
+        sum += blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ -1.0, 0.0 }) + blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ 1.0, 0.0 }) + blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ 0.0, -1.0 }) + blur_level_tap(background_blurred_odd, background_blurred_even, level, q + (V2){ 0.0, 1.0 });
+        return sum / 12.0;
+    }
+
+    V3 material_color_2019(Material material, Material_Point point, GPU_Texture_Id background, GPU_Texture_Id background_blurred_odd, GPU_Texture_Id background_blurred_even) {
+        V3 color = point.base_color;
+        if (material.transparency > 0.0) {
+            f32 blur_radius = material.background_blur * point.scale;
+            f32 level = clamp(log2(max(blur_radius, 1.0) / 1.2), 0.0, (f32)(point.background_blur_level_count));
+            i32 lower = (i32)(floor(level));
+            V3 lower_color = blur_level(background, background_blurred_odd, background_blurred_even, point.background_area, lower, point.pixel);
+            i32 upper = min(lower + 1, point.background_blur_level_count);
+            V3 upper_color = blur_level(background, background_blurred_odd, background_blurred_even, point.background_area, upper, point.pixel);
+            V3 behind = oklab_from_srgb(mix(lower_color, upper_color, level - (f32)(lower)));
+            behind.yz *= 1.12;
+            behind = lighten(behind, 0.5);
+            behind.x *= mix(0.95, 1.04, point.lit_fraction);
+            color = mix(color, behind, material.transparency);
+        }
+        if (point.is_pressed) color = darken(color, 0.17);
+        color = color_with_highlight(color, material, point);
+        return color_with_border(color, material, point);
+    }
+)
+META(vertex_shader = material_vertex, fragment_shader = material_fragment, material_color = material_color_2019)
+extern const GPU_Shader shader_material_2019;
+
 static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
     .colors_light = {
         .background_color = 0xecececff,
@@ -2855,52 +3344,13 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
         .textured_highlight_below_color = 0, .textured_highlight_top_color = 0xffffff45, .material_highlight_top_color = 0xffffff45,
     },
     .style = {
-        .material_color_function = STRING_LITERAL_CONSTANT(STRINGIFY(
-            vec2 blur_level_size(int level) {
-                return ceil(vec2(textureSize(gpu_texture_0, 0)) / exp2(float(level)));
-            }
-            vec2 blur_level_offset(int level) {
-                float gap = 8.0;
-                vec2 offset = vec2(0.0);
-                if (level == 3) offset.x = blur_level_size(1).x + gap;
-                if (level == 4) offset.x = blur_level_size(2).x + gap;
-                if (level == 5) offset.x = blur_level_size(1).x + blur_level_size(3).x + 2.0 * gap;
-                return offset;
-            }
-            vec3 blur_level_tap(int level, vec2 atlas_pixel) {
-                vec2 uv = atlas_pixel / vec2(textureSize(gpu_texture_0, 0));
-                return level == 1 || level == 3 || level == 5 ? texture(gpu_texture_1, uv).rgb : texture(gpu_texture_2, uv).rgb;
-            }
-            vec3 blur_level(int level, vec2 window_pixel) {
-                if (level == 0) return texture(gpu_texture_0, window_pixel / vec2(textureSize(gpu_texture_0, 0))).rgb;
-                vec2 size = blur_level_size(level);
-                vec2 q = clamp(window_pixel / exp2(float(level)), vec2(1.5), size - 1.5) + blur_level_offset(level);
-                vec3 sum = 2.0 * (blur_level_tap(level, q + vec2(-0.5, -0.5)) + blur_level_tap(level, q + vec2(0.5, -0.5)) + blur_level_tap(level, q + vec2(-0.5, 0.5)) + blur_level_tap(level, q + vec2(0.5, 0.5)));
-                sum += blur_level_tap(level, q + vec2(-1.0, 0.0)) + blur_level_tap(level, q + vec2(1.0, 0.0)) + blur_level_tap(level, q + vec2(0.0, -1.0)) + blur_level_tap(level, q + vec2(0.0, 1.0));
-                return sum / 12.0;
-            }
-            vec3 background_color_blurred(vec2 window_pixel, float radius) {
-                float level = clamp(log2(max(radius, 1.0) / 1.2), 0.0, 5.0);
-                int lower = int(floor(level));
-                int upper = min(lower + 1, 5);
-                return oklab_from_srgb(mix(blur_level(lower, window_pixel), blur_level(upper, window_pixel), level - float(lower)));
-            }
-
-            vec3 material_color(Material material, Material_Point point) {
-                vec3 color = point.base_color;
-                if (material.transparency > 0.0) {
-                    vec3 behind = background_color_blurred(point.pixel, material.background_blur * point.scale);
-                    behind.yz *= 1.12;
-                    behind = lighten(behind, 0.5);
-                    behind.x *= mix(0.95, 1.04, point.lit_fraction);
-                    color = mix(color, behind, material.transparency);
-                }
-                if (point.is_pressed) color = darken(color, 0.17);
-                color = color_with_highlight(color, material, point);
-                return color_with_border(color, material, point);
-            }
-        )),
+        .material_shader = &shader_material_2019,
         .tones = {
+            [Base_UI_Color_NONE] = {0},
+            [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
+            [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXT_STRONG] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
             [Base_UI_Color_BEZEL_GRADIENT_BORDER] = { .position = 0.3146f, .surface = Base_UI_Surface_CONTROL },
             [Base_UI_Color_BEZEL_GRADIENT] = { .position = -0.0414f, .ink = Base_UI_Ink_BLACK },
@@ -3005,9 +3455,9 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             [Base_UI_Color_WINDOW_TITLE_BAR_LINE] = { .position = 0.2716f, .surface = Base_UI_Surface_CONTENT, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_WINDOW_TITLE] = { .position = 0.7978f, .surface = Base_UI_Surface_CONTROL },
             [Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] = { .position = 0.09f, .chroma = 1.f, .tint = Base_UI_Tint_SIGNAL, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT + 0] = { .position = -0.8539f, .ink = Base_UI_Ink_CONTENT },
+            [Base_UI_Color_LIST_SELECTION_FLAT] = { .position = -0.8539f, .ink = Base_UI_Ink_CONTENT },
             [Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR + 0] = { .position = -0.8539f, .ink = Base_UI_Ink_CONTENT },
+            [Base_UI_Color_LIST_SELECTION_SEPARATOR] = { .position = -0.8539f, .ink = Base_UI_Ink_CONTENT },
             [Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_BORDER] = { .position = 0.2039f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT] = { .position = 1.f },
@@ -3025,14 +3475,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             [Base_UI_Color_HELP_TAG_TEXT] = { .position = 1.f },
             [Base_UI_Color_HELP_TAG_BORDER] = { .position = -1.938f, .ink = Base_UI_Ink_CONTENT },
             [Base_UI_Color_HELP_TAG_SHADOW] = { .position = 1.f, .transparency = 0.8f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG] = { .position = -0.0356f, .chroma = 0.958f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN] = { .position = 1.f, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_TOP] = { .position = -0.6884f, .surface = Base_UI_Surface_ACCENT },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_BORDER_BOTTOM] = { .position = 0.2039f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_TOP] = { .position = 0.669f, .chroma = 0.713f, .surface = Base_UI_Surface_BLACK, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_BORDER_BOTTOM] = { .position = 0.0708f, .chroma = 1.039f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_CONTROL_PLAIN_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] = { .position = 1.f, .transparency = 0.42f, .ink = Base_UI_Ink_WHITE },
             [Base_UI_Color_INDICATOR_BORDER_TOP] = { .position = 0.2311f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_BORDER_BOTTOM] = { .position = 0.1702f, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] = { .position = 0.5191f, .chroma = 0.86f, .surface = Base_UI_Surface_CONTROL },
@@ -3041,41 +3483,73 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             [Base_UI_Color_TEXTURED_BOTTOM] = { .position = 0.0902f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
             [Base_UI_Color_TEXTURED_BORDER] = { .position = 0.2684f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
             [Base_UI_Color_SEGMENT_DIVIDER] = { .position = 0.0789f, .chroma = 0.005f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_GLOW] = { .position = 0.655f, .chroma = 0.4f, .hue_offset = 9.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR] = { .position = 0.4681f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP] = { .position = 0.4681f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_BOTTOM] = { .position = 0.4681f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_MATERIAL_INSET] = { .position = -0.0356f, .chroma = 0.958f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_TOP] = { .position = 0.669f, .chroma = 0.713f, .surface = Base_UI_Surface_BLACK, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_BORDER_BOTTOM] = { .position = 0.0708f, .chroma = 1.039f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_INSET_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED] = { .position = 0.6648f, .surface = Base_UI_Surface_CONTROL },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_TOP] = { .position = 0.6744f, .surface = Base_UI_Surface_CONTROL },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_BORDER_BOTTOM] = { .position = 0.723f, .surface = Base_UI_Surface_CONTROL },
-            [Base_UI_Color_MATERIAL_INSET_TEXTURED_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SELECTION] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_TOP] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_BORDER_BOTTOM] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SELECTION_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_PANEL] = { .position = 0.0766f },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_TOP] = { .position = -1.8287f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_PANEL_BORDER_BOTTOM] = { .position = -1.0692f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_PANEL_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU] = { .position = -0.0531f, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_MENU_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH] = { .position = -0.1235f, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MATERIAL_SCROLL_TROUGH_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW] = { .position = -0.1235f, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_TOP] = { .position = -0.2124f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_BORDER_BOTTOM] = { .position = -0.2124f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MATERIAL_SCROLL_ARROW_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+        },
+        .material_tones = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
+                [Base_UI_Material_Color_BASE] = { .position = 1.f, .ink = Base_UI_Ink_CONTROL },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = -0.6884f, .surface = Base_UI_Surface_ACCENT },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2039f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.0356f, .chroma = 0.958f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.669f, .chroma = 0.713f, .surface = Base_UI_Surface_BLACK, .ink = Base_UI_Ink_WHITE },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0708f, .chroma = 1.039f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.42f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_BAR] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.4681f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.4681f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.4681f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_ACCENT },
+                [Base_UI_Material_Color_GLOW] = { .position = 0.655f, .chroma = 0.4f, .hue_offset = 9.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.0356f, .chroma = 0.958f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.669f, .chroma = 0.713f, .surface = Base_UI_Surface_BLACK, .ink = Base_UI_Ink_WHITE },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0708f, .chroma = 1.039f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.6648f, .surface = Base_UI_Surface_CONTROL },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.6744f, .surface = Base_UI_Surface_CONTROL },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.723f, .surface = Base_UI_Surface_CONTROL },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SELECTION] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.1118f, .chroma = 0.873f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_PANEL] = {
+                [Base_UI_Material_Color_BASE] = { .position = 0.0766f },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = -1.8287f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = -1.0692f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_MENU] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.0531f, .ink = Base_UI_Ink_ACCENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+            },
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.1235f, .ink = Base_UI_Ink_ACCENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
+            },
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
+                [Base_UI_Material_Color_BASE] = { .position = -0.1235f, .ink = Base_UI_Ink_ACCENT },
+                [Base_UI_Material_Color_BORDER_TOP] = { .position = -0.2124f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = -0.2124f, .ink = Base_UI_Ink_CONTENT },
+                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
+            },
         },
         .materials = {
-            .control_plain = {
+            [Base_UI_Material_Kind_NONE] = {0},
+            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
                 .corner_radius = 4.f,
                 .highlight = 0.05f,
                 .highlight_softness = 1.f,
@@ -3084,7 +3558,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
                 .border_width = 0.5f,
                 .shadow = 0.3f,
             },
-            .control_strong = {
+            [Base_UI_Material_Kind_CONTROL_STRONG] = {
                 .highlight = 0.25f,
                 .highlight_softness = 1.f,
                 .highlight_height = 1.f,
@@ -3092,8 +3566,8 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
                 .border_width = 0.5f,
                 .shadow = 0.3f,
             },
-            .scroll_bar = {0},
-            .inset = {
+            [Base_UI_Material_Kind_SCROLL_BAR] = {0},
+            [Base_UI_Material_Kind_INSET] = {
                 .corner_radius = 4.f,
                 .highlight = 0.25f,
                 .highlight_softness = 1.f,
@@ -3101,22 +3575,22 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
                 .border = 1.f,
                 .border_width = 0.5f,
             },
-            .textured_inset = {
+            [Base_UI_Material_Kind_INSET_TEXTURED] = {
                 .border = 1.f,
                 .border_width = 0.5f,
             },
-            .selection = {0},
-            .panel = {
+            [Base_UI_Material_Kind_SELECTION] = {0},
+            [Base_UI_Material_Kind_PANEL] = {
                 .border = 1.f,
                 .border_width = 0.5f,
             },
-            .scroll_trough = {0},
-            .scroll_arrow = {
+            [Base_UI_Material_Kind_SCROLL_TROUGH] = {0},
+            [Base_UI_Material_Kind_SCROLL_ARROW] = {
                 .border = 1.f,
                 .border_width = 0.5f,
                 .border_is_horizontal_only = true,
             },
-            .menu = {
+            [Base_UI_Material_Kind_MENU] = {
                 .transparency = 0.1f,
                 .background_blur = 10.f,
                 .border = 1.f,
@@ -3291,34 +3765,17 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
 };
 
 static const f32 base_ui__default_button_pulse_lightening = 0.35f;
-static const f32 base_ui__contrast_minimum = 4.5f;
-static const f32 base_ui__lightness_contrast_minimum = 60.f;
-
-enum {
-    BASE_UI_COLOR_MATERIAL_CONTROL_STRONG_PRESSED = Base_UI_Color_COUNT,
-    BASE_UI_COLOR_MATERIAL_CONTROL_STRONG_PULSING,
-};
 
 typedef struct {
     Base_UI_Color text;
-    Base_UI_Color backgrounds[32];
+    Base_UI_Color backgrounds[24];
+    Base_UI_Material_Kind material_backgrounds[4];
 } Base_UI_Text_Backgrounds;
 
-enum {
-    BASE_UI_MATERIAL_COUNT = sizeof(Base_UI_Theme_Materials) / sizeof(Base_UI_Material),
-    BASE_UI_MATERIAL_NUMBER_CONTROL_STRONG = OFFSET_OF(Base_UI_Theme_Materials, control_strong) / sizeof(Base_UI_Material),
-};
-_Static_assert(Base_UI_Color_COUNT - Base_UI_Color_MATERIAL_CONTROL_PLAIN == BASE_UI_MATERIAL_COUNT * Base_UI_Material_Color_COUNT, "material colours must list the same materials as Base_UI_Theme_Materials");
-
-static u32 base_ui__material_number(u32 index) {
-    u32 first_material_index = Base_UI_Color_MATERIAL_CONTROL_PLAIN;
-    bool is_material = index >= first_material_index && index < Base_UI_Color_COUNT;
-    bool is_control_strong_state = index >= Base_UI_Color_COUNT;
-    u32 number = BASE_UI_MATERIAL_COUNT;
-    if (is_material) number = (index - first_material_index) / Base_UI_Material_Color_COUNT;
-    if (is_control_strong_state) number = BASE_UI_MATERIAL_NUMBER_CONTROL_STRONG;
-    return number;
-}
+typedef struct {
+    u32 color;
+    f32 transparency;
+} Base_UI__Contrast_Background;
 
 typedef u8 Base_UI__Contrast_Measure;
 enum {
@@ -3326,269 +3783,32 @@ enum {
     Base_UI__Contrast_Measure_APCA,
 };
 
-static f32 base_ui__background_contrast(u32 text, u32 color, u32 index, f32 pulse_lightening, f32 transparency, Base_UI__Contrast_Measure measure) {
-    static const f32 base_ui__material_press_darkening = 0.17f;
-    bool is_pressed = index == BASE_UI_COLOR_MATERIAL_CONTROL_STRONG_PRESSED;
-    bool is_pulsing = index == BASE_UI_COLOR_MATERIAL_CONTROL_STRONG_PULSING;
-    u32 seen = color;
-    if (is_pressed) seen = colour_darkened(color, base_ui__material_press_darkening);
-    if (is_pulsing) seen = colour_mixed(color, 0xffffffff, pulse_lightening);
-    bool is_translucent = transparency > 0;
-    calc_V4 seen_oklch = {0};
-    colour_oklch_from_packed(seen, &seen_oklch.x);
-    u32 backdrop = seen_oklch.x < 0.5f ? 0xffffffff : 0x000000ff;
-    u32 seen_over_backdrop = is_translucent ? colour_mixed(seen, backdrop, transparency) : seen;
-    f32 contrast = MIN(colour_contrast_ratio(text, seen), colour_contrast_ratio(text, seen_over_backdrop));
-    if (measure == Base_UI__Contrast_Measure_APCA) contrast = MIN(colour_contrast_apca(text, seen), colour_contrast_apca(text, seen_over_backdrop));
-    return contrast;
-}
-
-static f32 base_ui__contrast_worst(u32 text, const Base_UI_Text_Backgrounds *group, const u32 *colors, const Base_UI_Material *material_array, f32 pulse_lightening, Base_UI__Contrast_Measure measure) {
-    u32 control_strong_index = Base_UI_Color_MATERIAL_CONTROL_STRONG;
+static f32 base_ui__contrast_worst(u32 text, const Base_UI__Contrast_Background *backgrounds, u32 background_count, Base_UI__Contrast_Measure measure) {
+    V4 text_oklch = {0};
+    colour_oklch_from_packed(text, &text_oklch.x);
     f32 worst = 1000.f;
-    for (u32 background_index = 0; background_index < COUNT_OF(group->backgrounds) && group->backgrounds[background_index] != Base_UI_Color_NONE; background_index += 1) {
-        u32 index = group->backgrounds[background_index];
-        u32 slot = index < Base_UI_Color_COUNT ? index : control_strong_index;
-        bool is_visible = (colors[slot] & 0xff) != 0;
-        u32 material_number = base_ui__material_number(index);
-        f32 transparency = material_number < BASE_UI_MATERIAL_COUNT ? material_array[material_number].transparency : 0;
-        if (is_visible) worst = MIN(worst, base_ui__background_contrast(text, colors[slot], index, pulse_lightening, transparency, measure));
+    for (u32 background_index = 0; background_index < background_count; background_index += 1) {
+        u32 background = backgrounds[background_index].color;
+        bool is_visible = (background & 0xff) != 0;
+        if (is_visible) {
+            f32 transparency = backgrounds[background_index].transparency;
+            bool background_reaches_text = false;
+            if (transparency > 0) {
+                V4 background_oklch = {0};
+                colour_oklch_from_packed(background, &background_oklch.x);
+                bool text_is_lighter = text_oklch.x > background_oklch.x;
+                u32 worst_backdrop = text_is_lighter ? 0xffffffff : 0x000000ff;
+                background = colour_mixed(background, worst_backdrop, transparency);
+                colour_oklch_from_packed(background, &background_oklch.x);
+                background_reaches_text = text_is_lighter ? background_oklch.x >= text_oklch.x : background_oklch.x <= text_oklch.x;
+            }
+
+            f32 contrast = 0;
+            if (!background_reaches_text) contrast = measure == Base_UI__Contrast_Measure_APCA ? colour_contrast_apca(text, background) : colour_contrast_ratio(text, background);
+            worst = MIN(worst, contrast);
+        }
     }
     return worst;
-}
-
-static Base_UI_Theme base_ui_theme_derive(const Base_UI_Theme_Preset_Colors *colors_preset, const Base_UI_Theme_Preset_Style *style) {
-    f32 signal_hue = 24.7f;
-    // NOTE(felix): Shading toward black from a surface darker than this lightness grows by reference / surface lightness, so a dark theme keeps about 0.75 of the light theme's shading contrast instead of the 0.35 that plain scaling leaves. Every light window is lighter than this, so light themes are unchanged.
-    f32 shading_lightness_reference = 0.71f;
-    f32 hue_drift_toward_white = -21.f;
-    f32 hue_drift_toward_black = 24.f;
-    calc_V4 background = {0};
-    colour_oklch_from_packed(colors_preset->background_color, &background.x);
-    calc_V4 foreground = {0};
-    colour_oklch_from_packed(colors_preset->foreground_color, &foreground.x);
-    calc_V4 content = {0};
-    colour_oklch_from_packed(colors_preset->content_color, &content.x);
-    calc_V4 control = {0};
-    colour_oklch_from_packed(colors_preset->control_color, &control.x);
-    calc_V4 accent = {0};
-    colour_oklch_from_packed(colors_preset->accent_color, &accent.x);
-    f32 ink_lightness[Base_UI_Ink_COUNT] = {
-        [Base_UI_Ink_FOREGROUND] = foreground.x,
-        [Base_UI_Ink_WHITE] = 1.f,
-        [Base_UI_Ink_BLACK] = 0,
-        [Base_UI_Ink_CONTENT] = content.x,
-        [Base_UI_Ink_CONTROL] = control.x,
-        [Base_UI_Ink_ACCENT] = accent.x,
-        [Base_UI_Ink_BACKGROUND] = background.x,
-    };
-    f32 surface_lightness[Base_UI_Surface_COUNT] = {
-        [Base_UI_Surface_BACKGROUND] = background.x,
-        [Base_UI_Surface_CONTENT] = content.x,
-        [Base_UI_Surface_CONTROL] = control.x,
-        [Base_UI_Surface_ACCENT] = accent.x,
-        [Base_UI_Surface_BLACK] = 0,
-    };
-    calc_V4 tints[Base_UI_Tint_COUNT] = {
-        [Base_UI_Tint_ACCENT] = accent,
-        [Base_UI_Tint_SIGNAL] = { .x = accent.x, .y = accent.y, .z = signal_hue, .w = accent.w },
-    };
-
-    Base_UI_Theme theme = {
-        .default_button_pulse_seconds = 1.5f,
-        .progress_stripe_period_seconds = 0.55f,
-        .spinner_period_seconds = 1.f,
-        .disclosure_triangle_curve = { .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.002f },
-        .switch_knob_curve = { .spring_duration_seconds = 0.25f, .spring_bounce = 0, .settle_distance = 0.002f },
-        .reorder_curve = { .spring_duration_seconds = 0.1f, .spring_bounce = 0.15f, .settle_distance = 0.25f },
-        .help_tag_style = {
-            .font_size = 11.f,
-            .padding = { [ui_Side_LEFT] = 5.f, [ui_Side_TOP] = 2.f, [ui_Side_RIGHT] = 5.f, [ui_Side_BOTTOM] = 2.f },
-            .border_width = 1.f,
-            .shadow_offset = { [ui_X] = 0, [ui_Y] = 2.f },
-            .shadow_blur_radius = 4.f,
-            .border_radius = 4.f,
-        },
-        .push_button_style = {
-            .font_size = style->metrics.font_size,
-            .padding = {
-                [ui_Side_LEFT] = style->metrics.push_button_padding_horizontal,
-                [ui_Side_TOP] = style->metrics.push_button_padding_vertical,
-                [ui_Side_RIGHT] = style->metrics.push_button_padding_horizontal,
-                [ui_Side_BOTTOM] = style->metrics.push_button_padding_vertical,
-            },
-            .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
-            .border_width = 1.f,
-            .border_radius = style->metrics.push_button_radius,
-        },
-        .materials = style->materials,
-        .metrics = style->metrics,
-    };
-
-    u32 *colors = theme.colors;
-    for (u32 index = Base_UI_Color_NONE + 1; index < Base_UI_Color_COUNT; index += 1) {
-        Base_UI_Tone tone = style->tones[index];
-        f32 position = tone.position * colors_preset->contrast;
-        bool starts_from_window_or_content = tone.surface == Base_UI_Surface_BACKGROUND || tone.surface == Base_UI_Surface_CONTENT;
-        bool is_shading = tone.ink == Base_UI_Ink_BLACK && starts_from_window_or_content && tone.position > 0 && tone.position < 1.f;
-        if (is_shading) position = MIN(position * MAX(1.f, shading_lightness_reference / surface_lightness[tone.surface]), 1.f);
-        f32 end_lightness = ink_lightness[tone.ink];
-        f32 chrome_offset = tone.is_chrome ? colors_preset->chrome_lightness_offset : 0;
-        f32 start_lightness = surface_lightness[tone.surface];
-        f32 lightness = start_lightness + (end_lightness - start_lightness) * position + chrome_offset;
-        calc_V4 tint = tints[tone.tint];
-        f32 toward_white = CLAMP((lightness - tint.x) / (1.f - tint.x), 0, 1.f);
-        f32 toward_black = CLAMP((tint.x - lightness) / tint.x, 0, 1.f);
-        f32 hue = tint.z + hue_drift_toward_white * toward_white + hue_drift_toward_black * toward_black + tone.hue_offset;
-        f32 oklch[4] = { lightness, tint.y * tone.chroma, hue, 1.f - tone.transparency };
-        u32 color = colour_packed_from_oklch(oklch);
-        bool is_unset = (color & 0xff) == 0;
-        colors[index] = is_unset ? 0 : color;
-    }
-    colors[Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = colors_preset->textured_highlight_below_color;
-    colors[Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = colors_preset->textured_highlight_top_color;
-    colors[Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = colors_preset->material_highlight_top_color;
-
-    static const Base_UI_Text_Backgrounds text_backgrounds[] = {
-        { .text = Base_UI_Color_TEXT, .backgrounds = { Base_UI_Color_WINDOW, Base_UI_Color_LIST_BACKGROUND, Base_UI_Color_LIST_STRIPE, Base_UI_Color_MENU, Base_UI_Color_MENU_BAR, Base_UI_Color_MENU_BAR_BOTTOM, Base_UI_Color_COLUMN_HEADER_TOP, Base_UI_Color_COLUMN_HEADER_BOTTOM, Base_UI_Color_COLUMN_HEADER_TOP_PRESSED, Base_UI_Color_COLUMN_HEADERS_TOP, Base_UI_Color_COLUMN_HEADERS_BOTTOM, Base_UI_Color_CONTROL, Base_UI_Color_COMBO_BOX_FIELD, Base_UI_Color_SEARCH_FIELD, Base_UI_Color_TAB_VIEW, Base_UI_Color_TAB_TOOLBAR, Base_UI_Color_TAB_TOOLBAR_PRESSED, Base_UI_Color_SOURCE_LIST_TOP, Base_UI_Color_SOURCE_LIST_BOTTOM, Base_UI_Color_UNIFIED_TOOLBAR_TOP, Base_UI_Color_UNIFIED_TOOLBAR_BOTTOM, Base_UI_Color_MATERIAL_CONTROL_PLAIN, Base_UI_Color_MATERIAL_PANEL, Base_UI_Color_MATERIAL_MENU, Base_UI_Color_LIST_SELECTION_FLAT + 0 } },
-        { .text = Base_UI_Color_TEXT_SECONDARY, .backgrounds = { Base_UI_Color_WINDOW, Base_UI_Color_LIST_BACKGROUND, Base_UI_Color_SOURCE_LIST_TOP, Base_UI_Color_SOURCE_LIST_BOTTOM, Base_UI_Color_TAB_VIEW, Base_UI_Color_MATERIAL_PANEL, Base_UI_Color_CONTROL_PRESSED } },
-        { .text = Base_UI_Color_TEXT_DISABLED, .backgrounds = { Base_UI_Color_WINDOW, Base_UI_Color_LIST_BACKGROUND, Base_UI_Color_MENU, Base_UI_Color_CONTROL_DISABLED, Base_UI_Color_MATERIAL_MENU } },
-        { .text = Base_UI_Color_SELECTION_TEXT, .backgrounds = { Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE, Base_UI_Color_LIST_SELECTION_TOP, Base_UI_Color_LIST_SELECTION_BOTTOM, Base_UI_Color_MENU_HIGHLIGHT, Base_UI_Color_MATERIAL_SELECTION } },
-        { .text = Base_UI_Color_TEXT_STRONG, .backgrounds = { Base_UI_Color_MATERIAL_CONTROL_STRONG, BASE_UI_COLOR_MATERIAL_CONTROL_STRONG_PRESSED, BASE_UI_COLOR_MATERIAL_CONTROL_STRONG_PULSING } },
-        { .text = Base_UI_Color_WINDOW_TITLE, .backgrounds = { Base_UI_Color_UNIFIED_TOOLBAR_TOP, Base_UI_Color_UNIFIED_TOOLBAR_BOTTOM } },
-        { .text = Base_UI_Color_DOCUMENT_TAB_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM } },
-        { .text = Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP, Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM } },
-        { .text = Base_UI_Color_DOCUMENT_TAB_CLOSE_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM, Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP, Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM } },
-        { .text = Base_UI_Color_DOCUMENT_TABS_ADD_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM } },
-        { .text = Base_UI_Color_DOCUMENT_TABS_ADD_TEXT_PRESSED, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM } },
-        { .text = Base_UI_Color_HELP_TAG_TEXT, .backgrounds = { Base_UI_Color_HELP_TAG_BACKGROUND } },
-        { .text = Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT, .backgrounds = { Base_UI_Color_CONTROL_PRESSED } },
-        { .text = Base_UI_Color_SEGMENT_SELECTED_TEXT, .backgrounds = { Base_UI_Color_MATERIAL_INSET } },
-        { .text = Base_UI_Color_SEGMENT_SELECTED_TEXTURED_TEXT, .backgrounds = { Base_UI_Color_MATERIAL_INSET_TEXTURED } },
-    };
-    enum { TEXT_SEARCH_STEP_COUNT = 16, BISECTION_STEP_COUNT = 10 };
-    f32 text_search_step = 1.f / (f32)TEXT_SEARCH_STEP_COUNT;
-    u32 black = 0x000000ff;
-    u32 white = 0xffffffff;
-    f32 pulse_lightening = base_ui__default_button_pulse_lightening * style->controls.default_button_pulse;
-    u32 control_strong_index = Base_UI_Color_MATERIAL_CONTROL_STRONG;
-    Base_UI_Material material_array[BASE_UI_MATERIAL_COUNT];
-    memcpy(material_array, &style->materials, sizeof(material_array));
-    Base_UI_Material opaque_material_array[BASE_UI_MATERIAL_COUNT];
-    memcpy(opaque_material_array, &style->materials, sizeof(opaque_material_array));
-    for (u32 material_number = 0; material_number < BASE_UI_MATERIAL_COUNT; material_number += 1) opaque_material_array[material_number].transparency = 0;
-    for (u32 group_index = 0; group_index < COUNT_OF(text_backgrounds); group_index += 1) {
-        const Base_UI_Text_Backgrounds *group = &text_backgrounds[group_index];
-        u32 first_background_index = group->backgrounds[0];
-        u32 first_background_slot = first_background_index < Base_UI_Color_COUNT ? first_background_index : control_strong_index;
-        calc_V4 text_oklch = {0};
-        calc_V4 first_background_oklch = {0};
-        colour_oklch_from_packed(colors[group->text], &text_oklch.x);
-        colour_oklch_from_packed(colors[first_background_slot], &first_background_oklch.x);
-        bool text_is_lighter = text_oklch.x > first_background_oklch.x;
-        f32 contrast_minimum = base_ui__contrast_minimum;
-        bool theme_text_reads_well = base_ui__contrast_worst(colors[group->text], group, colors, opaque_material_array, pulse_lightening, Base_UI__Contrast_Measure_APCA) >= base_ui__lightness_contrast_minimum;
-        f32 black_contrast = base_ui__contrast_worst(black, group, colors, opaque_material_array, pulse_lightening, Base_UI__Contrast_Measure_APCA);
-        f32 white_contrast = base_ui__contrast_worst(white, group, colors, opaque_material_array, pulse_lightening, Base_UI__Contrast_Measure_APCA);
-        bool white_reads_better = white_contrast > black_contrast;
-        bool keeps_side = !style->text_contrast_picks_side || theme_text_reads_well || text_is_lighter == white_reads_better;
-        bool is_white_side = keeps_side ? text_is_lighter : white_reads_better;
-        u32 pole = is_white_side ? white : black;
-        u32 text = keeps_side ? colors[group->text] : colors[first_background_slot];
-
-        f32 first_passing_amount = 2.f;
-        for (u32 step = 0; step <= TEXT_SEARCH_STEP_COUNT; step += 1) {
-            f32 amount = (f32)step * text_search_step;
-            u32 candidate = step == 0 ? text : colour_mixed(text, pole, amount);
-            bool passes = base_ui__contrast_worst(candidate, group, colors, opaque_material_array, pulse_lightening, Base_UI__Contrast_Measure_RATIO) >= contrast_minimum;
-            bool is_first_pass = passes && first_passing_amount > 1.f;
-            if (is_first_pass) first_passing_amount = amount;
-        }
-        bool text_passes_alone = first_passing_amount <= 1.f;
-        f32 failing_amount = MAX(first_passing_amount - text_search_step, 0);
-        f32 passing_amount = first_passing_amount;
-        for (u32 step = 0; step < BISECTION_STEP_COUNT && text_passes_alone && passing_amount > 0; step += 1) {
-            f32 amount = 0.5f * (failing_amount + passing_amount);
-            bool passes = base_ui__contrast_worst(colour_mixed(text, pole, amount), group, colors, opaque_material_array, pulse_lightening, Base_UI__Contrast_Measure_RATIO) >= contrast_minimum;
-            if (passes) passing_amount = amount;
-            else failing_amount = amount;
-        }
-        u32 text_pushed = passing_amount > 0 ? colour_mixed(text, pole, passing_amount) : text;
-        colors[group->text] = text_passes_alone ? text_pushed : pole;
-    }
-
-    bool background_is_dark = background.x < 0.5f;
-    static const f32 dark_glow_lightness_scale = 1.12f;
-    static const f32 grey_chroma_maximum = 0.03f;
-    for (u32 material_number = 0; material_number < BASE_UI_MATERIAL_COUNT && background_is_dark; material_number += 1) {
-        u32 first_color_index = Base_UI_Color_MATERIAL_CONTROL_PLAIN + material_number * Base_UI_Material_Color_COUNT;
-        u32 glow_index = first_color_index + Base_UI_Material_Color_GLOW;
-        u32 base_index = first_color_index + Base_UI_Material_Color_BASE;
-        bool is_control_strong = material_number == BASE_UI_MATERIAL_NUMBER_CONTROL_STRONG;
-        calc_V4 base_oklch = {0};
-        calc_V4 glow_oklch = {0};
-        colour_oklch_from_packed(colors[base_index], &base_oklch.x);
-        colour_oklch_from_packed(colors[glow_index], &glow_oklch.x);
-        bool base_is_grey = base_oklch.y < grey_chroma_maximum;
-        f32 lightness_maximum = dark_glow_lightness_scale * base_oklch.x;
-        f32 lightness_of_surface = surface_lightness[style->tones[base_index].surface];
-        if (base_is_grey && lightness_of_surface > base_oklch.x) lightness_maximum = MIN(lightness_maximum, lightness_of_surface);
-        bool glow_is_too_light = !is_control_strong && glow_oklch.w > 0 && glow_oklch.x > lightness_maximum;
-        if (glow_is_too_light && base_is_grey) glow_oklch.w = MIN(glow_oklch.w, (lightness_maximum - base_oklch.x) / (glow_oklch.x - base_oklch.x));
-        if (glow_is_too_light && !base_is_grey) glow_oklch = (calc_V4){ .x = lightness_maximum, .y = dark_glow_lightness_scale * base_oklch.y, .z = base_oklch.z, .w = 1.f };
-        if (glow_is_too_light) colors[glow_index] = colour_packed_from_oklch(&glow_oklch.x);
-    }
-
-    if (background_is_dark) {
-        u32 emboss_opacity = colors[Base_UI_Color_EMBOSS_HIGHLIGHT] & 0xff;
-        colors[Base_UI_Color_EMBOSS_HIGHLIGHT] = emboss_opacity;
-        colors[Base_UI_Color_RADIO_BUTTON_DOT] = colors[Base_UI_Color_TEXT_STRONG];
-        colors[Base_UI_Color_CHECK_MARK] = colors[Base_UI_Color_TEXT_STRONG];
-    }
-
-    // NOTE(felix): A checked radio button or checkbox shows its white mark on the accent, lightened by the material and by the gloss at the mark's top edge. On a dark window the accent's lightness is lowered until the mark reaches 3:1 there, the minimum for graphics that are not text.
-    f32 mark_contrast_minimum = 3.f;
-    u32 control_strong = colors[Base_UI_Color_MATERIAL_CONTROL_STRONG];
-    u32 mark = colors[Base_UI_Color_CHECK_MARK];
-    f32 checked_lightening = style->controls.checked_lightening;
-    const Base_UI_Material *control_strong_material = &style->materials.control_strong;
-    f32 mark_top_fraction = 0.5f * (style->metrics.radio_button_size - style->metrics.radio_button_dot_size) / style->metrics.radio_button_size;
-    f32 highlight_fraction = MIN(mark_top_fraction / MAX(control_strong_material->highlight_height, 0.001f), 1.f);
-    f32 checked_highlight_top = control_strong_material->highlight;
-    f32 checked_highlight_middle = control_strong_material->highlight_at_middle;
-    f32 checked_highlight = MIN(checked_highlight_top + (checked_highlight_middle - checked_highlight_top) * highlight_fraction, 1.f);
-    calc_V4 control_strong_oklch = {0};
-    colour_oklch_from_packed(control_strong, &control_strong_oklch.x);
-    f32 darkening_failing = 0;
-    f32 darkening_passing = 1.f;
-    for (u32 step = 0; step < BISECTION_STEP_COUNT && background_is_dark; step += 1) {
-        f32 darkening = 0.5f * (darkening_failing + darkening_passing);
-        calc_V4 seen_oklch = control_strong_oklch;
-        seen_oklch.x *= 1.f - darkening;
-        seen_oklch.x += checked_lightening * (1.f - seen_oklch.x);
-        u32 seen_under_highlight = colour_mixed(colour_packed_from_oklch(&seen_oklch.x), white, checked_highlight);
-        bool passes = colour_contrast_ratio(mark, seen_under_highlight) >= mark_contrast_minimum;
-        if (passes) darkening_passing = darkening;
-        else darkening_failing = darkening;
-    }
-    calc_V4 undarkened_oklch = control_strong_oklch;
-    undarkened_oklch.x += checked_lightening * (1.f - undarkened_oklch.x);
-    bool mark_passes_undarkened = colour_contrast_ratio(mark, colour_mixed(colour_packed_from_oklch(&undarkened_oklch.x), white, checked_highlight)) >= mark_contrast_minimum;
-    bool darkens_indicator = background_is_dark && !mark_passes_undarkened;
-    calc_V4 darkened_strong_oklch = control_strong_oklch;
-    darkened_strong_oklch.x *= 1.f - darkening_passing;
-    darkened_strong_oklch.x += checked_lightening * (1.f - darkened_strong_oklch.x);
-    colors[Base_UI_Color_INDICATOR_CHECKED] = colour_packed_from_oklch(darkens_indicator ? &darkened_strong_oklch.x : &undarkened_oklch.x);
-
-    memcpy(&theme.materials, material_array, sizeof(theme.materials));
-    theme.controls = style->controls;
-    theme.material_color_function = style->material_color_function;
-
-    theme.help_tag_style.bg_color = theme.colors[Base_UI_Color_HELP_TAG_BACKGROUND];
-    theme.help_tag_style.fg_color = theme.colors[Base_UI_Color_HELP_TAG_TEXT];
-    theme.help_tag_style.border_color = theme.colors[Base_UI_Color_HELP_TAG_BORDER];
-    theme.help_tag_style.shadow_color = theme.colors[Base_UI_Color_HELP_TAG_SHADOW];
-    return theme;
 }
 
 static const Base_UI_Theme *base_ui_theme;
@@ -3607,169 +3827,162 @@ static u32 base_ui__zoomed_box_count;
 #define BASE_TEXT_SHORTCUT_TAB { .key = App_Key_TAB, .command = { .kind = text_input_Command_Kind_INSERT, .insert = "	", .insert_count = 1 }, .is_multi_line_only = true }
 #define BASE_TEXT_SHORTCUT_NEWLINE(modifiers_) { .key = App_Key_RETURN, .modifiers = modifiers_, .command = { .kind = text_input_Command_Kind_INSERT, .insert = "\n", .insert_count = 1 }, .is_multi_line_only = true }
 
-enum {
-    BASE_TEXT_CONTROL = App_Modifier_CONTROL,
-    BASE_TEXT_SHIFT = App_Modifier_SHIFT,
-    BASE_TEXT_ALT = App_Modifier_ALT,
-    BASE_TEXT_SUPER = App_Modifier_SUPER,
-};
-
 static const Base_Text_Shortcut base_text_shortcuts_windows_linux[] = {
     BASE_TEXT_SHORTCUT(App_Key_LEFT, 0, MOVE, LEFT),
     BASE_TEXT_SHORTCUT(App_Key_RIGHT, 0, MOVE, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SHIFT, SELECT, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SHIFT, SELECT, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_CONTROL, MOVE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_CONTROL, MOVE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SHIFT, SELECT, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SHIFT, SELECT, RIGHT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_CONTROL, MOVE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_CONTROL, MOVE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, WORD_END_NEXT),
     BASE_TEXT_SHORTCUT(App_Key_HOME, 0, MOVE, LINE_START),
     BASE_TEXT_SHORTCUT(App_Key_END, 0, MOVE, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_HOME, BASE_TEXT_SHIFT, SELECT, LINE_START),
-    BASE_TEXT_SHORTCUT(App_Key_END, BASE_TEXT_SHIFT, SELECT, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_HOME, BASE_TEXT_CONTROL, MOVE, START),
-    BASE_TEXT_SHORTCUT(App_Key_END, BASE_TEXT_CONTROL, MOVE, END),
-    BASE_TEXT_SHORTCUT(App_Key_HOME, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, START),
-    BASE_TEXT_SHORTCUT(App_Key_END, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, END),
+    BASE_TEXT_SHORTCUT(App_Key_HOME, App_Modifier_SHIFT, SELECT, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_END, App_Modifier_SHIFT, SELECT, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_HOME, App_Modifier_CONTROL, MOVE, START),
+    BASE_TEXT_SHORTCUT(App_Key_END, App_Modifier_CONTROL, MOVE, END),
+    BASE_TEXT_SHORTCUT(App_Key_HOME, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, START),
+    BASE_TEXT_SHORTCUT(App_Key_END, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, END),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, 0, MOVE, -1, false),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, 0, MOVE, 1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, BASE_TEXT_SHIFT, SELECT, -1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, BASE_TEXT_SHIFT, SELECT, 1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, App_Modifier_SHIFT, SELECT, -1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, App_Modifier_SHIFT, SELECT, 1, false),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_UP, 0, MOVE, -1, true),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_DOWN, 0, MOVE, 1, true),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_UP, BASE_TEXT_SHIFT, SELECT, -1, true),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_DOWN, BASE_TEXT_SHIFT, SELECT, 1, true),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_UP, App_Modifier_SHIFT, SELECT, -1, true),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_DOWN, App_Modifier_SHIFT, SELECT, 1, true),
     BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, 0, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_SHIFT, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_CONTROL, DELETE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, DELETE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_SHIFT, DELETE, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_CONTROL, DELETE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_CONTROL | App_Modifier_SHIFT, DELETE, WORD_START_PREVIOUS),
     BASE_TEXT_SHORTCUT(App_Key_DELETE, 0, DELETE, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_DELETE, BASE_TEXT_CONTROL, DELETE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_DELETE, BASE_TEXT_SHIFT, CUT, LEFT),
-    BASE_TEXT_SHORTCUT('A', BASE_TEXT_CONTROL, SELECT_ALL, LEFT),
-    BASE_TEXT_SHORTCUT('C', BASE_TEXT_CONTROL, COPY, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_INSERT, BASE_TEXT_CONTROL, COPY, LEFT),
-    BASE_TEXT_SHORTCUT('X', BASE_TEXT_CONTROL, CUT, LEFT),
-    BASE_TEXT_SHORTCUT_PASTE('V', BASE_TEXT_CONTROL),
-    BASE_TEXT_SHORTCUT_PASTE(App_Key_INSERT, BASE_TEXT_SHIFT),
-    BASE_TEXT_SHORTCUT_UNDO('Z', BASE_TEXT_CONTROL),
-    BASE_TEXT_SHORTCUT_UNDO(App_Key_BACKSPACE, BASE_TEXT_ALT),
-    BASE_TEXT_SHORTCUT_REDO('Y', BASE_TEXT_CONTROL),
-    BASE_TEXT_SHORTCUT_REDO('Z', BASE_TEXT_CONTROL | BASE_TEXT_SHIFT),
+    BASE_TEXT_SHORTCUT(App_Key_DELETE, App_Modifier_CONTROL, DELETE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_DELETE, App_Modifier_SHIFT, CUT, LEFT),
+    BASE_TEXT_SHORTCUT('A', App_Modifier_CONTROL, SELECT_ALL, LEFT),
+    BASE_TEXT_SHORTCUT('C', App_Modifier_CONTROL, COPY, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_INSERT, App_Modifier_CONTROL, COPY, LEFT),
+    BASE_TEXT_SHORTCUT('X', App_Modifier_CONTROL, CUT, LEFT),
+    BASE_TEXT_SHORTCUT_PASTE('V', App_Modifier_CONTROL),
+    BASE_TEXT_SHORTCUT_PASTE(App_Key_INSERT, App_Modifier_SHIFT),
+    BASE_TEXT_SHORTCUT_UNDO('Z', App_Modifier_CONTROL),
+    BASE_TEXT_SHORTCUT_UNDO(App_Key_BACKSPACE, App_Modifier_ALT),
+    BASE_TEXT_SHORTCUT_REDO('Y', App_Modifier_CONTROL),
+    BASE_TEXT_SHORTCUT_REDO('Z', App_Modifier_CONTROL | App_Modifier_SHIFT),
     BASE_TEXT_SHORTCUT_NEWLINE(0),
-    BASE_TEXT_SHORTCUT_NEWLINE(BASE_TEXT_SHIFT),
+    BASE_TEXT_SHORTCUT_NEWLINE(App_Modifier_SHIFT),
     BASE_TEXT_SHORTCUT_TAB,
 };
 
 static const Base_Text_Shortcut base_text_shortcuts_macos[] = {
     BASE_TEXT_SHORTCUT(App_Key_LEFT, 0, MOVE, LEFT),
     BASE_TEXT_SHORTCUT(App_Key_RIGHT, 0, MOVE, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SHIFT, SELECT, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SHIFT, SELECT, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_ALT, MOVE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_ALT, MOVE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_ALT | BASE_TEXT_SHIFT, SELECT, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_ALT | BASE_TEXT_SHIFT, SELECT, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SUPER, MOVE, LINE_START),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SUPER, MOVE, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, LINE_START),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_UP, BASE_TEXT_SUPER, MOVE, START),
-    BASE_TEXT_SHORTCUT(App_Key_DOWN, BASE_TEXT_SUPER, MOVE, END),
-    BASE_TEXT_SHORTCUT(App_Key_UP, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, START),
-    BASE_TEXT_SHORTCUT(App_Key_DOWN, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, END),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SHIFT, SELECT, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SHIFT, SELECT, RIGHT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_ALT, MOVE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_ALT, MOVE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_ALT | App_Modifier_SHIFT, SELECT, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_ALT | App_Modifier_SHIFT, SELECT, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SUPER, MOVE, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SUPER, MOVE, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_UP, App_Modifier_SUPER, MOVE, START),
+    BASE_TEXT_SHORTCUT(App_Key_DOWN, App_Modifier_SUPER, MOVE, END),
+    BASE_TEXT_SHORTCUT(App_Key_UP, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, START),
+    BASE_TEXT_SHORTCUT(App_Key_DOWN, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, END),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, 0, MOVE, -1, false),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, 0, MOVE, 1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, BASE_TEXT_SHIFT, SELECT, -1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, BASE_TEXT_SHIFT, SELECT, 1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, App_Modifier_SHIFT, SELECT, -1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, App_Modifier_SHIFT, SELECT, 1, false),
     BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, 0, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_SHIFT, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_ALT, DELETE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_SUPER, DELETE, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_SHIFT, DELETE, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_ALT, DELETE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_SUPER, DELETE, LINE_START),
     BASE_TEXT_SHORTCUT(App_Key_DELETE, 0, DELETE, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_DELETE, BASE_TEXT_ALT, DELETE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT('A', BASE_TEXT_SUPER, SELECT_ALL, LEFT),
-    BASE_TEXT_SHORTCUT('C', BASE_TEXT_SUPER, COPY, LEFT),
-    BASE_TEXT_SHORTCUT('X', BASE_TEXT_SUPER, CUT, LEFT),
-    BASE_TEXT_SHORTCUT_PASTE('V', BASE_TEXT_SUPER),
-    BASE_TEXT_SHORTCUT_UNDO('Z', BASE_TEXT_SUPER),
-    BASE_TEXT_SHORTCUT_REDO('Z', BASE_TEXT_SUPER | BASE_TEXT_SHIFT),
-    BASE_TEXT_SHORTCUT('A', BASE_TEXT_CONTROL, MOVE, LINE_START),
-    BASE_TEXT_SHORTCUT('E', BASE_TEXT_CONTROL, MOVE, LINE_END),
-    BASE_TEXT_SHORTCUT('B', BASE_TEXT_CONTROL, MOVE, LEFT),
-    BASE_TEXT_SHORTCUT('F', BASE_TEXT_CONTROL, MOVE, RIGHT),
-    BASE_TEXT_SHORTCUT_VERTICAL('P', BASE_TEXT_CONTROL, MOVE, -1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL('N', BASE_TEXT_CONTROL, MOVE, 1, false),
-    BASE_TEXT_SHORTCUT('D', BASE_TEXT_CONTROL, DELETE, RIGHT),
-    BASE_TEXT_SHORTCUT('H', BASE_TEXT_CONTROL, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT('K', BASE_TEXT_CONTROL, DELETE, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_DELETE, App_Modifier_ALT, DELETE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT('A', App_Modifier_SUPER, SELECT_ALL, LEFT),
+    BASE_TEXT_SHORTCUT('C', App_Modifier_SUPER, COPY, LEFT),
+    BASE_TEXT_SHORTCUT('X', App_Modifier_SUPER, CUT, LEFT),
+    BASE_TEXT_SHORTCUT_PASTE('V', App_Modifier_SUPER),
+    BASE_TEXT_SHORTCUT_UNDO('Z', App_Modifier_SUPER),
+    BASE_TEXT_SHORTCUT_REDO('Z', App_Modifier_SUPER | App_Modifier_SHIFT),
+    BASE_TEXT_SHORTCUT('A', App_Modifier_CONTROL, MOVE, LINE_START),
+    BASE_TEXT_SHORTCUT('E', App_Modifier_CONTROL, MOVE, LINE_END),
+    BASE_TEXT_SHORTCUT('B', App_Modifier_CONTROL, MOVE, LEFT),
+    BASE_TEXT_SHORTCUT('F', App_Modifier_CONTROL, MOVE, RIGHT),
+    BASE_TEXT_SHORTCUT_VERTICAL('P', App_Modifier_CONTROL, MOVE, -1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL('N', App_Modifier_CONTROL, MOVE, 1, false),
+    BASE_TEXT_SHORTCUT('D', App_Modifier_CONTROL, DELETE, RIGHT),
+    BASE_TEXT_SHORTCUT('H', App_Modifier_CONTROL, DELETE, LEFT),
+    BASE_TEXT_SHORTCUT('K', App_Modifier_CONTROL, DELETE, LINE_END),
     BASE_TEXT_SHORTCUT_NEWLINE(0),
-    BASE_TEXT_SHORTCUT_NEWLINE(BASE_TEXT_SHIFT),
+    BASE_TEXT_SHORTCUT_NEWLINE(App_Modifier_SHIFT),
     BASE_TEXT_SHORTCUT_TAB,
 };
 
 static const Base_Text_Shortcut base_text_shortcuts_web[] = {
     BASE_TEXT_SHORTCUT(App_Key_LEFT, 0, MOVE, LEFT),
     BASE_TEXT_SHORTCUT(App_Key_RIGHT, 0, MOVE, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SHIFT, SELECT, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SHIFT, SELECT, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_CONTROL, MOVE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_CONTROL, MOVE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_ALT, MOVE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_ALT, MOVE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_ALT | BASE_TEXT_SHIFT, SELECT, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_ALT | BASE_TEXT_SHIFT, SELECT, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SHIFT, SELECT, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SHIFT, SELECT, RIGHT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_CONTROL, MOVE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_CONTROL, MOVE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_ALT, MOVE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_ALT, MOVE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_ALT | App_Modifier_SHIFT, SELECT, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_ALT | App_Modifier_SHIFT, SELECT, WORD_END_NEXT),
     BASE_TEXT_SHORTCUT(App_Key_HOME, 0, MOVE, LINE_START),
     BASE_TEXT_SHORTCUT(App_Key_END, 0, MOVE, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_HOME, BASE_TEXT_SHIFT, SELECT, LINE_START),
-    BASE_TEXT_SHORTCUT(App_Key_END, BASE_TEXT_SHIFT, SELECT, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SUPER, MOVE, LINE_START),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SUPER, MOVE, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_LEFT, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, LINE_START),
-    BASE_TEXT_SHORTCUT(App_Key_RIGHT, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, LINE_END),
-    BASE_TEXT_SHORTCUT(App_Key_HOME, BASE_TEXT_CONTROL, MOVE, START),
-    BASE_TEXT_SHORTCUT(App_Key_END, BASE_TEXT_CONTROL, MOVE, END),
-    BASE_TEXT_SHORTCUT(App_Key_HOME, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, START),
-    BASE_TEXT_SHORTCUT(App_Key_END, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, SELECT, END),
-    BASE_TEXT_SHORTCUT(App_Key_UP, BASE_TEXT_SUPER, MOVE, START),
-    BASE_TEXT_SHORTCUT(App_Key_DOWN, BASE_TEXT_SUPER, MOVE, END),
-    BASE_TEXT_SHORTCUT(App_Key_UP, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, START),
-    BASE_TEXT_SHORTCUT(App_Key_DOWN, BASE_TEXT_SUPER | BASE_TEXT_SHIFT, SELECT, END),
+    BASE_TEXT_SHORTCUT(App_Key_HOME, App_Modifier_SHIFT, SELECT, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_END, App_Modifier_SHIFT, SELECT, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SUPER, MOVE, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SUPER, MOVE, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_LEFT, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_RIGHT, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, LINE_END),
+    BASE_TEXT_SHORTCUT(App_Key_HOME, App_Modifier_CONTROL, MOVE, START),
+    BASE_TEXT_SHORTCUT(App_Key_END, App_Modifier_CONTROL, MOVE, END),
+    BASE_TEXT_SHORTCUT(App_Key_HOME, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, START),
+    BASE_TEXT_SHORTCUT(App_Key_END, App_Modifier_CONTROL | App_Modifier_SHIFT, SELECT, END),
+    BASE_TEXT_SHORTCUT(App_Key_UP, App_Modifier_SUPER, MOVE, START),
+    BASE_TEXT_SHORTCUT(App_Key_DOWN, App_Modifier_SUPER, MOVE, END),
+    BASE_TEXT_SHORTCUT(App_Key_UP, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, START),
+    BASE_TEXT_SHORTCUT(App_Key_DOWN, App_Modifier_SUPER | App_Modifier_SHIFT, SELECT, END),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, 0, MOVE, -1, false),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, 0, MOVE, 1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, BASE_TEXT_SHIFT, SELECT, -1, false),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, BASE_TEXT_SHIFT, SELECT, 1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_UP, App_Modifier_SHIFT, SELECT, -1, false),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_DOWN, App_Modifier_SHIFT, SELECT, 1, false),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_UP, 0, MOVE, -1, true),
     BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_DOWN, 0, MOVE, 1, true),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_UP, BASE_TEXT_SHIFT, SELECT, -1, true),
-    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_DOWN, BASE_TEXT_SHIFT, SELECT, 1, true),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_UP, App_Modifier_SHIFT, SELECT, -1, true),
+    BASE_TEXT_SHORTCUT_VERTICAL(App_Key_PAGE_DOWN, App_Modifier_SHIFT, SELECT, 1, true),
     BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, 0, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_SHIFT, DELETE, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_CONTROL, DELETE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_CONTROL | BASE_TEXT_SHIFT, DELETE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_ALT, DELETE, WORD_START_PREVIOUS),
-    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, BASE_TEXT_SUPER, DELETE, LINE_START),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_SHIFT, DELETE, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_CONTROL, DELETE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_CONTROL | App_Modifier_SHIFT, DELETE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_ALT, DELETE, WORD_START_PREVIOUS),
+    BASE_TEXT_SHORTCUT(App_Key_BACKSPACE, App_Modifier_SUPER, DELETE, LINE_START),
     BASE_TEXT_SHORTCUT(App_Key_DELETE, 0, DELETE, RIGHT),
-    BASE_TEXT_SHORTCUT(App_Key_DELETE, BASE_TEXT_CONTROL, DELETE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_DELETE, BASE_TEXT_ALT, DELETE, WORD_END_NEXT),
-    BASE_TEXT_SHORTCUT(App_Key_DELETE, BASE_TEXT_SHIFT, CUT, LEFT),
-    BASE_TEXT_SHORTCUT('A', BASE_TEXT_CONTROL, SELECT_ALL, LEFT),
-    BASE_TEXT_SHORTCUT('A', BASE_TEXT_SUPER, SELECT_ALL, LEFT),
-    BASE_TEXT_SHORTCUT('C', BASE_TEXT_CONTROL, COPY, LEFT),
-    BASE_TEXT_SHORTCUT('C', BASE_TEXT_SUPER, COPY, LEFT),
-    BASE_TEXT_SHORTCUT(App_Key_INSERT, BASE_TEXT_CONTROL, COPY, LEFT),
-    BASE_TEXT_SHORTCUT('X', BASE_TEXT_CONTROL, CUT, LEFT),
-    BASE_TEXT_SHORTCUT('X', BASE_TEXT_SUPER, CUT, LEFT),
-    BASE_TEXT_SHORTCUT_PASTE('V', BASE_TEXT_CONTROL),
-    BASE_TEXT_SHORTCUT_UNDO('Z', BASE_TEXT_CONTROL),
-    BASE_TEXT_SHORTCUT_UNDO('Z', BASE_TEXT_SUPER),
-    BASE_TEXT_SHORTCUT_REDO('Y', BASE_TEXT_CONTROL),
-    BASE_TEXT_SHORTCUT_REDO('Z', BASE_TEXT_CONTROL | BASE_TEXT_SHIFT),
-    BASE_TEXT_SHORTCUT_REDO('Z', BASE_TEXT_SUPER | BASE_TEXT_SHIFT),
+    BASE_TEXT_SHORTCUT(App_Key_DELETE, App_Modifier_CONTROL, DELETE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_DELETE, App_Modifier_ALT, DELETE, WORD_END_NEXT),
+    BASE_TEXT_SHORTCUT(App_Key_DELETE, App_Modifier_SHIFT, CUT, LEFT),
+    BASE_TEXT_SHORTCUT('A', App_Modifier_CONTROL, SELECT_ALL, LEFT),
+    BASE_TEXT_SHORTCUT('A', App_Modifier_SUPER, SELECT_ALL, LEFT),
+    BASE_TEXT_SHORTCUT('C', App_Modifier_CONTROL, COPY, LEFT),
+    BASE_TEXT_SHORTCUT('C', App_Modifier_SUPER, COPY, LEFT),
+    BASE_TEXT_SHORTCUT(App_Key_INSERT, App_Modifier_CONTROL, COPY, LEFT),
+    BASE_TEXT_SHORTCUT('X', App_Modifier_CONTROL, CUT, LEFT),
+    BASE_TEXT_SHORTCUT('X', App_Modifier_SUPER, CUT, LEFT),
+    BASE_TEXT_SHORTCUT_PASTE('V', App_Modifier_CONTROL),
+    BASE_TEXT_SHORTCUT_UNDO('Z', App_Modifier_CONTROL),
+    BASE_TEXT_SHORTCUT_UNDO('Z', App_Modifier_SUPER),
+    BASE_TEXT_SHORTCUT_REDO('Y', App_Modifier_CONTROL),
+    BASE_TEXT_SHORTCUT_REDO('Z', App_Modifier_CONTROL | App_Modifier_SHIFT),
+    BASE_TEXT_SHORTCUT_REDO('Z', App_Modifier_SUPER | App_Modifier_SHIFT),
     BASE_TEXT_SHORTCUT_NEWLINE(0),
-    BASE_TEXT_SHORTCUT_NEWLINE(BASE_TEXT_SHIFT),
+    BASE_TEXT_SHORTCUT_NEWLINE(App_Modifier_SHIFT),
     BASE_TEXT_SHORTCUT_TAB,
 };
 
@@ -3814,8 +4027,8 @@ static bool base_ui__type_select_matches(u64 frame_id, const char *label) {
     bool matches = type_select->frame_id_of_input == frame_id && !type_select->is_matched && type_select->count > 0 && label != 0;
     for (u32 i = 0; matches && i < type_select->count; i += 1) {
         char typed = type_select->text[i];
-        char labelled = label[i];
         if (typed >= 'A' && typed <= 'Z') typed = (char)(typed - 'A' + 'a');
+        char labelled = label[i];
         if (labelled >= 'A' && labelled <= 'Z') labelled = (char)(labelled - 'A' + 'a');
         matches = labelled != 0 && typed == labelled;
     }
@@ -3823,14 +4036,18 @@ static bool base_ui__type_select_matches(u64 frame_id, const char *label) {
     return matches;
 }
 
-static const char *base_ui__first_text(ui_Box *box) {
+static const char *base_ui__first_text(ui_Box *root) {
     const char *text = 0;
-    if (box != 0 && (box->flags & ui_Flag_DRAW_TEXT) && box->display_string != 0) text = box->display_string;
-    for (ui_Box *child = box != 0 ? box->first_child : 0; text == 0 && child != 0; child = child->next_sibling) text = base_ui__first_text(child);
+    int box_number = 0;
+    for (ui_Box *box = root; text == 0 && box != 0 && box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, root, true)) {
+        box_number += 1;
+        if (box->flags & ui_Flag_DRAW_TEXT) text = box->display_string;
+    }
+    assert(box_number < UI_MAX_BOX_SLOTS);
     return text;
 }
 static bool base_ui__cursor_is_hidden_by_typing;
-static calc_V2 base_ui__mouse_position_at_typing;
+static V2 base_ui__mouse_position_at_typing;
 
 static f32 base_ui__default_button_pulse_phase;
 static f32 base_ui__progress_stripe_phase;
@@ -3839,10 +4056,6 @@ enum { BASE_UI_SPINNER_SPOKE_COUNT = 12 };
 
 // TODO(felix): Change metrics only when a pointer device is attached or removed, not on every event.
 static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, const Base_UI_Theme_Preset *theme_preset, Base_UI_Appearance appearance) {
-    static Base_UI_Theme theme;
-    static const Base_UI_Theme_Preset *theme_preset_derived;
-    static bool is_dark_derived;
-
     ui->scale = scale;
     Platform *platform = ui->user_data;
     platform->cursor_shape = Cursor_Shape_POINTER;
@@ -3850,11 +4063,263 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
 
     bool system_is_dark = !!(frame->preferences & App_Preference_DARK);
     bool is_dark = appearance == Base_UI_Appearance_SYSTEM ? system_is_dark : appearance == Base_UI_Appearance_DARK;
+    static const Base_UI_Theme_Preset *theme_preset_derived;
+    static bool is_dark_derived;
     bool theme_is_stale = theme_preset != theme_preset_derived || is_dark != is_dark_derived;
     if (theme_is_stale) {
+        V4 background = {0};
         const Base_UI_Theme_Preset_Colors *colors_preset = is_dark ? &theme_preset->colors_dark : &theme_preset->colors_light;
-        theme = base_ui_theme_derive(colors_preset, &theme_preset->style);
-        theme.is_dark = is_dark;
+        colour_oklch_from_packed(colors_preset->background_color, &background.x);
+        V4 foreground = {0};
+        colour_oklch_from_packed(colors_preset->foreground_color, &foreground.x);
+        V4 content = {0};
+        colour_oklch_from_packed(colors_preset->content_color, &content.x);
+        V4 control = {0};
+        colour_oklch_from_packed(colors_preset->control_color, &control.x);
+        V4 accent = {0};
+        colour_oklch_from_packed(colors_preset->accent_color, &accent.x);
+
+        static Base_UI_Theme theme;
+        const Base_UI_Theme_Preset_Style *style = &theme_preset->style;
+        theme = (Base_UI_Theme){
+            .default_button_pulse_seconds = 1.5f,
+            .progress_stripe_period_seconds = 0.55f,
+            .spinner_period_seconds = 1.f,
+            .disclosure_triangle_curve = { .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.002f },
+            .switch_knob_curve = { .spring_duration_seconds = 0.25f, .spring_bounce = 0, .settle_distance = 0.002f },
+            .reorder_curve = { .spring_duration_seconds = 0.1f, .spring_bounce = 0.15f, .settle_distance = 0.25f },
+            .help_tag_style = {
+                .font_size = 11.f,
+                .padding = { [ui_Side_LEFT] = 5.f, [ui_Side_TOP] = 2.f, [ui_Side_RIGHT] = 5.f, [ui_Side_BOTTOM] = 2.f },
+                .border_width = 1.f,
+                .shadow_offset = { [ui_X] = 0, [ui_Y] = 2.f },
+                .shadow_blur_radius = 4.f,
+                .border_radius = 4.f,
+            },
+            .push_button_style = {
+                .font_size = style->metrics.font_size,
+                .padding = {
+                    [ui_Side_LEFT] = style->metrics.push_button_padding_horizontal,
+                    [ui_Side_TOP] = style->metrics.push_button_padding_vertical,
+                    [ui_Side_RIGHT] = style->metrics.push_button_padding_horizontal,
+                    [ui_Side_BOTTOM] = style->metrics.push_button_padding_vertical,
+                },
+                .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
+                .border_width = 1.f,
+                .border_radius = style->metrics.push_button_radius,
+            },
+            .controls = style->controls,
+            .metrics = style->metrics,
+            .material_shader = style->material_shader,
+            .is_dark = is_dark,
+        };
+        memcpy(theme.materials, style->materials, sizeof theme.materials);
+
+        u32 *colors = theme.colors;
+        // NOTE(felix): Shading toward black from a surface darker than this lightness grows by reference / surface lightness, so a dark theme keeps about 0.75 of the light theme's shading contrast instead of the 0.35 that plain scaling leaves. Every light window is lighter than this, so light themes are unchanged.
+        f32 shading_lightness_reference = 0.71f;
+        f32 hue_drift_toward_white = -21.f;
+        f32 hue_drift_toward_black = 24.f;
+        f32 ink_lightness[Base_UI_Ink_COUNT] = {
+            [Base_UI_Ink_FOREGROUND] = foreground.x,
+            [Base_UI_Ink_WHITE] = 1.f,
+            [Base_UI_Ink_BLACK] = 0,
+            [Base_UI_Ink_CONTENT] = content.x,
+            [Base_UI_Ink_CONTROL] = control.x,
+            [Base_UI_Ink_ACCENT] = accent.x,
+            [Base_UI_Ink_BACKGROUND] = background.x,
+        };
+        f32 surface_lightness[Base_UI_Surface_COUNT] = {
+            [Base_UI_Surface_BACKGROUND] = background.x,
+            [Base_UI_Surface_CONTENT] = content.x,
+            [Base_UI_Surface_CONTROL] = control.x,
+            [Base_UI_Surface_ACCENT] = accent.x,
+            [Base_UI_Surface_BLACK] = 0,
+        };
+        f32 signal_hue = 24.7f;
+        V4 tints[Base_UI_Tint_COUNT] = {
+            [Base_UI_Tint_ACCENT] = accent,
+            [Base_UI_Tint_SIGNAL] = { .x = accent.x, .y = accent.y, .z = signal_hue, .w = accent.w },
+        };
+        for (Base_UI_Material_Kind kind = 0; kind < Base_UI_Material_Kind_COUNT; kind += 1) {
+            bool is_material = kind != Base_UI_Material_Kind_NONE;
+            const Base_UI_Tone *tones = is_material ? (const Base_UI_Tone *)style->material_tones[kind] : (const Base_UI_Tone *)style->tones;
+            u32 *tone_colors = is_material ? (u32 *)theme.material_colors[kind] : (u32 *)colors;
+            u32 tone_first = is_material ? 0 : (u32)Base_UI_Color_NONE + 1;
+            u32 tone_count = is_material ? (u32)Base_UI_Material_Color_COUNT : (u32)Base_UI_Color_COUNT;
+            for (u32 index = tone_first; index < tone_count; index += 1) {
+                Base_UI_Tone tone = tones[index];
+                f32 position = tone.position * colors_preset->contrast;
+                bool starts_from_window_or_content = tone.surface == Base_UI_Surface_BACKGROUND || tone.surface == Base_UI_Surface_CONTENT;
+                bool is_shading = tone.ink == Base_UI_Ink_BLACK && starts_from_window_or_content && tone.position > 0 && tone.position < 1.f;
+                if (is_shading) position = MIN(position * MAX(1.f, shading_lightness_reference / surface_lightness[tone.surface]), 1.f);
+                f32 end_lightness = ink_lightness[tone.ink];
+                f32 chrome_offset = tone.is_chrome ? colors_preset->chrome_lightness_offset : 0;
+                f32 start_lightness = surface_lightness[tone.surface];
+                f32 lightness = start_lightness + (end_lightness - start_lightness) * position + chrome_offset;
+                V4 tint = tints[tone.tint];
+                f32 toward_white = CLAMP((lightness - tint.x) / (1.f - tint.x), 0, 1.f);
+                f32 toward_black = CLAMP((tint.x - lightness) / tint.x, 0, 1.f);
+                f32 hue = tint.z + hue_drift_toward_white * toward_white + hue_drift_toward_black * toward_black + tone.hue_offset;
+                f32 oklch[4] = { lightness, tint.y * tone.chroma, hue, 1.f - tone.transparency };
+                u32 color = colour_packed_from_oklch(oklch);
+                bool is_unset = (color & 0xff) == 0;
+                tone_colors[index] = is_unset ? 0 : color;
+            }
+        }
+        colors[Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = colors_preset->textured_highlight_below_color;
+        colors[Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = colors_preset->textured_highlight_top_color;
+        colors[Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = colors_preset->material_highlight_top_color;
+
+        enum { TEXT_SEARCH_STEP_COUNT = 16, BISECTION_STEP_COUNT = 10 };
+        f32 text_search_step = 1.f / (f32)TEXT_SEARCH_STEP_COUNT;
+        u32 black = 0x000000ff;
+        u32 white = 0xffffffff;
+        f32 pulse_lightening = base_ui__default_button_pulse_lightening * style->controls.default_button_pulse;
+        static const Base_UI_Text_Backgrounds text_backgrounds[] = {
+            { .text = Base_UI_Color_TEXT, .backgrounds = { Base_UI_Color_WINDOW, Base_UI_Color_LIST_BACKGROUND, Base_UI_Color_LIST_STRIPE, Base_UI_Color_MENU, Base_UI_Color_MENU_BAR, Base_UI_Color_MENU_BAR_BOTTOM, Base_UI_Color_COLUMN_HEADER_TOP, Base_UI_Color_COLUMN_HEADER_BOTTOM, Base_UI_Color_COLUMN_HEADER_TOP_PRESSED, Base_UI_Color_COLUMN_HEADERS_TOP, Base_UI_Color_COLUMN_HEADERS_BOTTOM, Base_UI_Color_CONTROL, Base_UI_Color_COMBO_BOX_FIELD, Base_UI_Color_SEARCH_FIELD, Base_UI_Color_TAB_VIEW, Base_UI_Color_TAB_TOOLBAR, Base_UI_Color_TAB_TOOLBAR_PRESSED, Base_UI_Color_SOURCE_LIST_TOP, Base_UI_Color_SOURCE_LIST_BOTTOM, Base_UI_Color_UNIFIED_TOOLBAR_TOP, Base_UI_Color_UNIFIED_TOOLBAR_BOTTOM, Base_UI_Color_LIST_SELECTION_FLAT }, .material_backgrounds = { Base_UI_Material_Kind_CONTROL_PLAIN, Base_UI_Material_Kind_PANEL, Base_UI_Material_Kind_MENU } },
+            { .text = Base_UI_Color_TEXT_SECONDARY, .backgrounds = { Base_UI_Color_WINDOW, Base_UI_Color_LIST_BACKGROUND, Base_UI_Color_SOURCE_LIST_TOP, Base_UI_Color_SOURCE_LIST_BOTTOM, Base_UI_Color_TAB_VIEW, Base_UI_Color_CONTROL_PRESSED }, .material_backgrounds = { Base_UI_Material_Kind_PANEL } },
+            { .text = Base_UI_Color_TEXT_DISABLED, .backgrounds = { Base_UI_Color_WINDOW, Base_UI_Color_LIST_BACKGROUND, Base_UI_Color_MENU, Base_UI_Color_CONTROL_DISABLED }, .material_backgrounds = { Base_UI_Material_Kind_MENU } },
+            { .text = Base_UI_Color_SELECTION_TEXT, .backgrounds = { Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE, Base_UI_Color_LIST_SELECTION_TOP, Base_UI_Color_LIST_SELECTION_BOTTOM, Base_UI_Color_MENU_HIGHLIGHT }, .material_backgrounds = { Base_UI_Material_Kind_SELECTION } },
+            { .text = Base_UI_Color_TEXT_STRONG, .material_backgrounds = { Base_UI_Material_Kind_CONTROL_STRONG } },
+            { .text = Base_UI_Color_WINDOW_TITLE, .backgrounds = { Base_UI_Color_UNIFIED_TOOLBAR_TOP, Base_UI_Color_UNIFIED_TOOLBAR_BOTTOM } },
+            { .text = Base_UI_Color_DOCUMENT_TAB_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM } },
+            { .text = Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP, Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM } },
+            { .text = Base_UI_Color_DOCUMENT_TAB_CLOSE_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM, Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP, Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM } },
+            { .text = Base_UI_Color_DOCUMENT_TABS_ADD_TEXT, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM } },
+            { .text = Base_UI_Color_DOCUMENT_TABS_ADD_TEXT_PRESSED, .backgrounds = { Base_UI_Color_DOCUMENT_TABS_TOP, Base_UI_Color_DOCUMENT_TABS_BOTTOM } },
+            { .text = Base_UI_Color_HELP_TAG_TEXT, .backgrounds = { Base_UI_Color_HELP_TAG_BACKGROUND } },
+            { .text = Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT, .backgrounds = { Base_UI_Color_CONTROL_PRESSED } },
+            { .text = Base_UI_Color_SEGMENT_SELECTED_TEXT, .material_backgrounds = { Base_UI_Material_Kind_INSET } },
+            { .text = Base_UI_Color_SEGMENT_SELECTED_TEXTURED_TEXT, .material_backgrounds = { Base_UI_Material_Kind_INSET_TEXTURED } },
+        };
+        for (u32 group_index = 0; group_index < COUNT_OF(text_backgrounds); group_index += 1) {
+            enum { CONTROL_STRONG_STATE_COUNT = 2 };
+            const Base_UI_Text_Backgrounds *group = &text_backgrounds[group_index];
+            Base_UI__Contrast_Background backgrounds[COUNT_OF(group->backgrounds) + COUNT_OF(group->material_backgrounds) + CONTROL_STRONG_STATE_COUNT] = {0};
+            u32 background_count = 0;
+            for (u32 index = 0; index < COUNT_OF(group->backgrounds) && group->backgrounds[index] != Base_UI_Color_NONE; index += 1) {
+                backgrounds[background_count].color = colors[group->backgrounds[index]];
+                background_count += 1;
+            }
+            for (u32 index = 0; index < COUNT_OF(group->material_backgrounds) && group->material_backgrounds[index] != Base_UI_Material_Kind_NONE; index += 1) {
+                Base_UI_Material_Kind kind = group->material_backgrounds[index];
+                u32 color = theme.material_colors[kind][Base_UI_Material_Color_BASE];
+                f32 transparency = style->materials[kind].transparency;
+                backgrounds[background_count] = (Base_UI__Contrast_Background){ .color = color, .transparency = transparency };
+                background_count += 1;
+                bool is_also_seen_pressed_and_pulsing = kind == Base_UI_Material_Kind_CONTROL_STRONG && (color & 0xff) != 0;
+                if (is_also_seen_pressed_and_pulsing) {
+                    static const f32 press_darkening = 0.17f;
+                    backgrounds[background_count] = (Base_UI__Contrast_Background){ .color = colour_darkened(color, press_darkening), .transparency = transparency };
+                    backgrounds[background_count + 1] = (Base_UI__Contrast_Background){ .color = colour_mixed(color, 0xffffffff, pulse_lightening), .transparency = transparency };
+                    background_count += CONTROL_STRONG_STATE_COUNT;
+                }
+            }
+            V4 text_oklch = {0};
+            colour_oklch_from_packed(colors[group->text], &text_oklch.x);
+            u32 first_background = backgrounds[0].color;
+            V4 first_background_oklch = {0};
+            colour_oklch_from_packed(first_background, &first_background_oklch.x);
+            static const f32 contrast_minimum = 4.5f;
+            static const f32 lightness_contrast_minimum = 60.f;
+            bool theme_text_reads_well = base_ui__contrast_worst(colors[group->text], backgrounds, background_count, Base_UI__Contrast_Measure_APCA) >= lightness_contrast_minimum;
+            f32 black_contrast = base_ui__contrast_worst(black, backgrounds, background_count, Base_UI__Contrast_Measure_APCA);
+            f32 white_contrast = base_ui__contrast_worst(white, backgrounds, background_count, Base_UI__Contrast_Measure_APCA);
+            bool white_reads_better = white_contrast > black_contrast;
+            bool text_is_lighter = text_oklch.x > first_background_oklch.x;
+            bool keeps_side = !style->text_contrast_picks_side || theme_text_reads_well || text_is_lighter == white_reads_better;
+            bool is_white_side = keeps_side ? text_is_lighter : white_reads_better;
+            u32 pole = is_white_side ? white : black;
+            u32 text = keeps_side ? colors[group->text] : first_background;
+
+            f32 first_passing_amount = 2.f;
+            for (u32 step = 0; step <= TEXT_SEARCH_STEP_COUNT; step += 1) {
+                f32 amount = (f32)step * text_search_step;
+                u32 candidate = step == 0 ? text : colour_mixed(text, pole, amount);
+                bool passes = base_ui__contrast_worst(candidate, backgrounds, background_count, Base_UI__Contrast_Measure_RATIO) >= contrast_minimum;
+                bool is_first_pass = passes && first_passing_amount > 1.f;
+                if (is_first_pass) first_passing_amount = amount;
+            }
+            bool text_passes_alone = first_passing_amount <= 1.f;
+            f32 failing_amount = MAX(first_passing_amount - text_search_step, 0);
+            f32 passing_amount = first_passing_amount;
+            for (u32 step = 0; step < BISECTION_STEP_COUNT && text_passes_alone && passing_amount > 0; step += 1) {
+                f32 amount = 0.5f * (failing_amount + passing_amount);
+                bool passes = base_ui__contrast_worst(colour_mixed(text, pole, amount), backgrounds, background_count, Base_UI__Contrast_Measure_RATIO) >= contrast_minimum;
+                if (passes) passing_amount = amount;
+                else failing_amount = amount;
+            }
+            u32 text_pushed = passing_amount > 0 ? colour_mixed(text, pole, passing_amount) : text;
+            colors[group->text] = text_passes_alone ? text_pushed : pole;
+        }
+
+        bool background_is_dark = background.x < 0.5f;
+        for (Base_UI_Material_Kind kind = 0; kind < Base_UI_Material_Kind_COUNT && background_is_dark; kind += 1) {
+            u32 *material_colors = theme.material_colors[kind];
+            V4 base_oklch = {0};
+            colour_oklch_from_packed(material_colors[Base_UI_Material_Color_BASE], &base_oklch.x);
+            V4 glow_oklch = {0};
+            colour_oklch_from_packed(material_colors[Base_UI_Material_Color_GLOW], &glow_oklch.x);
+            static const f32 grey_chroma_maximum = 0.03f;
+            bool base_is_grey = base_oklch.y < grey_chroma_maximum;
+            static const f32 dark_glow_lightness_scale = 1.12f;
+            f32 lightness_maximum = dark_glow_lightness_scale * base_oklch.x;
+            f32 lightness_of_surface = surface_lightness[style->material_tones[kind][Base_UI_Material_Color_BASE].surface];
+            if (base_is_grey && lightness_of_surface > base_oklch.x) lightness_maximum = MIN(lightness_maximum, lightness_of_surface);
+            bool is_control_strong = kind == Base_UI_Material_Kind_CONTROL_STRONG;
+            bool glow_is_too_light = !is_control_strong && glow_oklch.w > 0 && glow_oklch.x > lightness_maximum;
+            if (glow_is_too_light && base_is_grey) glow_oklch.w = MIN(glow_oklch.w, (lightness_maximum - base_oklch.x) / (glow_oklch.x - base_oklch.x));
+            if (glow_is_too_light && !base_is_grey) glow_oklch = (V4){ .x = lightness_maximum, .y = dark_glow_lightness_scale * base_oklch.y, .z = base_oklch.z, .w = 1.f };
+            if (glow_is_too_light) material_colors[Base_UI_Material_Color_GLOW] = colour_packed_from_oklch(&glow_oklch.x);
+        }
+
+        if (background_is_dark) {
+            u32 emboss_opacity = colors[Base_UI_Color_EMBOSS_HIGHLIGHT] & 0xff;
+            colors[Base_UI_Color_EMBOSS_HIGHLIGHT] = emboss_opacity;
+            colors[Base_UI_Color_RADIO_BUTTON_DOT] = colors[Base_UI_Color_TEXT_STRONG];
+            colors[Base_UI_Color_CHECK_MARK] = colors[Base_UI_Color_TEXT_STRONG];
+        }
+
+        V4 control_strong_oklch = {0};
+        u32 control_strong = theme.material_colors[Base_UI_Material_Kind_CONTROL_STRONG][Base_UI_Material_Color_BASE];
+        colour_oklch_from_packed(control_strong, &control_strong_oklch.x);
+        f32 darkening_failing = 0;
+        f32 darkening_passing = 1.f;
+        // NOTE(felix): A checked radio button or checkbox shows its white mark on the accent, lightened by the material and by the gloss at the mark's top edge. On a dark window the accent's lightness is lowered until the mark reaches 3:1 there, the minimum for graphics that are not text.
+        f32 mark_contrast_minimum = 3.f;
+        u32 mark = colors[Base_UI_Color_CHECK_MARK];
+        f32 checked_lightening = style->controls.checked_lightening;
+        const Base_UI_Material *control_strong_material = &style->materials[Base_UI_Material_Kind_CONTROL_STRONG];
+        f32 mark_top_fraction = 0.5f * (style->metrics.radio_button_size - style->metrics.radio_button_dot_size) / style->metrics.radio_button_size;
+        f32 highlight_fraction = MIN(mark_top_fraction / MAX(control_strong_material->highlight_height, 0.001f), 1.f);
+        f32 checked_highlight_top = control_strong_material->highlight;
+        f32 checked_highlight_middle = control_strong_material->highlight_at_middle;
+        f32 checked_highlight = MIN(checked_highlight_top + (checked_highlight_middle - checked_highlight_top) * highlight_fraction, 1.f);
+        for (u32 step = 0; step < BISECTION_STEP_COUNT && background_is_dark; step += 1) {
+            f32 darkening = 0.5f * (darkening_failing + darkening_passing);
+            V4 seen_oklch = control_strong_oklch;
+            seen_oklch.x *= 1.f - darkening;
+            seen_oklch.x += checked_lightening * (1.f - seen_oklch.x);
+            u32 seen_under_highlight = colour_mixed(colour_packed_from_oklch(&seen_oklch.x), white, checked_highlight);
+            bool passes = colour_contrast_ratio(mark, seen_under_highlight) >= mark_contrast_minimum;
+            if (passes) darkening_passing = darkening;
+            else darkening_failing = darkening;
+        }
+        V4 undarkened_oklch = control_strong_oklch;
+        undarkened_oklch.x += checked_lightening * (1.f - undarkened_oklch.x);
+        V4 darkened_strong_oklch = control_strong_oklch;
+        darkened_strong_oklch.x *= 1.f - darkening_passing;
+        darkened_strong_oklch.x += checked_lightening * (1.f - darkened_strong_oklch.x);
+        bool mark_passes_undarkened = colour_contrast_ratio(mark, colour_mixed(colour_packed_from_oklch(&undarkened_oklch.x), white, checked_highlight)) >= mark_contrast_minimum;
+        bool darkens_indicator = background_is_dark && !mark_passes_undarkened;
+        colors[Base_UI_Color_INDICATOR_CHECKED] = colour_packed_from_oklch(darkens_indicator ? &darkened_strong_oklch.x : &undarkened_oklch.x);
+
+        theme.help_tag_style.bg_color = theme.colors[Base_UI_Color_HELP_TAG_BACKGROUND];
+        theme.help_tag_style.fg_color = theme.colors[Base_UI_Color_HELP_TAG_TEXT];
+        theme.help_tag_style.border_color = theme.colors[Base_UI_Color_HELP_TAG_BORDER];
+        theme.help_tag_style.shadow_color = theme.colors[Base_UI_Color_HELP_TAG_SHADOW];
+
         base_ui_theme = &theme;
         theme_preset_derived = theme_preset;
         is_dark_derived = is_dark;
@@ -3865,28 +4330,28 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
 
     bool mouse_moved = false;
     if (base_ui__cursor_is_hidden_by_typing) {
-        calc_V2 mouse = base_platform_mouse_position(platform);
+        V2 mouse = base_platform_mouse_position(platform);
         mouse_moved = mouse.x - base_ui__mouse_position_at_typing.x != 0.f || mouse.y - base_ui__mouse_position_at_typing.y != 0.f;
     }
     bool mouse_was_used = mouse_moved || frame->scroll != 0.f;
-    for (int button = 0; button < App_Mouse_Button_MAX_VALUE; button += 1) mouse_was_used = mouse_was_used || frame->mouse_clicked[button];
+    for (App_Mouse_Button button = 0; button < App_Mouse_Button_MAX_VALUE; button += 1) mouse_was_used = mouse_was_used || frame->mouse_clicked[button];
     if (mouse_was_used) base_ui__cursor_is_hidden_by_typing = false;
 
     if (base_ui_icons.check_mark == 0) {
-        META(embed "src/base/assets/check_mark.svg")
-        META(embed "src/base/assets/cross.svg")
-        META(embed "src/base/assets/gear.svg")
-        META(embed "src/base/assets/magnifier.svg")
-        META(embed "src/base/assets/minus.svg")
-        META(embed "src/base/assets/plus.svg")
-        META(embed "src/base/assets/slider_knob_pointed.svg")
-        META(embed "src/base/assets/slider_knob_pointed_outline.svg")
-        META(embed "src/base/assets/spinner_spoke.svg")
-        META(embed "src/base/assets/title_bar_close.svg")
-        META(embed "src/base/assets/title_bar_maximise.svg")
-        META(embed "src/base/assets/title_bar_minimise.svg")
-        META(embed "src/base/assets/title_bar_restore.svg")
-        META(embed "src/base/assets/triangle.svg")
+        META(embed = "src/base/assets/check_mark.svg")
+        META(embed = "src/base/assets/cross.svg")
+        META(embed = "src/base/assets/gear.svg")
+        META(embed = "src/base/assets/magnifier.svg")
+        META(embed = "src/base/assets/minus.svg")
+        META(embed = "src/base/assets/plus.svg")
+        META(embed = "src/base/assets/slider_knob_pointed.svg")
+        META(embed = "src/base/assets/slider_knob_pointed_outline.svg")
+        META(embed = "src/base/assets/spinner_spoke.svg")
+        META(embed = "src/base/assets/title_bar_close.svg")
+        META(embed = "src/base/assets/title_bar_maximise.svg")
+        META(embed = "src/base/assets/title_bar_minimise.svg")
+        META(embed = "src/base/assets/title_bar_restore.svg")
+        META(embed = "src/base/assets/triangle.svg")
         base_ui_icons.check_mark = base_icon_from_embedded_file(platform, S("src/base/assets/check_mark.svg"));
         base_ui_icons.cross = base_icon_from_embedded_file(platform, S("src/base/assets/cross.svg"));
         base_ui_icons.gear = base_icon_from_embedded_file(platform, S("src/base/assets/gear.svg"));
@@ -3930,19 +4395,21 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         App_Modifiers modifiers = app_modifiers_down(frame);
         for (u32 i = 0; i < base_text_shortcuts.count; i += 1) {
             const Base_Text_Shortcut *shortcut = &base_text_shortcuts.shortcuts[i];
-            bool field_uses_shortcut = shortcut->modifiers == modifiers && (!shortcut->is_multi_line_only || base_ui__text_focus_is_multi_line);
+            bool focus_has_shortcut = !shortcut->is_multi_line_only || base_ui__text_focus_is_multi_line;
+            bool field_uses_shortcut = shortcut->modifiers == modifiers && focus_has_shortcut;
             if (field_uses_shortcut) frame->key_pressed[shortcut->key] = false;
         }
         bool command_modifier_is_down = !!(modifiers & (App_Modifier_CONTROL | App_Modifier_SUPER));
         bool alt_graph_is_down = (modifiers & (App_Modifier_CONTROL | App_Modifier_ALT)) == (App_Modifier_CONTROL | App_Modifier_ALT);
         bool keys_type_text = !command_modifier_is_down || alt_graph_is_down;
-        if (keys_type_text) memset(&frame->key_pressed[' '], 0, App_Key__ASCII_DELIMITER - ' ');
+        if (keys_type_text) memset(&frame->key_pressed[' '], 0, (u32)App_Key__ASCII_DELIMITER - ' ');
     }
 
-    Base_UI_Type_Select *type_select = &base_ui__type_select;
     enum { TYPE_SELECT_RESET_MILLISECONDS = 1000 };
+    Base_UI_Type_Select *type_select = &base_ui__type_select;
     type_select->seconds_since_input += frame->seconds_since_last_frame;
-    for (u32 i = 0; base_ui__text_focus_box == 0 && i < frame->input_event_count; i += 1) {
+    u32 input_event_count = frame->input_event_count;
+    for (u32 i = 0; base_ui__text_focus_box == 0 && i < input_event_count; i += 1) {
         App_Input_Event event = frame->input_events[i];
         if (event.key == App_Key_NIL) {
             bool starts_new_text = type_select->seconds_since_input * 1000.f > (f32)TYPE_SELECT_RESET_MILLISECONDS;
@@ -3968,7 +4435,7 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
     base_ui__spinner_phase = animate_phase_advance(base_ui__spinner_phase, frame->seconds_since_last_frame, base_ui_theme->spinner_period_seconds);
 
     ui_begin(ui);
-    ui_Box *root = ui_push(ui, ui_Y, 0);
+    ui_Box *root = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
     root->rectangle.position[ui_X] = frame->safe_area_inset_left / scale;
     root->rectangle.position[ui_Y] = frame->safe_area_inset_top / scale;
     return root;
@@ -3978,16 +4445,16 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
 // TODO(felix): Gloss, glassiness and depth: gel highlights, specular bands, inner shadows and refraction. Try stuff!
 
 static void base_ui__push_button_colors_set(ui_Box *box, Base_UI_Push_Button_Look look, bool pressed_down) {
-    const u32 *colors = base_ui_theme->colors;
     bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    const u32 *colors = base_ui_theme->colors;
+    u32 enabled_background_color = pressed_down ? colors[Base_UI_Color_CONTROL_PRESSED] : colors[Base_UI_Color_CONTROL];
     u32 pressed_text_colors[Base_UI_Push_Button_Look_COUNT] = {
         [Base_UI_Push_Button_Look_PLAIN] = colors[Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT],
         [Base_UI_Push_Button_Look_DEFAULT] = colors[Base_UI_Color_TEXT_STRONG],
         [Base_UI_Push_Button_Look_INSET] = colors[Base_UI_Color_SEGMENT_SELECTED_TEXT],
     };
-    bool shows_press = pressed_down && !disabled;
-    u32 enabled_background_color = pressed_down ? colors[Base_UI_Color_CONTROL_PRESSED] : colors[Base_UI_Color_CONTROL];
     box->style.bg_color = disabled ? colors[Base_UI_Color_CONTROL_DISABLED] : enabled_background_color;
+    bool shows_press = pressed_down && !disabled;
     box->style.fg_color = shows_press ? pressed_text_colors[look] : colors[Base_UI_Color_TEXT];
     bool is_selected_segment = look == Base_UI_Push_Button_Look_INSET && pressed_down;
     u32 enabled_border_color = is_selected_segment ? colors[Base_UI_Color_SEGMENT_SELECTED_BORDER] : colors[Base_UI_Color_PUSH_BUTTON_BORDER];
@@ -4011,13 +4478,13 @@ static void base_ui_bezel_gradient(ui_Box *control) {
     control->style.padding[ui_Side_LEFT] = control->style.padding[ui_Side_RIGHT] = base_ui_theme->metrics.bezel_gradient_padding;
     control->style.border_color = base_ui_theme->colors[Base_UI_Color_BEZEL_GRADIENT_BORDER];
     control->style.border_width = 1.f;
-    control->user_data = Base_UI_Draw_NONE;
+    control->user_data = (u64)Base_UI_Draw_NONE;
 }
 
 static void base_ui_bezel_none(ui_Box *control) {
     control->flags &= ~(ui_Flags)(ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER);
     control->style.fg_color = 0;
-    bool is_popup_button = (control->user_data & 0xff) == Base_UI_Draw_POPUP_BUTTON;
+    bool is_popup_button = (Base_UI_Draw)(control->user_data & 0xff) == Base_UI_Draw_POPUP_BUTTON;
     if (is_popup_button) {
         control->user_data |= (u64)1 << 9;
         control->style.padding[ui_Side_LEFT] = base_ui_theme->metrics.bezel_none_popup_padding_left;
@@ -4028,11 +4495,13 @@ static void base_ui_bezel_none(ui_Box *control) {
 static void base_ui_bezel_textured(ui_Box *control) {
     bool has_textured_colors = (base_ui_theme->colors[Base_UI_Color_TEXTURED_TOP] & 0xff) != 0;
     bool disabled = !!(control->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    bool pressed_down = !!(control->flags & ui_Flag_HELD_OVER);
-    bool is_pushed_in_segment = (control->user_data & 0xff) == Base_UI_Draw_SEGMENT && ((control->user_data >> 8) & 1);
+    bool is_pushed_in_segment = (Base_UI_Draw)(control->user_data & 0xff) == Base_UI_Draw_SEGMENT && ((control->user_data >> 8) & 1);
     if (has_textured_colors || is_pushed_in_segment) control->user_data &= ~((u64)0xff << 48);
     if (is_pushed_in_segment) control->user_data |= (u64)Base_UI_Material_Part_INSET_TEXTURED << 48;
-    if (!is_pushed_in_segment) control->style.bg_color = pressed_down ? base_ui_theme->colors[Base_UI_Color_BEZEL_TEXTURED_PRESSED] : base_ui_theme->colors[Base_UI_Color_BEZEL_TEXTURED];
+    if (!is_pushed_in_segment) {
+        bool pressed_down = !!(control->flags & ui_Flag_HELD_OVER);
+        control->style.bg_color = pressed_down ? base_ui_theme->colors[Base_UI_Color_BEZEL_TEXTURED_PRESSED] : base_ui_theme->colors[Base_UI_Color_BEZEL_TEXTURED];
+    }
     if (is_pushed_in_segment && !disabled) control->style.fg_color = base_ui_theme->colors[Base_UI_Color_SEGMENT_SELECTED_TEXTURED_TEXT];
     if (disabled) control->style.bg_color = base_ui_theme->colors[Base_UI_Color_BEZEL_TEXTURED_DISABLED];
 
@@ -4093,59 +4562,31 @@ typedef struct {
 
 static Base_UI_Popup_Menu base_ui__popup_menu = { .safe_triangle_level = BASE_UI_INDEX_NONE };
 
-typedef struct {
-    const Base_UI_Material *material;
-    Base_UI_Color first_color;
-} Base_UI_Box_Material;
-
-static Base_UI_Box_Material base_ui__box_material(const ui_Box *box) {
+static Base_UI_Material_Kind base_ui__box_material_kind(const ui_Box *box) {
     Base_UI_Draw draw = (Base_UI_Draw)(box->user_data & 0xff);
-    Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data >> 48) & 0xff);
     bool user_data_can_hold_part = draw != Base_UI_Draw_GRADIENT && draw != Base_UI_Draw_PROGRESS_BAR && draw != Base_UI_Draw_SEPARATOR_ETCHED;
     bool background_is_visible = !!(box->flags & ui_Flag_DRAW_BACKGROUND) && (box->style.bg_color & 0xff) != 0;
     bool is_disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    bool is_opaque_menu = material_part == Base_UI_Material_Part_MENU && base_ui_theme->materials.menu.transparency <= 0;
+    Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data >> 48) & 0xff);
+    bool is_opaque_menu = material_part == Base_UI_Material_Part_MENU && base_ui_theme->materials[Base_UI_Material_Kind_MENU].transparency <= 0;
     bool has_material = user_data_can_hold_part && material_part != Base_UI_Material_Part_NONE && background_is_visible && !is_disabled && !is_opaque_menu;
 
-    Base_UI_Box_Material result = { .material = &base_ui_theme->materials.control_plain, .first_color = Base_UI_Color_MATERIAL_CONTROL_PLAIN };
-    bool is_control_strong = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING || material_part == Base_UI_Material_Part_BOX_COLOR;
-    if (is_control_strong) {
-        result.material = &base_ui_theme->materials.control_strong;
-        result.first_color = Base_UI_Color_MATERIAL_CONTROL_STRONG;
+
+    Base_UI_Material_Kind kind = Base_UI_Material_Kind_NONE;
+    if (has_material) switch (material_part) {
+        case Base_UI_Material_Part_PLAIN: kind = Base_UI_Material_Kind_CONTROL_PLAIN; break;
+        case Base_UI_Material_Part_STRONG: case Base_UI_Material_Part_STRONG_PULSING: case Base_UI_Material_Part_BOX_COLOR: kind = Base_UI_Material_Kind_CONTROL_STRONG; break;
+        case Base_UI_Material_Part_SCROLL_THUMB: kind = Base_UI_Material_Kind_SCROLL_BAR; break;
+        case Base_UI_Material_Part_INSET: kind = Base_UI_Material_Kind_INSET; break;
+        case Base_UI_Material_Part_INSET_TEXTURED: kind = Base_UI_Material_Kind_INSET_TEXTURED; break;
+        case Base_UI_Material_Part_SELECTION: kind = Base_UI_Material_Kind_SELECTION; break;
+        case Base_UI_Material_Part_PANEL: kind = Base_UI_Material_Kind_PANEL; break;
+        case Base_UI_Material_Part_MENU: kind = Base_UI_Material_Kind_MENU; break;
+        case Base_UI_Material_Part_SCROLL_TROUGH: kind = Base_UI_Material_Kind_SCROLL_TROUGH; break;
+        case Base_UI_Material_Part_SCROLL_ARROW: kind = Base_UI_Material_Kind_SCROLL_ARROW; break;
+        default: break;
     }
-    if (material_part == Base_UI_Material_Part_SCROLL_THUMB) {
-        result.material = &base_ui_theme->materials.scroll_bar;
-        result.first_color = Base_UI_Color_MATERIAL_SCROLL_BAR;
-    }
-    if (material_part == Base_UI_Material_Part_INSET) {
-        result.material = &base_ui_theme->materials.inset;
-        result.first_color = Base_UI_Color_MATERIAL_INSET;
-    }
-    if (material_part == Base_UI_Material_Part_INSET_TEXTURED) {
-        result.material = &base_ui_theme->materials.textured_inset;
-        result.first_color = Base_UI_Color_MATERIAL_INSET_TEXTURED;
-    }
-    if (material_part == Base_UI_Material_Part_SELECTION) {
-        result.material = &base_ui_theme->materials.selection;
-        result.first_color = Base_UI_Color_MATERIAL_SELECTION;
-    }
-    if (material_part == Base_UI_Material_Part_PANEL) {
-        result.material = &base_ui_theme->materials.panel;
-        result.first_color = Base_UI_Color_MATERIAL_PANEL;
-    }
-    if (material_part == Base_UI_Material_Part_MENU) {
-        result.material = &base_ui_theme->materials.menu;
-        result.first_color = Base_UI_Color_MATERIAL_MENU;
-    }
-    if (material_part == Base_UI_Material_Part_SCROLL_TROUGH) {
-        result.material = &base_ui_theme->materials.scroll_trough;
-        result.first_color = Base_UI_Color_MATERIAL_SCROLL_TROUGH;
-    }
-    if (material_part == Base_UI_Material_Part_SCROLL_ARROW) {
-        result.material = &base_ui_theme->materials.scroll_arrow;
-        result.first_color = Base_UI_Color_MATERIAL_SCROLL_ARROW;
-    }
-    return has_material ? result : (Base_UI_Box_Material){0};
+    return kind;
 }
 
 enum { BASE_UI_MAX_LOOK_FADES = 64 };
@@ -4190,29 +4631,29 @@ static void base_ui__look_fade_remove(u32 fade_index) {
 }
 
 static void base_ui__look_fade_if_changed(ui_State *ui, ui_Box *box, const ui_Box *box_last_frame) {
-    Platform *platform = ui->user_data;
-    ui_Flags held_flags = ui_Flag_HELD_LEFT | ui_Flag_HELD_OVER;
+    bool was_built_last_frame = box_last_frame->key_hash != 0;
+    Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data & base_ui__material_part_mask) >> 48);
+    bool has_strong_style = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING;
+    Base_UI_Material_Part part_last_frame = (Base_UI_Material_Part)((box_last_frame->user_data & base_ui__material_part_mask) >> 48);
+    bool strong_begins = has_strong_style && part_last_frame == Base_UI_Material_Part_PLAIN;
+    bool had_strong_style = part_last_frame == Base_UI_Material_Part_STRONG || part_last_frame == Base_UI_Material_Part_STRONG_PULSING;
+    bool strong_ends = had_strong_style && material_part == Base_UI_Material_Part_PLAIN;
     ui_Flags flags_begun = box->flags & ~box_last_frame->flags;
     ui_Flags flags_ended = box_last_frame->flags & ~box->flags;
-
-    Base_UI_Draw draw = (Base_UI_Draw)(box->user_data & 0xff);
-    Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data & base_ui__material_part_mask) >> 48);
-    Base_UI_Material_Part part_last_frame = (Base_UI_Material_Part)((box_last_frame->user_data & base_ui__material_part_mask) >> 48);
-    bool has_strong_style = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING;
-    bool had_strong_style = part_last_frame == Base_UI_Material_Part_STRONG || part_last_frame == Base_UI_Material_Part_STRONG_PULSING;
-    bool strong_begins = has_strong_style && part_last_frame == Base_UI_Material_Part_PLAIN;
-    bool strong_ends = had_strong_style && material_part == Base_UI_Material_Part_PLAIN;
     bool disabled_changes = !!((flags_begun | flags_ended) & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     bool kind_changes = disabled_changes || strong_begins || strong_ends;
 
-    bool press_shows_selection = draw == Base_UI_Draw_SEGMENT || material_part == Base_UI_Material_Part_SELECTION;
-    bool draws_knob_or_indicator = draw == Base_UI_Draw_SLIDER || draw == Base_UI_Draw_SWITCH || draw == Base_UI_Draw_CHECKBOX || draw == Base_UI_Draw_RADIO_BUTTON;
-    bool shows_press = draws_knob_or_indicator || (base_ui__box_material(box).material != 0 && !press_shows_selection);
+    ui_Flags held_flags = ui_Flag_HELD_LEFT | ui_Flag_HELD_OVER;
     bool press_begins = !!(flags_begun & held_flags);
+    Platform *platform = ui->user_data;
+    Base_UI_Draw draw = (Base_UI_Draw)(box->user_data & 0xff);
+    bool draws_knob_or_indicator = draw == Base_UI_Draw_SLIDER || draw == Base_UI_Draw_SWITCH || draw == Base_UI_Draw_CHECKBOX || draw == Base_UI_Draw_RADIO_BUTTON;
+    bool press_shows_selection = draw == Base_UI_Draw_SEGMENT || material_part == Base_UI_Material_Part_SELECTION;
+    bool material_shows_press = base_ui__box_material_kind(box) != Base_UI_Material_Kind_NONE && !press_shows_selection;
+    bool shows_press = draws_knob_or_indicator || material_shows_press;
     bool press_ends = shows_press && !!(flags_ended & held_flags) && !platform->frame.hover_is_supported;
-
-    bool was_built_last_frame = box_last_frame->key_hash != 0;
-    bool look_changes = was_built_last_frame && (kind_changes || press_begins || press_ends);
+    bool look_differs = kind_changes || press_begins || press_ends;
+    bool look_changes = was_built_last_frame && look_differs;
     if (look_changes) {
         u64 animation_id = base_ui__look_fade_animation_id(box->key_hash);
         u32 fade_index = base_ui__look_fade_index(box);
@@ -4228,12 +4669,13 @@ static void base_ui__look_fade_if_changed(ui_State *ui, ui_Box *box, const ui_Bo
             progress = animate_get(&base_ui__animations, animation_id, 1.f);
         }
 
-        bool returns_to_previous_look = is_fading && kind_changes && !kind_differs_from_previous_look;
-        bool other_fade_just_began = is_fading && kind_changes && kind_differs_from_previous_look && progress < 0.5f;
         bool press_cuts_fade = is_fading && !kind_changes && press_begins && !kind_differs_from_previous_look;
-        bool has_room = is_fading || base_ui__look_fades.count < BASE_UI_MAX_LOOK_FADES;
-        bool starts_fade = has_room && !other_fade_just_began && (kind_changes || (!is_fading && press_ends));
         if (press_cuts_fade) base_ui__look_fade_remove(fade_index);
+        bool other_fade_just_began = is_fading && kind_changes && kind_differs_from_previous_look && progress < 0.5f;
+        bool has_room = is_fading || base_ui__look_fades.count < BASE_UI_MAX_LOOK_FADES;
+        bool press_ends_unfaded = !is_fading && press_ends;
+        bool look_needs_fade = kind_changes || press_ends_unfaded;
+        bool starts_fade = has_room && !other_fade_just_began && look_needs_fade;
         if (starts_fade) {
             if (!is_fading) base_ui__look_fades.count += 1;
             *fade = (Base_UI_Look_Fade){
@@ -4243,30 +4685,30 @@ static void base_ui__look_fade_if_changed(ui_State *ui, ui_Box *box, const ui_Bo
                 .previous_flags = box_last_frame->flags,
                 .previous_style = box_last_frame->style,
             };
-            static const animate_Curve look_fade_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.36f, .spring_bounce = 0.5f, .settle_distance = 0.002f };
-            f32 progress_at_start = returns_to_previous_look ? 1.f - progress : 0;
             animate_stop(&base_ui__animations, animation_id);
+            static const animate_Curve look_fade_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.36f, .spring_bounce = 0.5f, .settle_distance = 0.002f };
+            bool returns_to_previous_look = is_fading && kind_changes && !kind_differs_from_previous_look;
+            f32 progress_at_start = returns_to_previous_look ? 1.f - progress : 0;
             animate_start(&base_ui__animations, animation_id, progress_at_start, 1.f, look_fade_curve);
         }
     }
 }
 
 static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char *format, ...) {
-    static ui_Box *base_ui__held_push_button;
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
     ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
 
-    Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
     App_Key role_key = App_Key_NIL;
     if (role == Base_UI_Button_Role_DEFAULT) role_key = App_Key_RETURN;
     if (role == Base_UI_Button_Role_CANCEL) role_key = App_Key_ESCAPE;
     bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
     bool role_key_applies = !disabled && role_key != App_Key_NIL && !menu_was_shown_last_frame;
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
     bool role_key_is_down = role_key_applies && frame->key_down[role_key];
     bool role_key_is_pressed = role_key_applies && frame->key_pressed[role_key];
     if (role_key_is_pressed) {
@@ -4278,20 +4720,20 @@ static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char
 
     f32 press_zoom = base_ui_theme->metrics.push_button_press_zoom;
     bool bounces = press_zoom > 0;
-    bool is_held_down = pressed_down && !disabled;
     if (bounces) {
-        static ui_Box *base_ui__pressed_bouncing_button;
-        static const animate_Curve press_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.0005f };
-        static const animate_Curve release_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.5f, .spring_bounce = 0.5f, .settle_distance = 0.0005f };
         u64 zoom_animation_id = (u64)box->key_hash ^ 0x627574746f6e7aull;
+        bool is_held_down = pressed_down && !disabled;
+        static ui_Box *base_ui__pressed_bouncing_button;
         bool press_starts = is_held_down && base_ui__pressed_bouncing_button != box;
         bool press_ends = !is_held_down && base_ui__pressed_bouncing_button == box;
         if (press_starts) {
+            static const animate_Curve press_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.0005f };
             f32 zoom_before_press = animate_get(&base_ui__animations, zoom_animation_id, 1.f);
             animate_start(&base_ui__animations, zoom_animation_id, zoom_before_press, press_zoom, press_curve);
             base_ui__pressed_bouncing_button = box;
         }
         if (press_ends) {
+            static const animate_Curve release_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.5f, .spring_bounce = 0.5f, .settle_distance = 0.0005f };
             f32 zoom_before_release = animate_get(&base_ui__animations, zoom_animation_id, press_zoom);
             animate_start(&base_ui__animations, zoom_animation_id, zoom_before_release, 1.f, release_curve);
             base_ui__pressed_bouncing_button = 0;
@@ -4305,18 +4747,29 @@ static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char
         }
     }
 
+    static ui_Box *base_ui__held_push_button;
     if (box->flags & ui_Flag_HELD_LEFT) base_ui__held_push_button = box;
     bool other_push_button_is_held = ui->held_box != 0 && ui->held_box != box && ui->held_box == base_ui__held_push_button;
     other_push_button_is_held = other_push_button_is_held && !base_ui_theme->controls.default_button_stays_while_other_held;
     if (other_push_button_is_held) {
         ui_Box *window_of_box = box;
-        while (window_of_box->parent != 0 && window_of_box->parent != ui->root) window_of_box = window_of_box->parent;
+        int ancestor_number = 0;
+        while (window_of_box->parent != 0 && window_of_box->parent != ui->root && ancestor_number < UI_MAX_BOX_SLOTS) {
+            ancestor_number += 1;
+            window_of_box = window_of_box->parent;
+        }
+        assert(ancestor_number < UI_MAX_BOX_SLOTS);
         ui_Box *window_of_held_box = ui->held_box;
-        while (window_of_held_box->parent != 0 && window_of_held_box->parent != ui->root) window_of_held_box = window_of_held_box->parent;
+        int held_ancestor_number = 0;
+        while (window_of_held_box->parent != 0 && window_of_held_box->parent != ui->root && held_ancestor_number < UI_MAX_BOX_SLOTS) {
+            held_ancestor_number += 1;
+            window_of_held_box = window_of_held_box->parent;
+        }
+        assert(held_ancestor_number < UI_MAX_BOX_SLOTS);
         other_push_button_is_held = window_of_box == window_of_held_box;
     }
-    bool looks_default = role == Base_UI_Button_Role_DEFAULT && !other_push_button_is_held;
     box->style = base_ui_theme->push_button_style;
+    bool looks_default = role == Base_UI_Button_Role_DEFAULT && !other_push_button_is_held;
     bool has_strong_style = looks_default || role == Base_UI_Button_Role_STRONG;
     base_ui__push_button_colors_set(box, has_strong_style ? Base_UI_Push_Button_Look_DEFAULT : Base_UI_Push_Button_Look_PLAIN, pressed_down);
     Base_UI_Material_Part part = has_strong_style ? Base_UI_Material_Part_STRONG : Base_UI_Material_Part_PLAIN;
@@ -4344,7 +4797,7 @@ static ui_Box *base_ui_checkbox(ui_State *ui, bool *checked, const char *format,
     ui_Style style = {
         .font_size = base_ui_theme->metrics.font_size,
         .padding = { [ui_Side_LEFT] = square_and_gap + base_ui_theme->metrics.focus_ring_width, [ui_Side_TOP] = base_ui_theme->metrics.checkbox_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.checkbox_padding_right, [ui_Side_BOTTOM] = base_ui_theme->metrics.checkbox_padding_vertical },
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
         .border_radius = 4.f,
     };
@@ -4361,7 +4814,7 @@ static ui_Box *base_ui_checkbox(ui_State *ui, bool *checked, const char *format,
     return box;
 }
 
-static f32 base_ui_drag_position(ui_State *ui, ui_Box *box, int axis, f32 position) {
+static f32 base_ui_drag_position(ui_State *ui, ui_Box *box, ui_Axis axis, f32 position) {
     static f32 base_ui__drag_grab_offset;
     bool is_dragged = !!(box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
     f32 mouse = is_dragged ? ui_mouse_position(ui)[axis] : 0;
@@ -4374,22 +4827,22 @@ static ui_Box *base_ui_column_header(ui_State *ui, f32 *width, Base_UI_Sort sort
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *cell = ui_pushv(ui, ui_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *cell = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
 
-    bool is_sorted = sort != Base_UI_Sort_NONE;
     bool pressed_down = !!(cell->flags & ui_Flag_HELD_OVER);
     ui_Style style = {
         .font_size = base_ui_theme->metrics.small_font_size,
-        .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.column_header_padding_left },
+        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.column_header_padding_left },
         .child_gap = base_ui_theme->metrics.column_header_gap,
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .bg_color = pressed_down ? base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_TOP_PRESSED] : base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_TOP],
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
     };
     cell->style = style;
     cell->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = *width };
     cell->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    bool is_sorted = sort != Base_UI_Sort_NONE;
     if (is_sorted || pressed_down) {
         cell->flags |= ui_Flag_DRAW_BACKGROUND;
         cell->user_data = base_ui_gradient_user_data(ui_Y, base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_BOTTOM]);
@@ -4417,18 +4870,20 @@ static ui_Box *base_ui_column_header(ui_State *ui, f32 *width, Base_UI_Sort sort
     f32 cell_left = cell->rectangle.position[ui_X];
     f32 right_edge = base_ui_drag_position(ui, handle, ui_X, cell_left + *width);
     if (handle->flags & ui_Flag_HELD_LEFT) *width = MAX(right_edge - cell_left, base_ui_theme->metrics.column_minimum_width);
-    Platform *platform = ui->user_data;
-    if (handle->flags & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT)) platform->cursor_shape = Cursor_Shape_RESIZE_X;
+    if (handle->flags & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT)) {
+        Platform *platform = ui->user_data;
+        platform->cursor_shape = Cursor_Shape_RESIZE_X;
+    }
     ui_set_parent(ui, previous_parent);
     base_ui__look_fade_if_changed(ui, cell, &box_last_frame);
     return cell;
 }
 
 static ui_Box *base_ui_column_headers(ui_State *ui) {
-    ui_Box *strip = ui_push(ui, ui_Y | ui_Flag_SCROLL_X | ui_Flag_CLIP_TO_PARENT, 0);
+    ui_Box *strip = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_SCROLL_X | ui_Flag_CLIP_TO_PARENT, 0);
     strip->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     ui_Box *previous_parent = ui_set_parent(ui, strip);
-    ui_Box *row = ui_push(ui, ui_X | ui_Flag_DRAW_BACKGROUND, 0);
+    ui_Box *row = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND, 0);
     row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.column_headers_height };
     row->style.bg_color = base_ui_theme->colors[Base_UI_Color_COLUMN_HEADERS_TOP];
@@ -4471,10 +4926,11 @@ static Base_UI_Reorder_Settle base_ui__reorder_settle;
 // TODO(felix): Consider a system that doesn't require this "snapshotting".
 typedef struct {
     ui_Box *box_to_snapshot;
-    int axis;
     f32 snapshot_position;
     f32 position;
+    ui_Axis axis;
     bool is_shown;
+    GPU_Target_Area snapshot_area;
 } Base_UI_Drag_Image;
 
 static Base_UI_Drag_Image base_ui__drag_image;
@@ -4495,20 +4951,19 @@ typedef struct {
     i32 moved_to;
 } Base_UI_Reorder_Move;
 
-static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *container, int axis, bool is_reorderable) {
-    Platform *platform = ui->user_data;
-    App_Frame_Info *app_frame = &platform->frame;
-    int cross_axis = !axis;
+static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *container, ui_Axis axis, bool is_reorderable) {
     Base_UI_Reorder *reorder = &base_ui__reorder;
-    Base_UI_Drag_Image *image = &base_ui__drag_image;
     Base_UI_Reorder_Move move = { .moved_from = BASE_UI_INDEX_NONE, .moved_to = BASE_UI_INDEX_NONE };
     if (reorder->container == container) {
+        Platform *platform = ui->user_data;
         f32 mouse = ui_mouse_position(ui)[axis];
+        App_Frame_Info *app_frame = &platform->frame;
         bool mouse_is_down = app_frame->mouse_down[App_Mouse_Button_LEFT];
         bool moved_far_enough = fabsf(mouse - reorder->press_position) > 3.f;
         if (mouse_is_down && moved_far_enough && is_reorderable) reorder->is_dragging = true;
         if (app_frame->gpu_was_restored) reorder->has_snapshot = false;
 
+        Base_UI_Drag_Image *image = &base_ui__drag_image;
         if (reorder->is_dragging) {
             f32 view_start = container->rectangle.position[axis];
             f32 view_size = container->rectangle.size[axis];
@@ -4530,10 +4985,11 @@ static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *con
             // TODO(felix): Draw the insertion mark's circle as a ring once we have svg.h.
             ui_Box *parent = ui_set_parent(ui, container);
             f32 mark_position = reorder->insertion_position - view_start;
-            f32 circle_size = 7.f;
-            f32 line_thickness = 2.f;
             ui_Box *line = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND, 0);
+            ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+            f32 circle_size = 7.f;
             line->float_offset_from_parent_top_left[cross_axis] = circle_size;
+            f32 line_thickness = 2.f;
             line->float_offset_from_parent_top_left[axis] = mark_position - 0.5f * line_thickness;
             line->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(container->rectangle.size[cross_axis] - circle_size, 0) };
             line->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = line_thickness };
@@ -4557,10 +5013,10 @@ static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *con
                 move.moved_from = reorder->item;
                 move.moved_to = new_index;
 
-                bool moves_toward_end = new_index > reorder->item;
                 f32 gap = container->style.child_gap;
                 f32 slot_shift = reorder->item_size + gap;
                 f32 gap_before_dropped_slot = reorder->insertion_follows_item ? gap : 0;
+                bool moves_toward_end = new_index > reorder->item;
                 f32 dropped_slot_start = moves_toward_end ? reorder->insertion_position - reorder->item_size : reorder->insertion_position + gap_before_dropped_slot;
                 Base_UI_Reorder_Settle *settle = &base_ui__reorder_settle;
                 Base_UI_Reorder_Settle next_settle = {
@@ -4583,9 +5039,10 @@ static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *con
     return move;
 }
 
-static void base_ui__reorder_item(ui_State *ui, ui_Box *container, int axis, u32 index, u32 first_index, ui_Box *item) {
+static void base_ui__reorder_item(ui_State *ui, ui_Box *container, ui_Axis axis, u32 index, u32 first_index, ui_Box *item) {
     Base_UI_Reorder *reorder = &base_ui__reorder;
-    bool reads_mouse = !!(item->flags & ui_Flag_PRESSED_LEFT) || (reorder->container == container && reorder->is_dragging);
+    bool container_is_dragging = reorder->container == container && reorder->is_dragging;
+    bool reads_mouse = !!(item->flags & ui_Flag_PRESSED_LEFT) || container_is_dragging;
     f32 mouse = reads_mouse ? ui_mouse_position(ui)[axis] : 0;
     f32 item_start = item->rectangle.position[axis];
     f32 item_size = item->rectangle.size[axis];
@@ -4675,10 +5132,10 @@ static Base_UI_List_Position base_ui__list_position_settled(Base_UI_List_State *
 
 static bool base_ui__box_contains_point(ui_Box *box, const f32 point[ui_Axis_COUNT]) {
     bool contains = true;
-    for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
         f32 start = box->rectangle.position[axis];
-        f32 end = start + box->rectangle.size[axis];
         contains = contains && (start <= point[axis]);
+        f32 end = start + box->rectangle.size[axis];
         contains = contains && (point[axis] < end);
     }
     return contains;
@@ -4693,23 +5150,22 @@ static bool base_ui__row_mask_contains(u64 row_mask, i32 row) {
 
 // TODO(felix): With touch, reorder rows only after a long press, so a drag scrolls.
 static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u32 *selected_row, u32 virtual_row_count, i32 row_to_reveal, const char *format, ...) {
-    static Base_UI_List_State base_ui__list_states[BASE_UI_MAX_LISTS];
     va_list arguments;
     va_start(arguments, format);
-    ui_Box *frame = ui_pushv(ui, ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    ui_Box *frame = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
 
     Platform *platform = ui->user_data;
-    App_Frame_Info *app_frame = &platform->frame;
 
     ui_Box *parent = ui_set_parent(ui, frame);
     // TODO(felix): A horizontal scroll bar, and column headers that scroll across with the rows.
-    ui_Box *rows = ui_push(ui, ui_Y | ui_Flag_HOVERABLE | ui_Flag_FOCUSABLE | ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y | ui_Flag_CLIP_TO_PARENT, "##base ui list rows %u", frame->key_hash);
+    ui_Box *rows = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_HOVERABLE | ui_Flag_FOCUSABLE | ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y | ui_Flag_CLIP_TO_PARENT, "##base ui list rows %u", frame->key_hash);
     rows->size[ui_X] = rows->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
 
     f32 view_height = rows->rectangle.size[ui_Y];
     Base_UI_List_State *state = 0;
     {
+        static Base_UI_List_State base_ui__list_states[BASE_UI_MAX_LISTS];
         Base_UI_List_State *least_recently_used = &base_ui__list_states[0];
         for (int i = 0; i < BASE_UI_MAX_LISTS; i += 1) {
             Base_UI_List_State *candidate = &base_ui__list_states[i];
@@ -4736,36 +5192,34 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
     u32 row_count = is_virtual ? virtual_row_count : state->row_count;
     state->row_count = 0;
 
-    Base_UI_List_Selection_Change selection_change = {0};
-    bool keyboard_is_on_list = !!(rows->flags & ui_Flag_FOCUSED);
     bool selects_multiple = !!(flags & Base_UI_List_Flag_SELECTION_MULTIPLE);
+    bool keyboard_row_was_unselected = selects_multiple;
+    bool keyboard_row_was_built = state->keyboard_row_built >= 0;
+    keyboard_row_was_unselected = keyboard_row_was_unselected && keyboard_row_was_built;
+    bool keyboard_row_was_selected = !!(state->keyboard_row_flags & Base_UI_List_Row_Flag_SELECTED);
+    keyboard_row_was_unselected = keyboard_row_was_unselected && !keyboard_row_was_selected;
+    bool a_selected_row_was_built = state->first_selected_row_built >= 0;
+    keyboard_row_was_unselected = keyboard_row_was_unselected && a_selected_row_was_built;
+    bool keyboard_is_on_list = !!(rows->flags & ui_Flag_FOCUSED);
+    App_Frame_Info *app_frame = &platform->frame;
     bool menu_is_open = base_ui__popup_menu.button != 0 && base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
-
-    i32 arrow_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_DOWN] - (i32)app_frame->key_pressed[App_Key_UP];
-    i32 page_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_PAGE_DOWN] - (i32)app_frame->key_pressed[App_Key_PAGE_UP];
     bool goes_to_first_row = !menu_is_open && app_frame->key_pressed[App_Key_HOME];
     bool goes_to_last_row = !menu_is_open && app_frame->key_pressed[App_Key_END];
+    i32 arrow_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_DOWN] - (i32)app_frame->key_pressed[App_Key_UP];
+    i32 page_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_PAGE_DOWN] - (i32)app_frame->key_pressed[App_Key_PAGE_UP];
     f32 estimated_row_height = row_count > 0 && rows->content_size[ui_Y] > 0 && !is_virtual ? rows->content_size[ui_Y] / (f32)row_count : 20.f;
+    if (keyboard_row_was_unselected) state->cursor_row = state->anchor_row = (u32)state->first_selected_row_built;
+
+    bool expansion_key_applies = keyboard_is_on_list;
+    expansion_key_applies = expansion_key_applies && (row_count > 0);
+    i32 expansion_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_RIGHT] - (i32)app_frame->key_pressed[App_Key_LEFT];
+    expansion_key_applies = expansion_key_applies && (expansion_step != 0);
     i32 rows_per_page = MAX((i32)(view_height / estimated_row_height) - 1, 1);
     i32 keyboard_row_step = arrow_step + page_step * rows_per_page;
     bool keyboard_moves_row = keyboard_row_step != 0 || goes_to_first_row || goes_to_last_row;
-
-    bool keyboard_row_was_built = state->keyboard_row_built >= 0;
-    bool keyboard_row_was_selected = !!(state->keyboard_row_flags & Base_UI_List_Row_Flag_SELECTED);
-    bool a_selected_row_was_built = state->first_selected_row_built >= 0;
-    bool keyboard_row_was_unselected = selects_multiple;
-    keyboard_row_was_unselected = keyboard_row_was_unselected && keyboard_row_was_built;
-    keyboard_row_was_unselected = keyboard_row_was_unselected && !keyboard_row_was_selected;
-    keyboard_row_was_unselected = keyboard_row_was_unselected && a_selected_row_was_built;
-    if (keyboard_row_was_unselected) state->cursor_row = state->anchor_row = (u32)state->first_selected_row_built;
-
-    i32 expansion_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_RIGHT] - (i32)app_frame->key_pressed[App_Key_LEFT];
+    expansion_key_applies = expansion_key_applies && !keyboard_moves_row;
     u32 keyboard_row = selected_row != 0 ? *selected_row : state->cursor_row;
     bool knows_keyboard_row = state->keyboard_row_built == (i32)keyboard_row && !keyboard_row_was_unselected;
-    bool expansion_key_applies = keyboard_is_on_list;
-    expansion_key_applies = expansion_key_applies && (row_count > 0);
-    expansion_key_applies = expansion_key_applies && (expansion_step != 0);
-    expansion_key_applies = expansion_key_applies && !keyboard_moves_row;
     expansion_key_applies = expansion_key_applies && knows_keyboard_row;
     i32 row_toggling_expansion = BASE_UI_INDEX_NONE;
     i32 row_moved_to_by_expansion_key = BASE_UI_INDEX_NONE;
@@ -4775,16 +5229,17 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
         bool expands = expansion_step > 0;
         if (is_expandable && expands != is_expanded) row_toggling_expansion = (i32)keyboard_row;
         bool moves_to_first_child = expands && is_expanded && keyboard_row + 1 < row_count;
-        bool moves_to_parent = !expands && !is_expanded;
         if (moves_to_first_child) row_moved_to_by_expansion_key = (i32)keyboard_row + 1;
+        bool moves_to_parent = !expands && !is_expanded;
         if (moves_to_parent) row_moved_to_by_expansion_key = state->keyboard_row_parent;
     }
     state->keyboard_row_built = BASE_UI_INDEX_NONE;
     state->first_selected_row_built = BASE_UI_INDEX_NONE;
 
+    Base_UI_List_Selection_Change selection_change = {0};
     if (selects_multiple && keyboard_is_on_list && row_count > 0) {
-        bool shift_is_down = app_frame->key_down[App_Key_SHIFT];
         if (keyboard_moves_row) {
+            bool shift_is_down = app_frame->key_down[App_Key_SHIFT];
             i32 target_row = goes_to_first_row ? 0 : goes_to_last_row ? (i32)row_count - 1 : (i32)state->cursor_row + keyboard_row_step;
             u32 row = (u32)CLAMP(target_row, 0, (i32)row_count - 1);
             selection_change = base_ui__list_cursor_moved(state, row, false, shift_is_down);
@@ -4841,8 +5296,9 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
         bool reveals_row = row_to_reveal >= 0 && (u32)row_to_reveal < virtual_row_count;
         if (reveals_row) {
             u32 reveal = (u32)row_to_reveal;
+            bool is_partly_above_view = reveal == position.first_row && position.offset > 0;
+            bool is_above_view = reveal < position.first_row || is_partly_above_view;
             u32 rows_in_view = (u32)(view / average_height) + 2;
-            bool is_above_view = reveal < position.first_row || (reveal == position.first_row && position.offset > 0);
             bool is_far_below_view = reveal > position.first_row + rows_in_view;
             if (is_above_view || is_far_below_view) {
                 position.first_row = reveal;
@@ -4861,7 +5317,8 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
             Base_UI_Scroll_Source source = { .view = rows, .virtual_row_count = virtual_row_count, .list_state = state };
             ui_Box *bar = base_ui_scroll_bar(ui, &estimated_offset, view, estimated_content_height, source, ui_Y, "##base ui list scroll bar %u", frame->key_hash);
             if (bar->flags & ui_Flag_CLICKED) {
-                position.first_row = (u32)MIN(floorf(estimated_offset / average_height), (f32)(virtual_row_count - 1));
+                f32 estimated_row = floorf(estimated_offset / average_height);
+                position.first_row = (u32)MIN(estimated_row, (f32)(virtual_row_count - 1));
                 position.offset = estimated_offset - (f32)position.first_row * average_height;
                 position = base_ui__list_position_settled(state, position, virtual_row_count, average_height, view);
             }
@@ -4895,8 +5352,10 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
         rows->scroll_offset[ui_Y] = position.offset;
     } else {
         bool content_overflows = rows->content_size[ui_Y] > view_height + 0.5f;
-        Base_UI_Scroll_Source source = { .view = rows };
-        if (content_overflows) base_ui_scroll_bar(ui, &rows->scroll_offset[ui_Y], view_height, rows->content_size[ui_Y], source, ui_Y, "##base ui list scroll bar %u", frame->key_hash);
+        if (content_overflows) {
+            Base_UI_Scroll_Source source = { .view = rows };
+            base_ui_scroll_bar(ui, &rows->scroll_offset[ui_Y], view_height, rows->content_size[ui_Y], source, ui_Y, "##base ui list scroll bar %u", frame->key_hash);
+        }
     }
     state->recorded_row_count = 0;
     // TODO(felix): Type-select for virtual lists, which do not build every row, and for lists with multiple selection.
@@ -4947,7 +5406,7 @@ static ui_Box *base_ui_disclosure(ui_State *ui, bool *is_open, const char *forma
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
     f32 closed_turns = 0.25f;
     f32 open_turns = 0.5f;
@@ -4958,20 +5417,20 @@ static ui_Box *base_ui_disclosure(ui_State *ui, bool *is_open, const char *forma
         animate_start(&base_ui__animations, triangle_animation_id, shown_turns, *is_open ? open_turns : closed_turns, base_ui_theme->disclosure_triangle_curve);
     }
     f32 triangle_turns = animate_get(&base_ui__animations, triangle_animation_id, *is_open ? open_turns : closed_turns);
-    bool triangle_looks_open = triangle_turns > 0.5f * (closed_turns + open_turns);
 
     bool pressed_down = !!(box->flags & ui_Flag_HELD_OVER);
     ui_Style style = {
         .font_size = base_ui_theme->metrics.small_font_size,
         .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.disclosure_padding_left, [ui_Side_TOP] = base_ui_theme->metrics.disclosure_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.disclosure_padding_right, [ui_Side_BOTTOM] = base_ui_theme->metrics.disclosure_padding_vertical },
         .child_gap = base_ui_theme->metrics.disclosure_gap,
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
         .border_radius = base_ui_theme->metrics.disclosure_radius,
     };
     box->style = style;
 
     ui_Box *previous_parent = ui_set_parent(ui, box);
+    bool triangle_looks_open = triangle_turns > 0.5f * (closed_turns + open_turns);
     f32 triangle_width = triangle_looks_open ? base_ui_theme->metrics.disclosure_triangle_breadth : base_ui_theme->metrics.disclosure_triangle_length;
     f32 triangle_height = triangle_looks_open ? base_ui_theme->metrics.disclosure_triangle_length : base_ui_theme->metrics.disclosure_triangle_breadth;
     ui_Box *triangle = base_ui_icon(ui, base_ui_icons.triangle, triangle_turns, triangle_width, triangle_height, false);
@@ -4990,7 +5449,7 @@ static ui_Box *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, b
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *tab = ui_pushv(ui, ui_X | ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *tab = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
     u32 index = tabs->tab_count;
     tabs->tab_count += 1;
@@ -4998,7 +5457,7 @@ static ui_Box *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, b
 
     ui_Style style = {
         .font_size = base_ui_theme->metrics.small_font_size,
-        .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.document_tab_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.document_tab_padding },
+        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.document_tab_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.document_tab_padding },
         .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
         .bg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP],
         .fg_color = selected ? base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT] : base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_TEXT],
@@ -5033,7 +5492,7 @@ static ui_Box *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, b
     close->style.border_radius = 0.5f * close_size;
     close->style.bg_color = (close->flags & ui_Flag_HOVERED) ? base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_CLOSE_HOVERED] : 0;
     f32 cross_size = base_ui_theme->metrics.document_tab_cross_size;
-    for (int side = 0; side < ui_Side_COUNT; side += 1) close->style.padding[side] = 0.5f * (close_size - cross_size);
+    for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) close->style.padding[side] = 0.5f * (close_size - cross_size);
     close->style.fg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_CLOSE_TEXT];
     base_ui__look_fade_if_changed(ui, close, &close_last_frame);
     if (shows_close && (close->flags & ui_Flag_CLICKED)) tabs->closed_tab = (i32)index;
@@ -5047,10 +5506,10 @@ static ui_Box *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, b
 static Base_UI_Document_Tabs base_ui_document_tabs_begin(ui_State *ui, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
-    ui_Box *bar = ui_pushv(ui, ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    ui_Box *bar = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
     f32 add_width = base_ui_theme->metrics.document_tabs_add_width;
-    ui_Style style = { .padding = { [ui_Side_RIGHT] = base_ui_theme->metrics.document_tabs_add_width }, .bg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TABS_TOP] };
+    ui_Style style = { .padding = META(partial) { [ui_Side_RIGHT] = base_ui_theme->metrics.document_tabs_add_width }, .bg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TABS_TOP] };
     bar->style = style;
     bar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     bar->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.document_tabs_height };
@@ -5089,9 +5548,8 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_X | ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
-    bool selected = !!(flags & Base_UI_List_Row_Flag_SELECTED);
     u32 row_index = list->row_count;
     list->row_count += 1;
 
@@ -5107,33 +5565,34 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
     list->capacity_used_before_row = used;
 
     Base_UI_List_Selection_Change keyboard_change = list->selection_change_from_keyboard;
+    bool selected = !!(flags & Base_UI_List_Row_Flag_SELECTED);
     if (keyboard_change.is_set) {
         bool is_cleared = row_index - keyboard_change.cleared_first_row < keyboard_change.cleared_row_count;
-        bool is_in_change = keyboard_change.first_row <= row_index && row_index <= keyboard_change.last_row;
         if (is_cleared) selected = false;
+        bool is_in_change = keyboard_change.first_row <= row_index && row_index <= keyboard_change.last_row;
         if (is_in_change) selected = keyboard_change.toggles ? !selected : true;
     }
     if (list->selected_row != 0 && (box->flags & ui_Flag_PRESSED_LEFT)) *list->selected_row = row_index;
-    bool selected_before_press = selected;
+    ui_Box *pressed_box = ui->pressed_box;
+    bool sibling_row_is_pressed = pressed_box != 0 && pressed_box != box && pressed_box->parent == box->parent;
+    sibling_row_is_pressed = sibling_row_is_pressed && !!(pressed_box->flags & ui_Flag_DOUBLE_CLICKABLE);
     bool is_multiple = !!(list->flags & Base_UI_List_Flag_SELECTION_MULTIPLE);
     bool press_selects = list->selected_row != 0 || is_multiple;
     Platform *platform = ui->user_data;
     bool press_toggles = is_multiple && platform->frame.key_down[App_Key_CONTROL];
     bool press_extends = is_multiple && platform->frame.key_down[App_Key_SHIFT] && !press_toggles;
-    ui_Box *pressed_box = ui->pressed_box;
-    bool sibling_row_is_pressed = pressed_box != 0 && pressed_box != box && pressed_box->parent == box->parent;
-    sibling_row_is_pressed = sibling_row_is_pressed && !!(pressed_box->flags & ui_Flag_DOUBLE_CLICKABLE);
     bool press_clears_this_row = press_selects && sibling_row_is_pressed && !press_toggles && !press_extends;
+    bool selected_before_press = selected;
     if (press_clears_this_row) selected = false;
     bool is_pressed = press_selects && pressed_box == box;
     if (is_pressed) selected = press_toggles ? !selected_before_press : true;
 
-    bool selection_is_flat = !!(list->flags & Base_UI_List_Flag_SELECTION_FLAT);
     bool is_striped = (list->flags & Base_UI_List_Flag_ROWS_STRIPED) && (row_index & 1);
     u32 top_color = 0;
     u32 bottom_color = 0;
     if (is_striped) top_color = bottom_color = base_ui_theme->colors[Base_UI_Color_LIST_STRIPE];
     bool selection_is_active = list->is_focused && platform->frame.window_is_focused;
+    bool selection_is_flat = !!(list->flags & Base_UI_List_Flag_SELECTION_FLAT);
     if (selected) {
         top_color = selection_is_flat ? base_ui_theme->colors[selection_is_active ? Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE : Base_UI_Color_LIST_SELECTION_FLAT] : base_ui_theme->colors[Base_UI_Color_LIST_SELECTION_TOP];
         bottom_color = selection_is_flat ? top_color : base_ui_theme->colors[Base_UI_Color_LIST_SELECTION_BOTTOM];
@@ -5145,7 +5604,7 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
         .font_size = base_ui_theme->metrics.font_size,
         .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.list_row_padding_horizontal, [ui_Side_TOP] = base_ui_theme->metrics.list_row_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.list_row_padding_horizontal, [ui_Side_BOTTOM] = base_ui_theme->metrics.list_row_padding_vertical },
         .child_gap = base_ui_theme->metrics.list_row_gap,
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .bg_color = top_color,
         .fg_color = text_color,
         .text_double_color = selected && !selection_is_flat ? base_ui_theme->colors[Base_UI_Color_EMBOSS_SHADOW] : 0,
@@ -5164,13 +5623,13 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
         ui_Box *previous_parent = ui_set_parent(ui, box);
         ui_Box *separator = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
         separator->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-        separator->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, roundf(ui->scale)) / ui->scale };
+        f32 scale_rounded = roundf(ui->scale);
+        separator->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
         separator->style.bg_color = base_ui_theme->colors[list->is_focused ? Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE : Base_UI_Color_LIST_SELECTION_SEPARATOR];
         ui_set_parent(ui, previous_parent);
     }
     list->previous_row_is_selected = selected;
 
-    f32 row_top = box->rectangle.position[ui_Y];
     f32 row_height = box->rectangle.size[ui_Y];
     Base_UI_List_State *state = list->state;
     state->row_count = row_index + 1;
@@ -5180,18 +5639,19 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
     }
     bool reveals_row = !list->is_virtual && (i32)row_index == list->row_to_reveal && row_height > 0;
     if (reveals_row) {
+        f32 row_top = box->rectangle.position[ui_Y];
         f32 top_in_view = row_top - list->box->rectangle.position[ui_Y];
-        f32 bottom_in_view = top_in_view + row_height;
         f32 view_height = list->box->rectangle.size[ui_Y];
         if (top_in_view < 0) list->box->scroll_offset[ui_Y] += top_in_view;
+        f32 bottom_in_view = top_in_view + row_height;
         if (bottom_in_view > view_height) list->box->scroll_offset[ui_Y] += bottom_in_view - view_height;
     }
 
-    bool selected_after_press = selected;
     bool changes_selection = is_multiple && (box->flags & ui_Flag_PRESSED_LEFT);
     if (changes_selection) list->selection_change = base_ui__list_cursor_moved(state, row_index, press_toggles, press_extends);
 
     u32 keyboard_row = list->selected_row != 0 ? *list->selected_row : state->cursor_row;
+    bool selected_after_press = selected;
     if (row_index == keyboard_row) {
         state->keyboard_row_built = (i32)row_index;
         state->keyboard_row_parent = parent_row;
@@ -5204,51 +5664,55 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
     return row;
 }
 
-static ui_Style base_ui__menu_row_style(int axis) {
+static ui_Style base_ui__menu_row_style(ui_Axis axis) {
     ui_Style style = {
         .font_size = base_ui_theme->metrics.font_size,
         .child_gap = base_ui_theme->metrics.popup_row_gap,
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
     };
-    int cross_axis = !axis;
-    style.padding[axis] = style.padding[ui_Axis_COUNT + axis] = base_ui_theme->metrics.popup_row_padding_along;
-    style.padding[cross_axis] = style.padding[ui_Axis_COUNT + cross_axis] = base_ui_theme->metrics.popup_row_padding_across;
+    style.padding[ui_side_start(axis)] = style.padding[ui_side_end(axis)] = base_ui_theme->metrics.popup_row_padding_along;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    style.padding[ui_side_start(cross_axis)] = style.padding[ui_side_end(cross_axis)] = base_ui_theme->metrics.popup_row_padding_across;
     return style;
 }
 
-static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32 item_count, int axis, bool is_context_menu, bool opens_without_press, const char *format, va_list arguments) {
-    static const f32 base_ui__submenu_seconds_resting_before_leaving = 0.3f;
-    static const f32 base_ui__submenu_seconds_hovering_before_opening = 0.12f;
-    bool is_pull_down = selected_item == 0;
+static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32 item_count, ui_Axis axis, bool is_context_menu, bool opens_without_press, const char *format, va_list arguments) {
     assert(item_count > 0);
+    bool is_pull_down = selected_item == 0;
     assert(is_pull_down || *selected_item < item_count);
 
-    ui_Box *parent = ui->current_parent;
-    ui_Flags button_flags = ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT;
+    ui_Flags button_flags = ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT;
     if (is_context_menu) button_flags = ui_Flag_FLOATING;
     ui_Box box_last_frame = {0};
+    ui_Box *parent = ui->current_parent;
     ui_Box *button = ui_pushv(ui, button_flags, &box_last_frame, format, arguments);
 
+    bool press_opens = !is_context_menu && !!(button->flags & ui_Flag_PRESSED_LEFT);
     Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
-    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
-    int cross_axis = !axis;
-
     bool disabled = !!(button->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     bool clicked = !!(button->flags & ui_Flag_CLICKED);
-    bool pressed = opens_without_press || (!is_context_menu && (button->flags & ui_Flag_PRESSED_LEFT));
     button->flags &= ~(ui_Flags)ui_Flag_CLICKED;
 
+    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
     bool menu_was_shown_last_frame = menu->button == button && menu->frame_id_of_last_draw + 1 == ui->frame_id;
     if (menu->button == button && !menu_was_shown_last_frame) menu->button = 0;
-    bool is_open = menu_was_shown_last_frame;
 
     ui_Style button_style = base_ui_theme->push_button_style;
     button_style.padding[ui_Side_LEFT] = base_ui_theme->metrics.popup_button_padding_left;
     button_style.padding[ui_Side_RIGHT] = base_ui_theme->metrics.popup_button_padding_right;
     button_style.child_gap = base_ui_theme->metrics.popup_button_gap;
     button_style.child_alignment[ui_X] = ui_Align_START;
+
+    f32 button_content_start[ui_Axis_COUNT] = {0};
+    for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) button_content_start[a] = button->rectangle.position[a] + button_style.padding[ui_side_start(a)];
+
+    bool is_open = menu_was_shown_last_frame;
+    bool pressed = opens_without_press || press_opens;
+    bool opens_with_mouse = !is_open && !disabled && pressed;
+    bool opens_with_keyboard = !is_open && !disabled && clicked && !pressed;
+    App_Frame_Info *frame = &platform->frame;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
     ui_Style menu_style = {
         .padding = { [ui_Side_LEFT] = 1.f, [ui_Side_TOP] = base_ui_theme->metrics.menu_padding_vertical, [ui_Side_RIGHT] = 1.f, [ui_Side_BOTTOM] = base_ui_theme->metrics.menu_padding_vertical },
         .bg_color = base_ui_theme->colors[Base_UI_Color_MENU],
@@ -5261,15 +5725,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         .shadow_blur_radius = base_ui_theme->metrics.menu_shadow_blur,
     };
     ui_Style row_style = base_ui__menu_row_style(axis);
-
-    f32 button_content_start[ui_Axis_COUNT] = {0};
-    for (int a = 0; a < ui_Axis_COUNT; a += 1) button_content_start[a] = button->rectangle.position[a] + button_style.padding[a];
-
-    u32 chosen_item = 0;
-    bool opens_with_mouse = !is_open && !disabled && pressed;
-    bool opens_with_keyboard = !is_open && !disabled && clicked && !pressed;
     if (opens_with_mouse || opens_with_keyboard) {
-        f32 estimated_row_size = button->rectangle.size[axis] - ui__padding_on_both_sides(button_style, axis) + ui__padding_on_both_sides(row_style, axis);
         menu->button = button;
         menu->frame_id_of_open = ui->frame_id;
         menu->levels[0].highlighted_item = is_pull_down ? BASE_UI_INDEX_NONE : (i32)*selected_item;
@@ -5279,23 +5735,26 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         menu->mouse_was_down = frame->mouse_down[App_Mouse_Button_LEFT];
         menu->seconds_on_scroll_arrow = 0;
         menu->seconds_until_next_scroll = 0;
-        for (int a = 0; a < ui_Axis_COUNT; a += 1) menu->previous_mouse_position[a] = ui_mouse_position(ui)[a];
+        for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu->previous_mouse_position[a] = ui_mouse_position(ui)[a];
         if (is_context_menu) {
-            for (int a = 0; a < ui_Axis_COUNT; a += 1) menu->menu_position[a] = ui_mouse_position(ui)[a];
+            for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu->menu_position[a] = ui_mouse_position(ui)[a];
         } else if (is_pull_down) {
             menu->menu_position[axis] = button->rectangle.position[axis] + button->rectangle.size[axis];
             menu->menu_position[cross_axis] = button->rectangle.position[cross_axis];
         } else {
-            menu->menu_position[axis] = button_content_start[axis] - menu_style.padding[axis] - (f32)*selected_item * estimated_row_size - row_style.padding[axis];
-            menu->menu_position[cross_axis] = button_content_start[cross_axis] - menu_style.padding[cross_axis] - row_style.padding[cross_axis];
+            f32 estimated_row_size = button->rectangle.size[axis] - ui__padding_on_both_sides(button_style, axis) + ui__padding_on_both_sides(row_style, axis);
+            menu->menu_position[axis] = button_content_start[axis] - menu_style.padding[ui_side_start(axis)] - (f32)*selected_item * estimated_row_size - row_style.padding[ui_side_start(axis)];
+            menu->menu_position[cross_axis] = button_content_start[cross_axis] - menu_style.padding[ui_side_start(cross_axis)] - row_style.padding[ui_side_start(cross_axis)];
         }
         is_open = true;
     }
 
+    u32 chosen_item = 0;
     if (is_open) {
         if (opens_with_mouse || opens_with_keyboard) menu->open_depth = 0;
         u32 open_depth = menu->open_depth;
-        for (u32 level = 1; level <= open_depth; level += 1) {
+        u32 level_max = open_depth;
+        for (u32 level = 1; level <= level_max; level += 1) {
             bool was_shown = menu->levels[level].frame_id_of_last_draw + 1 == ui->frame_id;
             if (!was_shown && open_depth >= level) open_depth = level - 1;
         }
@@ -5314,25 +5773,30 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         bool corrects_position = !is_pull_down && ui->frame_id == menu->frame_id_of_open + 1;
         i32 row_under_mouse = BASE_UI_INDEX_NONE;
         i32 row_index = 0;
-        for (ui_Box *row = first_row; row != 0; row = row->next_sibling) {
+        int row_number = 0;
+        for (ui_Box *row = first_row; row != 0 && row_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
+            row_number += 1;
             bool contains_mouse = true;
-            for (int a = 0; a < ui_Axis_COUNT; a += 1) {
+            for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) {
                 f32 m = ui_mouse_position(ui)[a];
                 contains_mouse = contains_mouse && row->rectangle.position[a] <= m && m < row->rectangle.position[a] + row->rectangle.size[a];
-                if (corrects_position && row_index == (i32)*selected_item) menu->menu_position[a] += button_content_start[a] - (row->rectangle.position[a] + row_style.padding[a]);
+                if (corrects_position && row_index == (i32)*selected_item) menu->menu_position[a] += button_content_start[a] - (row->rectangle.position[a] + row_style.padding[ui_side_start(a)]);
             }
             if (contains_mouse) row_under_mouse = row_index;
             row_index += 1;
         }
+        assert(row_number < UI_MAX_BOX_SLOTS);
 
         f32 window_start = ui->root->rectangle.position[axis];
         f32 window_end = window_start + ui->window_size[axis];
         f32 menu_size = menu_was_shown_last_frame ? menu->levels[0].menu_box->rectangle.size[axis] : 0;
         f32 menu_cross_size = menu_was_shown_last_frame ? menu->levels[0].menu_box->rectangle.size[cross_axis] : 0;
-        f32 window_cross_start = ui->root->rectangle.position[cross_axis];
-        f32 window_cross_end = window_cross_start + ui->window_size[cross_axis];
-        if (menu_was_shown_last_frame) menu->menu_position[cross_axis] = MAX(MIN(menu->menu_position[cross_axis], window_cross_end - menu_cross_size), window_cross_start);
-        f32 scroll_arrow_size = MAX((menu_size - ui__padding_on_both_sides(menu_style, axis)) / (f32)item_count, 1.f);
+        if (menu_was_shown_last_frame) {
+            f32 window_cross_start = ui->root->rectangle.position[cross_axis];
+            f32 window_cross_end = window_cross_start + ui->window_size[cross_axis];
+            menu->menu_position[cross_axis] = MAX(MIN(menu->menu_position[cross_axis], window_cross_end - menu_cross_size), window_cross_start);
+        }
+        f32 average_item_size = (menu_size - ui__padding_on_both_sides(menu_style, axis)) / (f32)item_count;
         f32 mouse = ui_mouse_position(ui)[axis];
         f32 mouse_cross = ui_mouse_position(ui)[cross_axis];
         bool mouse_is_across_menu = menu->menu_position[cross_axis] <= mouse_cross && mouse_cross < menu->menu_position[cross_axis] + menu_cross_size;
@@ -5340,10 +5804,11 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             menu_was_shown_last_frame && menu->menu_position[axis] < window_start,
             menu_was_shown_last_frame && menu->menu_position[axis] + menu_size > window_end,
         };
-        f32 first_row_start = menu->menu_position[axis] + menu_style.padding[axis];
+        f32 first_row_start = menu->menu_position[axis] + menu_style.padding[ui_side_start(axis)];
+        f32 scroll_arrow_size = MAX(average_item_size, 1.f);
         f32 rows_before_top_arrow_end = (window_start + scroll_arrow_size - first_row_start) / scroll_arrow_size;
-        f32 rows_before_bottom_arrow_start = (window_end - scroll_arrow_size - first_row_start) / scroll_arrow_size;
         f32 top_scroll_area_end = first_row_start + ceilf(rows_before_top_arrow_end) * scroll_arrow_size;
+        f32 rows_before_bottom_arrow_start = (window_end - scroll_arrow_size - first_row_start) / scroll_arrow_size;
         f32 bottom_scroll_area_start = first_row_start + floorf(rows_before_bottom_arrow_start) * scroll_arrow_size;
         bool mouse_is_on_scroll_arrow[2] = {
             has_scroll_arrow[0] && mouse_is_across_menu && mouse < top_scroll_area_end,
@@ -5366,9 +5831,9 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             menu->seconds_until_next_scroll = 0;
         }
 
-        bool mouse_is_inside_window = window_start <= mouse && mouse < window_end;
-        i32 row_under_mouse_at_level[BASE_UI_MAX_MENU_DEPTH + 1];
+        i32 row_under_mouse_at_level[BASE_UI_MAX_MENU_DEPTH + 1] = {0};
         for (u32 level = 0; level <= BASE_UI_MAX_MENU_DEPTH; level += 1) row_under_mouse_at_level[level] = BASE_UI_INDEX_NONE;
+        bool mouse_is_inside_window = window_start <= mouse && mouse < window_end;
         row_under_mouse_at_level[0] = (!mouse_is_on_a_scroll_arrow && mouse_is_inside_window) ? row_under_mouse : BASE_UI_INDEX_NONE;
         i32 mouse_level = BASE_UI_INDEX_NONE;
         bool mouse_is_in_root_menu = menu_was_shown_last_frame && base_ui__box_contains_point(menu->levels[0].menu_box, ui_mouse_position(ui));
@@ -5378,10 +5843,13 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             if (base_ui__box_contains_point(submenu_box, ui_mouse_position(ui))) {
                 mouse_level = (i32)level;
                 i32 index = 0;
-                for (ui_Box *row = submenu_box->first_child; row != 0; row = row->next_sibling) {
+                int submenu_row_number = 0;
+                for (ui_Box *row = submenu_box->first_child; row != 0 && submenu_row_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
+                    submenu_row_number += 1;
                     if (base_ui__box_contains_point(row, ui_mouse_position(ui))) row_under_mouse_at_level[level] = index;
                     index += 1;
                 }
+                assert(submenu_row_number < UI_MAX_BOX_SLOTS);
             }
         }
         i32 selectable_row_under_mouse = BASE_UI_INDEX_NONE;
@@ -5395,29 +5863,32 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         }
 
         bool mouse_moved = fabsf(ui_mouse_position(ui)[ui_X] - menu->previous_mouse_position[ui_X]) > 0 || fabsf(ui_mouse_position(ui)[ui_Y] - menu->previous_mouse_position[ui_Y]) > 0;
-        bool heads_to_open_submenu = false;
         bool mouse_is_above_a_parent_of_open_submenu = mouse_level >= 0 && mouse_level < (i32)open_depth;
         u32 open_submenu_parent_item = mouse_is_above_a_parent_of_open_submenu ? menu->levels[mouse_level + 1].parent_item : 0;
         bool mouse_is_on_open_submenu_row = mouse_is_above_a_parent_of_open_submenu && row_under_mouse_at_level[mouse_level] == (i32)open_submenu_parent_item;
         if (mouse_is_on_open_submenu_row) {
-            for (int a = 0; a < ui_Axis_COUNT; a += 1) menu->safe_triangle_anchor[a] = ui_mouse_position(ui)[a];
+            for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu->safe_triangle_anchor[a] = ui_mouse_position(ui)[a];
             menu->safe_triangle_level = mouse_level;
             menu->safe_triangle_parent_item = open_submenu_parent_item;
         }
         bool anchor_belongs_to_open_submenu = mouse_is_above_a_parent_of_open_submenu;
         anchor_belongs_to_open_submenu = anchor_belongs_to_open_submenu && (menu->safe_triangle_level == mouse_level);
         anchor_belongs_to_open_submenu = anchor_belongs_to_open_submenu && (menu->safe_triangle_parent_item == open_submenu_parent_item);
+        bool heads_to_open_submenu = false;
         if (mouse_moved && anchor_belongs_to_open_submenu && !mouse_is_on_open_submenu_row) {
             ui_Box *child_box = menu->levels[mouse_level + 1].menu_box;
             f32 child_left = child_box->rectangle.position[ui_X];
             f32 child_right = child_left + child_box->rectangle.size[ui_X];
             bool child_is_to_the_right = child_left >= menu->safe_triangle_anchor[ui_X];
             f32 edge_x = child_is_to_the_right ? child_left : child_right;
-            f32 ax = menu->safe_triangle_anchor[ui_X], ay = menu->safe_triangle_anchor[ui_Y];
-            f32 bx = edge_x, by = child_box->rectangle.position[ui_Y];
-            f32 cx = edge_x, cy = by + child_box->rectangle.size[ui_Y];
+            f32 bx = edge_x;
+            f32 by = child_box->rectangle.position[ui_Y];
+            f32 cy = by + child_box->rectangle.size[ui_Y];
+            f32 ax = menu->safe_triangle_anchor[ui_X];
+            f32 ay = menu->safe_triangle_anchor[ui_Y];
             f32 px = ui_mouse_position(ui)[ui_X], py = ui_mouse_position(ui)[ui_Y];
             f32 side_ab = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+            f32 cx = edge_x;
             f32 side_bc = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
             f32 side_ca = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
             bool has_negative = side_ab < 0 || side_bc < 0 || side_ca < 0;
@@ -5425,11 +5896,13 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             heads_to_open_submenu = !(has_negative && has_positive);
         }
         menu->seconds_since_mouse_moved = mouse_moved ? 0 : menu->seconds_since_mouse_moved + frame->seconds_since_last_frame;
+        static const f32 base_ui__submenu_seconds_resting_before_leaving = 0.3f;
         bool mouse_has_rested = menu->seconds_since_mouse_moved >= base_ui__submenu_seconds_resting_before_leaving;
         bool may_rest_on_another_row = mouse_is_above_a_parent_of_open_submenu && !mouse_is_on_open_submenu_row;
-        bool rests_on_another_row = may_rest_on_another_row && mouse_has_rested;
         if (may_rest_on_another_row && !mouse_has_rested) ui_request_frame(ui, (f64)(base_ui__submenu_seconds_resting_before_leaving - menu->seconds_since_mouse_moved));
-        bool updates_highlight = (mouse_moved && !heads_to_open_submenu) || rests_on_another_row;
+        bool rests_on_another_row = may_rest_on_another_row && mouse_has_rested;
+        bool mouse_highlights = mouse_moved && !heads_to_open_submenu;
+        bool updates_highlight = mouse_highlights || rests_on_another_row;
         if (updates_highlight) {
             if (mouse_level >= 0) {
                 Base_UI_Menu_Level *rows = &menu->levels[mouse_level];
@@ -5449,7 +5922,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             bool mouse_is_outside_deepest_level = mouse_level < (i32)open_depth;
             if (mouse_is_outside_deepest_level) menu->levels[open_depth].highlighted_item = BASE_UI_INDEX_NONE;
         }
-        for (int a = 0; a < ui_Axis_COUNT; a += 1) menu->previous_mouse_position[a] = ui_mouse_position(ui)[a];
+        for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu->previous_mouse_position[a] = ui_mouse_position(ui)[a];
 
         bool mouse_level_has_open_child = mouse_level < (i32)open_depth;
         bool hovered_row_is_parent_of_open_child = mouse_level_has_open_child && menu->levels[mouse_level + 1].parent_item == (u32)selectable_row_under_mouse;
@@ -5463,6 +5936,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
                 menu->hover_seconds = 0;
             }
             menu->hover_seconds += frame->seconds_since_last_frame;
+            static const f32 base_ui__submenu_seconds_hovering_before_opening = 0.12f;
             if (menu->hover_seconds < base_ui__submenu_seconds_hovering_before_opening) ui_request_frame(ui, (f64)(base_ui__submenu_seconds_hovering_before_opening - menu->hover_seconds));
             if (menu->hover_seconds >= base_ui__submenu_seconds_hovering_before_opening) {
                 menu->submenu_request_level = mouse_level;
@@ -5473,24 +5947,25 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         } else menu->hover_item = BASE_UI_INDEX_NONE;
 
         Base_UI_Menu_Level *deepest = &menu->levels[open_depth];
-        u32 deepest_row_count = open_depth == 0 ? item_count : deepest->row_count_of_last_frame;
         App_Key key_to_previous = axis == ui_Y ? App_Key_UP : App_Key_LEFT;
         App_Key key_to_next = axis == ui_Y ? App_Key_DOWN : App_Key_RIGHT;
         i32 highlight_step = (i32)frame->key_pressed[key_to_next] - (i32)frame->key_pressed[key_to_previous];
-        i32 end_item_in_step_direction = highlight_step > 0 ? 0 : (i32)deepest_row_count - 1;
-        i32 first_highlight = (is_pull_down || open_depth > 0) ? end_item_in_step_direction : (i32)*selected_item;
         if (highlight_step != 0) {
+            u32 deepest_row_count = open_depth == 0 ? item_count : deepest->row_count_of_last_frame;
+            i32 end_item_in_step_direction = highlight_step > 0 ? 0 : (i32)deepest_row_count - 1;
+            i32 first_highlight = (is_pull_down || open_depth > 0) ? end_item_in_step_direction : (i32)*selected_item;
             i32 candidate = deepest->highlighted_item < 0 ? first_highlight : deepest->highlighted_item + highlight_step;
-            while (candidate < (i32)deepest_row_count && base_ui__row_mask_contains(deepest->unselectable_rows, candidate)) candidate += highlight_step;
+            for (u32 i = 0; i < deepest_row_count && candidate < (i32)deepest_row_count && base_ui__row_mask_contains(deepest->unselectable_rows, candidate); i += 1) candidate += highlight_step;
             bool candidate_exists = 0 <= candidate && candidate < (i32)deepest_row_count;
             if (candidate_exists) deepest->highlighted_item = candidate;
         }
-        i32 highlighted = deepest->highlighted_item;
-        bool highlighted_opens_submenu = base_ui__row_mask_contains(deepest->submenu_rows, highlighted);
-        bool is_vertical_menu = axis == ui_Y;
         bool confirm_key_is_pressed = frame->key_pressed[App_Key_RETURN] || frame->key_pressed[' '];
         bool open_submenu_key_is_pressed = confirm_key_is_pressed;
-        open_submenu_key_is_pressed = open_submenu_key_is_pressed || (is_vertical_menu && frame->key_pressed[App_Key_RIGHT]);
+        bool is_vertical_menu = axis == ui_Y;
+        bool right_key_opens_submenu = is_vertical_menu && frame->key_pressed[App_Key_RIGHT];
+        open_submenu_key_is_pressed = open_submenu_key_is_pressed || right_key_opens_submenu;
+        i32 highlighted = deepest->highlighted_item;
+        bool highlighted_opens_submenu = base_ui__row_mask_contains(deepest->submenu_rows, highlighted);
         bool keyboard_opens_submenu = highlighted_opens_submenu && open_submenu_key_is_pressed;
         if (keyboard_opens_submenu) {
             menu->submenu_request_level = (i32)open_depth;
@@ -5529,8 +6004,9 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         if (mouse_went_up) {
             f32 drag_threshold = 3.f;
             bool moved_since_press = false;
-            for (int a = 0; a < ui_Axis_COUNT; a += 1) moved_since_press = moved_since_press || fabsf(ui_mouse_position(ui)[a] - ui->mouse_position_at_press[a]) > drag_threshold;
-            bool release_acts = moved_since_press || (!menu->is_tracking_opening_press && selectable_row_under_mouse >= 0);
+            for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) moved_since_press = moved_since_press || fabsf(ui_mouse_position(ui)[a] - ui->mouse_position_at_press[a]) > drag_threshold;
+            bool later_press_selects = !menu->is_tracking_opening_press && selectable_row_under_mouse >= 0;
+            bool release_acts = moved_since_press || later_press_selects;
             if (release_acts && row_under_mouse_opens_submenu) mouse_requests_submenu = true;
             if (release_acts && !row_under_mouse_opens_submenu) {
                 item_to_select = selectable_row_under_mouse;
@@ -5579,7 +6055,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
 
             ui_Box *menu_box = ui_push_styled(ui, (ui_Flags)axis | ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW, &menu_style, "##base ui pop-up menu");
             menu_box->user_data = (u64)Base_UI_Material_Part_MENU << 48;
-            for (int a = 0; a < ui_Axis_COUNT; a += 1) menu_box->float_offset_from_parent_top_left[a] = menu->menu_position[a] - root_position[a];
+            for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu_box->float_offset_from_parent_top_left[a] = menu->menu_position[a] - root_position[a];
             bool opens_this_frame = ui->frame_id == menu->frame_id_of_open;
             bool position_is_known_when_opening = is_pull_down;
             if (opens_this_frame && !position_is_known_when_opening) menu_box->style.transparency = 1.f;
@@ -5592,7 +6068,8 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             f32 scroll_arrow_turns[2][ui_Axis_COUNT] = { { -0.25f, 0 }, { 0.25f, 0.5f } };
             f32 scroll_arrow_length = base_ui_theme->metrics.menu_scroll_arrow_length;
             f32 scroll_arrow_breadth = base_ui_theme->metrics.menu_scroll_arrow_breadth;
-            f32 hairline = MAX(1.f, roundf(ui->scale)) / ui->scale;
+            f32 scale_rounded = roundf(ui->scale);
+            f32 hairline = MAX(1.f, scale_rounded) / ui->scale;
             for (int end = 0; end < 2; end += 1) {
                 if (has_scroll_arrow[end]) {
                     ui_Style arrow_row_style = {
@@ -5648,7 +6125,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
     return popup;
 }
 
-static Base_UI_Popup base_ui_combo_box_begin(ui_State *ui, u32 item_count, int axis, const char *format, ...) {
+static Base_UI_Popup base_ui_combo_box_begin(ui_State *ui, u32 item_count, ui_Axis axis, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     Base_UI_Popup popup = base_ui__popup_beginv(ui, 0, item_count, axis, false, false, format, arguments);
@@ -5661,7 +6138,7 @@ static Base_UI_Popup base_ui_combo_box_begin(ui_State *ui, u32 item_count, int a
     button->style.child_gap = 0;
 
     ui_Box *previous_parent = ui_set_parent(ui, button);
-    ui_Box *field = ui_push(ui, ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
+    ui_Box *field = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
     field->size[ui_X] = field->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     field->style.bg_color = base_ui_theme->colors[Base_UI_Color_COMBO_BOX_FIELD];
     field->style.padding[ui_Side_LEFT] = base_ui_theme->metrics.combo_box_field_padding_left;
@@ -5678,7 +6155,7 @@ static Base_UI_Popup base_ui_combo_box_begin(ui_State *ui, u32 item_count, int a
 }
 
 // TODO(felix): With touch, show the choices as a picker or action sheet.
-static Base_UI_Popup base_ui_popup_begin(ui_State *ui, u32 *selected_item, u32 item_count, int axis, const char *format, ...) {
+static Base_UI_Popup base_ui_popup_begin(ui_State *ui, u32 *selected_item, u32 item_count, ui_Axis axis, const char *format, ...) {
     assert(selected_item != 0);
     va_list arguments;
     va_start(arguments, format);
@@ -5688,13 +6165,13 @@ static Base_UI_Popup base_ui_popup_begin(ui_State *ui, u32 *selected_item, u32 i
 }
 
 static bool base_ui_popup_row(ui_State *ui, Base_UI_Popup *popup) {
-    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
     ui_set_parent(ui, popup->parent_after_rows);
 
     bool is_button_content = popup->next_row < 0;
     bool is_menu_row = !is_button_content && (u32)popup->next_row < popup->item_count;
     bool previous_row_is_complete = popup->previous_row != 0;
     bool type_selects_previous_row = previous_row_is_complete && base_ui__type_select_matches(ui->frame_id, base_ui__first_text(popup->previous_row));
+    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
     if (type_selects_previous_row) menu->levels[0].highlighted_item = (i32)popup->item;
     popup->previous_row = 0;
     popup->is_button_content = is_button_content;
@@ -5708,9 +6185,9 @@ static bool base_ui_popup_row(ui_State *ui, Base_UI_Popup *popup) {
             row_style.fg_color = base_ui_theme->colors[Base_UI_Color_SELECTION_TEXT];
         }
         ui_set_parent(ui, menu->levels[0].menu_box);
-        ui_Box *row = ui_push_styled(ui, ui_X | ui_Flag_CLIP_TO_PARENT | (highlighted ? ui_Flag_DRAW_BACKGROUND : 0), &row_style, "##base ui pop-up row %u", item);
+        ui_Box *row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_CLIP_TO_PARENT | (highlighted ? ui_Flag_DRAW_BACKGROUND : 0), &row_style, "##base ui pop-up row %u", item);
         if (highlighted) row->user_data = (u64)Base_UI_Material_Part_SELECTION << 48;
-        row->size[!popup->axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        row->size[(ui_Axis)!popup->axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         ui_set_parent(ui, row);
         popup->item = item;
         popup->previous_row = row;
@@ -5735,18 +6212,17 @@ static Base_UI_Menu_Bar base_ui__menu_bar;
 
 static ui_Box *base_ui_menu_bar(ui_State *ui) {
     Base_UI_Menu_Bar *bar = &base_ui__menu_bar;
-    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
-    Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
-
     memcpy(bar->titles_of_last_frame, bar->titles, sizeof bar->titles);
+    Platform *platform = ui->user_data;
     bar->title_count_of_last_frame = bar->title_count;
     bar->title_count = 0;
 
+    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
     bool a_menu_is_shown = menu->button != 0 && menu->frame_id_of_last_draw + 1 == ui->frame_id;
     i32 open_title = BASE_UI_INDEX_NONE;
     i32 title_under_mouse = BASE_UI_INDEX_NONE;
-    for (u32 i = 0; i < bar->title_count_of_last_frame; i += 1) {
+    u32 title_count_of_last_frame = bar->title_count_of_last_frame;
+    for (u32 i = 0; i < title_count_of_last_frame; i += 1) {
         ui_Box *title = bar->titles_of_last_frame[i];
         if (a_menu_is_shown && title == menu->button) open_title = (i32)i;
         bool contains_mouse = a_menu_is_shown && base_ui__box_contains_point(title, ui_mouse_position(ui));
@@ -5757,13 +6233,18 @@ static ui_Box *base_ui_menu_bar(ui_State *ui) {
     if (open_title >= 0) {
         bool mouse_moved = fabsf(ui_mouse_position(ui)[ui_X] - menu->previous_mouse_position[ui_X]) > 0 || fabsf(ui_mouse_position(ui)[ui_Y] - menu->previous_mouse_position[ui_Y]) > 0;
         bool mouse_is_on_other_title = title_under_mouse >= 0 && title_under_mouse != open_title;
-        if (mouse_is_on_other_title && (mouse_moved || frame->mouse_clicked[App_Mouse_Button_LEFT])) title_to_open = title_under_mouse;
-        i32 title_count = (i32)bar->title_count_of_last_frame;
+        App_Frame_Info *frame = &platform->frame;
+        bool mouse_opens_title = mouse_moved || frame->mouse_clicked[App_Mouse_Button_LEFT];
+        if (mouse_is_on_other_title && mouse_opens_title) title_to_open = title_under_mouse;
         i32 key_step = (i32)frame->key_pressed[App_Key_RIGHT] - (i32)frame->key_pressed[App_Key_LEFT];
         i32 highlighted = menu->levels[0].highlighted_item;
         bool highlighted_opens_submenu = base_ui__row_mask_contains(menu->levels[0].submenu_rows_built, highlighted);
-        bool keys_belong_to_submenu = menu->open_depth > 0 || (key_step > 0 && highlighted_opens_submenu);
-        if (key_step != 0 && !keys_belong_to_submenu) title_to_open = (open_title + key_step + title_count) % title_count;
+        bool right_key_opens_submenu = key_step > 0 && highlighted_opens_submenu;
+        bool keys_belong_to_submenu = menu->open_depth > 0 || right_key_opens_submenu;
+        if (key_step != 0 && !keys_belong_to_submenu) {
+            i32 title_count = (i32)bar->title_count_of_last_frame;
+            title_to_open = (open_title + key_step + title_count) % title_count;
+        }
     }
     if (title_to_open >= 0) {
         menu->button = 0;
@@ -5774,19 +6255,20 @@ static ui_Box *base_ui_menu_bar(ui_State *ui) {
     f32 bar_height = base_ui_theme->metrics.menu_bar_height;
     f32 title_inset = base_ui_theme->metrics.menu_bar_title_inset;
     ui_Style style = {
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
-        .padding = { [ui_Side_BOTTOM] = 1.f },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+        .padding = META(partial) { [ui_Side_BOTTOM] = 1.f },
         .bg_color = base_ui_theme->colors[Base_UI_Color_MENU_BAR],
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
     };
-    ui_Box *box = ui_push_styled(ui, ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, &style, "##base ui menu bar");
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, &style, "##base ui menu bar");
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
     box->user_data = base_ui_gradient_user_data(ui_Y, base_ui_theme->colors[Base_UI_Color_MENU_BAR_BOTTOM]);
 
     ui_Box *previous_parent = ui_set_parent(ui, box);
     ui_Box *line = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND, 0);
-    f32 line_thickness = MAX(1.f, roundf(ui->scale)) / ui->scale;
+    f32 scale_rounded = roundf(ui->scale);
+    f32 line_thickness = MAX(1.f, scale_rounded) / ui->scale;
     line->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     line->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = line_thickness };
     line->float_offset_from_parent_top_left[ui_Y] = bar_height - line_thickness;
@@ -5802,11 +6284,11 @@ static ui_Box *base_ui_menu_bar(ui_State *ui) {
 static Base_UI_Menu base_ui_menu_begin(ui_State *ui, const char *format, ...) {
     Base_UI_Menu_Bar *bar = &base_ui__menu_bar;
     assert(ui->current_parent == bar->box);
-    u32 title_index = bar->title_count;
-    bool opens = bar->title_to_open == (i32)title_index;
 
     va_list arguments;
     va_start(arguments, format);
+    u32 title_index = bar->title_count;
+    bool opens = bar->title_to_open == (i32)title_index;
     Base_UI_Popup popup = base_ui__popup_beginv(ui, 0, MAX(base_ui__popup_menu.levels[0].rows_built, 1), ui_Y, false, opens, format, arguments);
     va_end(arguments);
 
@@ -5823,8 +6305,8 @@ static Base_UI_Menu base_ui_menu_begin(ui_State *ui, const char *format, ...) {
     title->flags = flags_without_look | (has_text ? ui_Flag_DRAW_TEXT : 0) | (is_highlighted ? ui_Flag_DRAW_BACKGROUND : 0);
     ui_Style style = {
         .font_size = base_ui_theme->metrics.menu_font_size,
-        .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.menu_bar_title_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.menu_bar_title_padding },
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.menu_bar_title_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.menu_bar_title_padding },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .bg_color = base_ui_theme->colors[Base_UI_Color_MENU_HIGHLIGHT],
         .fg_color = is_highlighted ? base_ui_theme->colors[Base_UI_Color_SELECTION_TEXT] : base_ui_theme->colors[Base_UI_Color_TEXT],
     };
@@ -5846,28 +6328,28 @@ static Base_UI_Menu base_ui_menu_context_begin(ui_State *ui, bool opens, const c
 }
 
 static Base_UI_Menu_Row base_ui__menu_rowv(ui_State *ui, Base_UI_Menu *menu, Base_UI_Menu_Item_Flags flags, Base_UI_Shortcut shortcut, const char *format, va_list arguments) {
-    Base_UI_Popup_Menu *tracker = &base_ui__popup_menu;
-    Base_UI_Menu_Level *rows = &tracker->levels[menu->level];
     Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
     u32 item = menu->next_item;
     menu->next_item += 1;
 
-    bool is_disabled = !!(flags & Base_UI_Menu_Item_Flag_DISABLED);
-    bool button_was_clicked = !!(menu->popup.button->flags & ui_Flag_CLICKED);
-    bool is_chosen_in_root = menu->level == 0 && button_was_clicked && menu->popup.chosen_item == item;
-    bool choice_is_from_this_frame = tracker->frame_id_of_choice == ui->frame_id;
-    bool choice_is_in_this_menu = tracker->chosen_chain_id == menu->chain_id;
     bool is_chosen_in_submenu = menu->level > 0;
+    Base_UI_Popup_Menu *tracker = &base_ui__popup_menu;
+    bool choice_is_from_this_frame = tracker->frame_id_of_choice == ui->frame_id;
     is_chosen_in_submenu = is_chosen_in_submenu && choice_is_from_this_frame;
+    bool choice_is_in_this_menu = tracker->chosen_chain_id == menu->chain_id;
     is_chosen_in_submenu = is_chosen_in_submenu && choice_is_in_this_menu;
     is_chosen_in_submenu = is_chosen_in_submenu && (tracker->chosen_item_in_level == item);
+    App_Frame_Info *frame = &platform->frame;
     App_Modifiers modifiers_down = app_modifiers_down(frame);
     bool shortcut_is_pressed = shortcut.key != 0 && frame->key_pressed[shortcut.key] && shortcut.modifiers == modifiers_down;
+    bool button_was_clicked = !!(menu->popup.button->flags & ui_Flag_CLICKED);
+    bool is_chosen_in_root = menu->level == 0 && button_was_clicked && menu->popup.chosen_item == item;
     bool is_chosen = is_chosen_in_root || is_chosen_in_submenu || shortcut_is_pressed;
+    bool is_disabled = !!(flags & Base_UI_Menu_Item_Flag_DISABLED);
     Base_UI_Menu_Row row = { .is_chosen = is_chosen && !is_disabled };
 
     if (menu->is_open) {
+        Base_UI_Menu_Level *rows = &tracker->levels[menu->level];
         rows->rows_built += 1;
         if (is_disabled && item < 64) rows->unselectable_rows_built |= 1ull << item;
         bool waits_for_first_selectable = rows->highlights_first_selectable && rows->highlighted_item == (i32)item;
@@ -5877,13 +6359,13 @@ static Base_UI_Menu_Row base_ui__menu_rowv(ui_State *ui, Base_UI_Menu *menu, Bas
         ui_Style style = {
             .font_size = base_ui_theme->metrics.menu_font_size,
             .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.menu_row_padding_left, [ui_Side_TOP] = base_ui_theme->metrics.menu_row_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.menu_row_padding_right, [ui_Side_BOTTOM] = base_ui_theme->metrics.menu_row_padding_vertical },
-            .child_alignment = { [ui_Y] = ui_Align_CENTER },
+            .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
             .bg_color = base_ui_theme->colors[Base_UI_Color_MENU_HIGHLIGHT],
             .fg_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED] : is_highlighted ? base_ui_theme->colors[Base_UI_Color_SELECTION_TEXT] : base_ui_theme->colors[Base_UI_Color_TEXT],
         };
         ui_Box *previous_parent = ui_set_parent(ui, rows->menu_box);
         ui_Box box_last_frame = {0};
-        row.box = ui_pushv(ui, ui_X | (is_highlighted ? ui_Flag_DRAW_BACKGROUND : 0), &box_last_frame, format, arguments);
+        row.box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | (is_highlighted ? ui_Flag_DRAW_BACKGROUND : 0), &box_last_frame, format, arguments);
         row.box->style = style;
         bool is_deepest_open_level = menu->level == tracker->open_depth;
         bool type_selects_row = is_deepest_open_level && !is_disabled && base_ui__type_select_matches(ui->frame_id, row.box->display_string);
@@ -5920,10 +6402,10 @@ static bool base_ui_menu_item(ui_State *ui, Base_UI_Menu *menu, Base_UI_Menu_Ite
             ui_set_parent(ui, row.box);
         }
 
-        char name_text[128] = {0};
         va_list arguments;
         va_start(arguments, format);
-        small_vsnprintf(name_text, sizeof name_text, format, arguments);
+        char name_text[128] = {0};
+        (void)small_vsnprintf(name_text, sizeof name_text, format, arguments);
         va_end(arguments);
         ui_Box *name = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", name_text);
         name->style.font_size = font_size;
@@ -5960,47 +6442,48 @@ static Base_UI_Menu base_ui_menu_pull_down_begin(ui_State *ui, const char *forma
 }
 
 static void base_ui_menu_separator(ui_State *ui, Base_UI_Menu *menu) {
-    Base_UI_Menu_Level *rows = &base_ui__popup_menu.levels[menu->level];
     u32 item = menu->next_item;
     menu->next_item += 1;
     if (menu->is_open) {
+        Base_UI_Menu_Level *rows = &base_ui__popup_menu.levels[menu->level];
         rows->rows_built += 1;
         if (item < 64) rows->unselectable_rows_built |= 1ull << item;
         bool waits_for_first_selectable = rows->highlights_first_selectable && rows->highlighted_item == (i32)item;
         if (waits_for_first_selectable) rows->highlighted_item += 1;
         ui_Box *previous_parent = ui_set_parent(ui, rows->menu_box);
-        ui_Box *row = ui_push(ui, ui_Y, 0);
+        ui_Box *row = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
         row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         row->style.padding[ui_Side_TOP] = row->style.padding[ui_Side_BOTTOM] = base_ui_theme->metrics.menu_separator_padding;
         ui_set_parent(ui, row);
         ui_Box *line = ui_push(ui, ui_Flag_DRAW_BACKGROUND, 0);
         line->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-        line->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, roundf(ui->scale)) / ui->scale };
+        f32 scale_rounded = roundf(ui->scale);
+        line->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
         line->style.bg_color = base_ui_theme->colors[Base_UI_Color_MENU_SEPARATOR];
         ui_set_parent(ui, previous_parent);
     }
 }
 
 static Base_UI_Menu_Submenu_Row base_ui_menu_submenu_row(ui_State *ui, Base_UI_Menu *parent, Base_UI_Menu_Item_Flags flags, const char *format, ...) {
-    Base_UI_Popup_Menu *tracker = &base_ui__popup_menu;
-    u32 item = parent->next_item;
     u32 child_level = parent->level + 1;
     assert(child_level <= BASE_UI_MAX_MENU_DEPTH);
-    Base_UI_Shortcut no_shortcut = {0};
 
     va_list arguments;
     va_start(arguments, format);
+    Base_UI_Shortcut no_shortcut = {0};
+    u32 item = parent->next_item;
     Base_UI_Menu_Row row = base_ui__menu_rowv(ui, parent, flags, no_shortcut, format, arguments);
     va_end(arguments);
 
+    Base_UI_Popup_Menu *tracker = &base_ui__popup_menu;
     Base_UI_Menu_Level *parent_rows = &tracker->levels[parent->level];
     if (parent->is_open && item < 64) parent_rows->submenu_rows_built |= 1ull << item;
 
-    bool is_disabled = !!(flags & Base_UI_Menu_Item_Flag_DISABLED);
     bool request_is_from_this_frame = tracker->frame_id_of_submenu_request == ui->frame_id;
     bool is_requested = request_is_from_this_frame;
     is_requested = is_requested && (tracker->submenu_request_level == (i32)parent->level);
     is_requested = is_requested && (tracker->submenu_request_item == (i32)item);
+    bool is_disabled = !!(flags & Base_UI_Menu_Item_Flag_DISABLED);
     bool opens = is_requested && parent->is_open && !is_disabled && row.box != 0;
     Base_UI_Menu_Level *child = &tracker->levels[child_level];
     if (opens) {
@@ -6022,12 +6505,12 @@ static Base_UI_Menu_Submenu_Row base_ui_menu_submenu_row(ui_State *ui, Base_UI_M
     bool child_is_open = parent->is_open && tracker->open_depth >= child_level && child->parent_item == item;
     if (child_is_open) {
         ui_Box *previous_parent = ui_set_parent(ui, ui->root);
-        ui_Box *menu_box = ui_push(ui, ui_Y | ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW, "##base ui submenu %u", child_level);
+        ui_Box *menu_box = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW, "##base ui submenu %u", child_level);
         menu_box->style = tracker->levels[0].menu_box->style;
         menu_box->user_data = (u64)Base_UI_Material_Part_MENU << 48;
         menu_box->style.transparency = 0;
         menu_box->style.square_corners = 0;
-        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) menu_box->float_offset_from_parent_top_left[axis] = child->position[axis] - ui->root->rectangle.position[axis];
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) menu_box->float_offset_from_parent_top_left[axis] = child->position[axis] - ui->root->rectangle.position[axis];
         menu_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT };
         child->menu_box = menu_box;
         child->frame_id_of_last_draw = ui->frame_id;
@@ -6047,17 +6530,17 @@ static Base_UI_Menu base_ui_menu_submenu_begin(ui_State *ui, Base_UI_Menu *paren
         ui_Box *check_column = ui_push(ui, 0, 0);
         check_column->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.menu_check_column_width };
 
-        char name_text[128] = {0};
         va_list arguments;
         va_start(arguments, format);
-        small_vsnprintf(name_text, sizeof name_text, format, arguments);
+        char name_text[128] = {0};
+        (void)small_vsnprintf(name_text, sizeof name_text, format, arguments);
         va_end(arguments);
         ui_Box *name = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", name_text);
         name->style.font_size = font_size;
 
         ui_Box *gap = ui_spacer(ui);
         gap->size[ui_X].min = base_ui_theme->metrics.menu_shortcut_gap;
-        ui_Box *key_column = ui_push(ui, ui_X, 0);
+        ui_Box *key_column = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
         key_column->style.child_alignment[ui_Y] = ui_Align_CENTER;
         assert(parent->level <= BASE_UI_MAX_MENU_DEPTH);
         key_column->size_group[ui_X] = BASE_UI_FIRST_MENU_KEY_SIZE_GROUP + parent->level;
@@ -6077,7 +6560,7 @@ static ui_Box *base_ui_tab_toolbar(ui_State *ui, bool selected, const char *form
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Y | ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
 
     bool pressed_down = !!(box->flags & ui_Flag_HELD_OVER);
@@ -6085,7 +6568,7 @@ static ui_Box *base_ui_tab_toolbar(ui_State *ui, bool selected, const char *form
         .font_size = base_ui_theme->metrics.small_font_size,
         .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.tab_toolbar_padding_horizontal, [ui_Side_TOP] = base_ui_theme->metrics.tab_toolbar_padding_top, [ui_Side_RIGHT] = base_ui_theme->metrics.tab_toolbar_padding_horizontal, [ui_Side_BOTTOM] = base_ui_theme->metrics.tab_toolbar_padding_bottom },
         .child_gap = base_ui_theme->metrics.tab_toolbar_gap,
-        .child_alignment = { [ui_X] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER },
         .bg_color = pressed_down ? base_ui_theme->colors[Base_UI_Color_TAB_TOOLBAR_PRESSED] : base_ui_theme->colors[Base_UI_Color_TAB_TOOLBAR],
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
         .border_color = base_ui_theme->colors[Base_UI_Color_TAB_TOOLBAR_BORDER],
@@ -6101,11 +6584,12 @@ static ui_Box *base_ui_tab_toolbar(ui_State *ui, bool selected, const char *form
 
 static ui_Box *base_ui_control_columns(ui_State *ui) {
     ui_Style style = { .child_gap = base_ui_theme->metrics.window_content_gap };
-    ui_Box *box = ui_push_styled(ui, ui_X, &style, 0);
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &style, 0);
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
 }
 
+META(allow_ignored_result)
 static ui_Box *base_ui__labelv(ui_State *ui, const ui_Style *style, const char *format, va_list arguments) {
     ui_Box box_last_frame = {0};
     ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT, &box_last_frame, format, arguments);
@@ -6123,24 +6607,24 @@ static ui_Box *base_ui_label(ui_State *ui, const ui_Style *style, const char *fo
 }
 
 static ui_Box *base_ui_source_list_header(ui_State *ui, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
     const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
     ui_Style style = {
         .font_size = metrics->source_list_header_font_size,
         .font_weight = 700.f,
-        .padding = { [ui_Side_LEFT] = metrics->source_list_header_padding_left, [ui_Side_TOP] = metrics->source_list_header_padding_top, [ui_Side_BOTTOM] = metrics->source_list_header_padding_bottom },
+        .padding = META(partial) { [ui_Side_LEFT] = metrics->source_list_header_padding_left, [ui_Side_TOP] = metrics->source_list_header_padding_top, [ui_Side_BOTTOM] = metrics->source_list_header_padding_bottom },
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY],
         .text_double_color = base_ui_theme->colors[Base_UI_Color_EMBOSS_HIGHLIGHT],
     };
-    va_list arguments;
-    va_start(arguments, format);
     ui_Box *box = base_ui__labelv(ui, &style, format, arguments);
     va_end(arguments);
     return box;
 }
 
 static ui_Box *base_ui_control_column(ui_State *ui) {
-    ui_Style style = { .child_alignment = { [ui_X] = ui_Align_CENTER } };
-    ui_Box *box = ui_push_styled(ui, ui_Y, &style, 0);
+    ui_Style style = { .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER } };
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &style, 0);
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
 }
@@ -6156,13 +6640,13 @@ static ui_Box *base_ui_content_view(ui_State *ui) {
         },
         .child_gap = metrics->window_content_gap,
     };
-    ui_Box *box = ui_push_styled(ui, ui_Y, &style, 0);
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &style, 0);
     box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
 }
 
 static ui_Style base_ui__form_label_style(void) {
-    ui_Style style = { .font_size = base_ui_theme->metrics.font_size, .child_alignment = { [ui_X] = ui_Align_END }, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
+    ui_Style style = { .font_size = base_ui_theme->metrics.font_size, .child_alignment = META(partial) { [ui_X] = ui_Align_END }, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
     return style;
 }
 
@@ -6177,8 +6661,8 @@ static f32 base_ui_form_label_width(ui_State *ui, const char *const *labels, u32
 }
 
 static ui_Box *base_ui_form_label_above(ui_State *ui, const char *format, ...) {
-    ui_Style column_style = { .child_gap = base_ui_theme->metrics.form_label_gap_above, .child_alignment = { [ui_X] = ui_Align_CENTER } };
-    ui_Box *column = ui_push_styled(ui, ui_Y, &column_style, 0);
+    ui_Style column_style = { .child_gap = base_ui_theme->metrics.form_label_gap_above, .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER } };
+    ui_Box *column = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &column_style, 0);
     ui_Style label_style = base_ui__form_label_style();
     label_style.child_alignment[ui_X] = ui_Align_CENTER;
     va_list arguments;
@@ -6189,8 +6673,8 @@ static ui_Box *base_ui_form_label_above(ui_State *ui, const char *format, ...) {
 }
 
 static ui_Box *base_ui_form_row(ui_State *ui, f32 label_width, ui_Align alignment, const char *format, ...) {
-    ui_Style row_style = { .child_gap = base_ui_theme->metrics.form_label_gap, .child_alignment = { [ui_Y] = alignment } };
-    ui_Box *row = ui_push_styled(ui, ui_X, &row_style, 0);
+    ui_Style row_style = { .child_gap = base_ui_theme->metrics.form_label_gap, .child_alignment = META(partial) { [ui_Y] = alignment } };
+    ui_Box *row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &row_style, 0);
     row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     ui_Style label_style = base_ui__form_label_style();
     va_list arguments;
@@ -6213,14 +6697,14 @@ static ui_Box *base_ui_group_box(ui_State *ui) {
         .border_width = 1.f,
         .border_radius = base_ui_theme->metrics.tab_view_radius,
     };
-    ui_Box *box = ui_push_styled(ui, ui_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, &style, 0);
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, &style, 0);
     box->user_data = (u64)Base_UI_Material_Part_PANEL << 48;
     return box;
 }
 
 static ui_Box *base_ui_radio_group(ui_State *ui) {
     ui_Style style = { .child_gap = base_ui_theme->metrics.radio_button_stack_gap };
-    ui_Box *box = ui_push_styled(ui, ui_Y, &style, 0);
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &style, 0);
     return box;
 }
 
@@ -6234,19 +6718,20 @@ static ui_Box *base_ui_tab_view(ui_State *ui) {
             [ui_Side_BOTTOM] = content_padding,
         },
         .child_gap = content_padding,
-        .child_alignment = { [ui_X] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER },
         .bg_color = base_ui_theme->colors[Base_UI_Color_TAB_VIEW],
         .border_color = base_ui_theme->colors[Base_UI_Color_TAB_VIEW_BORDER],
         .border_width = 1.f,
         .border_radius = base_ui_theme->metrics.tab_view_radius,
     };
-    ui_Box *box = ui_push_styled(ui, ui_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, &style, 0);
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, &style, 0);
     box->user_data = (u64)Base_UI_Draw_TAB_VIEW | ((u64)Base_UI_Material_Part_PANEL << 48);
     return box;
 }
 
 static struct {
     ui_Box *bar;
+    ui_Box *icon;
     ui_Box *line;
     ui_Box *button_close;
     ui_Box *button_maximise;
@@ -6254,19 +6739,19 @@ static struct {
 } base_ui__title_bar;
 
 static ui_Box *base_ui_title_bar(ui_State *ui) {
-    Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
     const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
-    const u32 *colors = base_ui_theme->colors;
-    bool is_active = frame->window_is_focused;
-    u32 glyph_color = is_active ? colors[Base_UI_Color_WINDOW_TITLE] : colors[Base_UI_Color_WINDOW_TITLE_INACTIVE];
     f32 bar_height = metrics->title_bar_height;
 
+    const u32 *colors = base_ui_theme->colors;
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_active = frame->window_is_focused;
+    u32 glyph_color = is_active ? colors[Base_UI_Color_WINDOW_TITLE] : colors[Base_UI_Color_WINDOW_TITLE_INACTIVE];
     ui_Style bar_style = {
         .bg_color = is_active ? colors[Base_UI_Color_UNIFIED_TOOLBAR_TOP] : colors[Base_UI_Color_MENU_BAR],
         .fg_color = glyph_color,
     };
-    ui_Box *bar = ui_push_styled(ui, ui_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, &bar_style, "##base ui title bar");
+    ui_Box *bar = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, &bar_style, "##base ui title bar");
     bar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     bar->user_data = base_ui_gradient_user_data(ui_Y, is_active ? colors[Base_UI_Color_UNIFIED_TOOLBAR_BOTTOM] : colors[Base_UI_Color_MENU_BAR_BOTTOM]);
     base_ui__title_bar.bar = bar;
@@ -6278,67 +6763,98 @@ static ui_Box *base_ui_title_bar(ui_State *ui) {
         highlight->style.bg_color = colors[Base_UI_Color_EMBOSS_HIGHLIGHT];
 
         ui_Box *line = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
-        f32 line_thickness = MAX(1.f, roundf(ui->scale)) / ui->scale;
+        f32 scale_rounded = roundf(ui->scale);
+        f32 line_thickness = MAX(1.f, scale_rounded) / ui->scale;
         line->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         line->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = line_thickness };
         line->style.bg_color = is_active ? colors[Base_UI_Color_UNIFIED_TOOLBAR_LINE] : colors[Base_UI_Color_WINDOW_TITLE_BAR_LINE];
         base_ui__title_bar.line = line;
 
-#if BASE_OS == BASE_OS_WINDOWS
-        assert(platform->window_title_bar_is_drawn_by_app);
-        ui_Box *title_row = ui_push(ui, ui_X, 0);
-        title_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-        title_row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
-        title_row->style.child_alignment[ui_Y] = ui_Align_CENTER;
-        UI_PARENT(ui, title_row) {
-            ui_Box *leading_space = ui_push(ui, 0, 0);
-            leading_space->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->window_title_bar_padding_horizontal };
-
-            ui_Style title_style = {
-                .font_size = metrics->font_size,
-                .fg_color = glyph_color,
-                .text_double_color = is_active ? colors[Base_UI_Color_EMBOSS_HIGHLIGHT] : 0,
-            };
-            ui_Box *title = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &title_style, "%s###base ui title bar title", platform->window_name);
-            title->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-
-            Icon_Id maximise_icon = frame->window_is_maximised ? base_ui_icons.title_bar_restore : base_ui_icons.title_bar_maximise;
-            struct { Window_Button kind; Icon_Id icon; ui_Box **box; const char *key; } buttons[] = {
-                { .kind = Window_Button_MINIMISE, .icon = base_ui_icons.title_bar_minimise, .box = &base_ui__title_bar.button_minimise, .key = "minimise" },
-                { .kind = Window_Button_MAXIMISE, .icon = maximise_icon, .box = &base_ui__title_bar.button_maximise, .key = "maximise" },
-                { .kind = Window_Button_CLOSE, .icon = base_ui_icons.title_bar_close, .box = &base_ui__title_bar.button_close, .key = "close" },
-            };
-            for (u32 button_index = 0; button_index < COUNT_OF(buttons); button_index += 1) {
-                ui_Style button_style = { .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER } };
-                ui_Box *button = ui_push_styled(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &button_style, "##base ui title bar %s", buttons[button_index].key);
-                button->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->title_bar_button_width };
-                button->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
-                *buttons[button_index].box = button;
-
-                bool is_close = buttons[button_index].kind == Window_Button_CLOSE;
-                bool is_held = ui->held_box == button;
-                if (!is_held) button->flags &= ~(ui_Flags)ui_Flag_HELD_OVER;
-                bool is_pressed = !!(button->flags & ui_Flag_HELD_OVER);
-                bool is_hovered = !!(button->flags & ui_Flag_HOVERED) || is_pressed;
-                if (is_hovered) {
-                    Base_UI_Material_Part part = is_close ? Base_UI_Material_Part_BOX_COLOR : Base_UI_Material_Part_PLAIN;
-                    button->flags |= ui_Flag_DRAW_BACKGROUND;
-                    button->style.bg_color = is_close ? colors[Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] : colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
-                    button->user_data = (u64)part << 48;
+        if (BASE_OS == BASE_OS_WINDOWS) {
+            assert(platform->window_title_bar_is_drawn_by_app);
+            ui_Box *title_row = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+            title_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            title_row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
+            title_row->style.child_alignment[ui_Y] = ui_Align_CENTER;
+            UI_PARENT(ui, title_row) {
+                enum { ICON_SIZE = 16, ICON_GAP = 6 };
+                static struct { u32 *pixels; u32 pixel_capacity; u32 size; bool is_loaded; } app_icon;
+                u32 icon_size = (u32)roundf((f32)ICON_SIZE * ui->scale);
+                if (app_icon.size != icon_size) {
+                    u32 pixel_count = icon_size * icon_size;
+                    if (pixel_count > app_icon.pixel_capacity) {
+                        app_icon.pixels = arena_make(platform->persistent_arena, pixel_count, u32);
+                        app_icon.pixel_capacity = pixel_count;
+                    }
+                    app_icon.is_loaded = platform_app_icon_rgba8(icon_size, app_icon.pixels);
+                    app_icon.size = icon_size;
                 }
-                bool glyph_is_on_red = is_close && is_hovered;
-                u32 button_glyph_color = glyph_is_on_red ? colors[Base_UI_Color_SELECTION_TEXT] : glyph_color;
-                bool glyph_is_embossed = is_active;
-                f32 glyph_size = metrics->title_bar_glyph_size;
-                UI_PARENT(ui, button) base_ui_icon(ui, buttons[button_index].icon, 0, glyph_size, glyph_size, glyph_is_embossed)->style.fg_color = button_glyph_color;
 
-                if (button->flags & ui_Flag_CLICKED) platform->window_button_clicked = buttons[button_index].kind;
+                f32 padding = metrics->window_title_bar_padding_horizontal;
+                ui_Box *leading_space = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+                leading_space->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = app_icon.is_loaded ? padding + (f32)(ICON_SIZE + ICON_GAP) : padding };
+                leading_space->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
+                leading_space->style.padding[ui_Side_LEFT] = padding;
+                leading_space->style.child_alignment[ui_Y] = ui_Align_CENTER;
+                base_ui__title_bar.icon = app_icon.is_loaded ? leading_space : 0;
+                if (app_icon.is_loaded) {
+                    GPU_Texture description = {
+                        .key = 0x62617365696b6f6eull,
+                        .width = icon_size,
+                        .height = icon_size,
+                        .format = GPU_Texture_Format_RGBA8,
+                        .pixels = { .data = app_icon.pixels, .size = icon_size * icon_size * sizeof *app_icon.pixels },
+                    };
+                    GPU_Texture_Id texture = gpu_texture_id(platform, &description);
+                    UI_PARENT(ui, leading_space) {
+                        ui_Box *icon = ui_push(ui, ui_Flag_CLIP_TO_PARENT, 0);
+                        icon->size[ui_X] = icon->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)ICON_SIZE };
+                        icon->user_data = (u64)Base_UI_Draw_TEXTURE | ((u64)texture << 8);
+                    }
+                }
+
+                ui_Style title_style = {
+                    .font_size = metrics->font_size,
+                    .fg_color = glyph_color,
+                    .text_double_color = is_active ? colors[Base_UI_Color_EMBOSS_HIGHLIGHT] : 0,
+                };
+                ui_Box *title = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &title_style, "%s###base ui title bar title", platform->window_name);
+                title->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+                Icon_Id maximise_icon = frame->window_is_maximised ? base_ui_icons.title_bar_restore : base_ui_icons.title_bar_maximise;
+                struct { Window_Button kind; Icon_Id icon; ui_Box **box; const char *key; } buttons[] = {
+                    { .kind = Window_Button_MINIMISE, .icon = base_ui_icons.title_bar_minimise, .box = &base_ui__title_bar.button_minimise, .key = "minimise" },
+                    { .kind = Window_Button_MAXIMISE, .icon = maximise_icon, .box = &base_ui__title_bar.button_maximise, .key = "maximise" },
+                    { .kind = Window_Button_CLOSE, .icon = base_ui_icons.title_bar_close, .box = &base_ui__title_bar.button_close, .key = "close" },
+                };
+                for (u32 button_index = 0; button_index < COUNT_OF(buttons); button_index += 1) {
+                    ui_Style button_style = { .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER } };
+                    ui_Box *button = ui_push_styled(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &button_style, "##base ui title bar %s", buttons[button_index].key);
+                    button->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->title_bar_button_width };
+                    button->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
+                    *buttons[button_index].box = button;
+
+                    bool is_held = ui->held_box == button;
+                    if (!is_held) button->flags &= ~(ui_Flags)ui_Flag_HELD_OVER;
+                    bool is_pressed = !!(button->flags & ui_Flag_HELD_OVER);
+                    bool is_hovered = !!(button->flags & ui_Flag_HOVERED) || is_pressed;
+                    bool is_close = buttons[button_index].kind == Window_Button_CLOSE;
+                    if (is_hovered) {
+                        button->flags |= ui_Flag_DRAW_BACKGROUND;
+                        button->style.bg_color = is_close ? colors[Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] : base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN][Base_UI_Material_Color_BASE];
+                        Base_UI_Material_Part part = is_close ? Base_UI_Material_Part_BOX_COLOR : Base_UI_Material_Part_PLAIN;
+                        button->user_data = (u64)part << 48;
+                    }
+                    bool glyph_is_on_red = is_close && is_hovered;
+                    u32 button_glyph_color = glyph_is_on_red ? colors[Base_UI_Color_SELECTION_TEXT] : glyph_color;
+                    bool glyph_is_embossed = is_active;
+                    f32 glyph_size = metrics->title_bar_glyph_size;
+                    UI_PARENT(ui, button) base_ui_icon(ui, buttons[button_index].icon, 0, glyph_size, glyph_size, glyph_is_embossed)->style.fg_color = button_glyph_color;
+
+                    if (button->flags & ui_Flag_CLICKED) platform->window_button_clicked = buttons[button_index].kind;
+                }
             }
         }
-#else
-        (void)bar_height;
-        (void)glyph_color;
-#endif
     }
     return bar;
 }
@@ -6353,9 +6869,9 @@ static ui_Box *base_ui_toolbar(ui_State *ui) {
             [ui_Side_BOTTOM] = metrics->toolbar_padding_bottom,
         },
         .child_gap = metrics->toolbar_gap,
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
     };
-    ui_Box *box = ui_push_styled(ui, ui_X, &style, 0);
+    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &style, 0);
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
 }
@@ -6364,22 +6880,24 @@ static ui_Box *base_ui__segmentv(ui_State *ui, bool selected, bool is_inset, con
     ui_Box box_last_frame = {0};
     ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
 
-    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     ui_Box *pressed_box = ui->pressed_box;
-    bool is_pressed = (pressed_box == box || !!(box->flags & ui_Flag_HELD_OVER)) && !disabled;
     bool sibling_segment_is_pressed = pressed_box != 0 && pressed_box != box && pressed_box->parent == box->parent;
-    sibling_segment_is_pressed = sibling_segment_is_pressed && (pressed_box->user_data & 0xff) == Base_UI_Draw_SEGMENT;
+    sibling_segment_is_pressed = sibling_segment_is_pressed && (Base_UI_Draw)(pressed_box->user_data & 0xff) == Base_UI_Draw_SEGMENT;
     sibling_segment_is_pressed = sibling_segment_is_pressed && !(pressed_box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    bool selected_after_press = (selected || is_pressed) && !sibling_segment_is_pressed;
+    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    bool press_is_over_box = pressed_box == box || !!(box->flags & ui_Flag_HELD_OVER);
+    bool is_pressed = press_is_over_box && !disabled;
+    bool is_selected_or_pressed = selected || is_pressed;
+    bool selected_after_press = is_selected_or_pressed && !sibling_segment_is_pressed;
     bool looks_pushed_in = selected_after_press || (box->flags & ui_Flag_HELD_OVER);
-    bool is_pushed_in = is_inset && looks_pushed_in && !disabled;
     box->style = base_ui_theme->push_button_style;
     box->style.padding[ui_Side_LEFT] = box->style.padding[ui_Side_RIGHT] = base_ui_theme->metrics.segment_padding_horizontal;
-    ui_Text_Measurement line_measurement = ui->measure_text(ui, "Mg", box->style, 0);
+    ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", box->style, 0);
     f32 text_segment_height = line_measurement.size[ui_Y] + ui__padding_on_both_sides(box->style, ui_Y);
     box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = text_segment_height };
     bool is_selected = selected_after_press && !disabled;
     base_ui__push_button_colors_set(box, is_inset || is_selected ? Base_UI_Push_Button_Look_INSET : Base_UI_Push_Button_Look_PLAIN, looks_pushed_in);
+    bool is_pushed_in = is_inset && looks_pushed_in && !disabled;
     is_pushed_in = is_pushed_in || is_selected;
     Base_UI_Material_Part part = is_pushed_in ? Base_UI_Material_Part_INSET : Base_UI_Material_Part_PLAIN;
     box->user_data = (u64)Base_UI_Draw_SEGMENT | ((u64)is_pushed_in << 8) | ((u64)part << 48);
@@ -6404,52 +6922,44 @@ static ui_Box *base_ui_segment_inset(ui_State *ui, bool selected, const char *fo
 }
 
 static ui_Box *base_ui_segmented_control(ui_State *ui) {
-    ui_Box *box = ui_push(ui, ui_X, 0);
+    ui_Box *box = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
     box->style.child_gap = -base_ui_theme->push_button_style.border_width;
     return box;
 }
 
-typedef struct {
-    ui_Box *from;
-    ui_Box *target;
-    i32 direction;
-    u64 frame_id;
-} Base_UI_Radio_Move;
-
-typedef struct {
-    ui_Box *box;
-    u32 *selection;
-    u32 value;
-} Base_UI_Radio_Record;
-
-enum { BASE_UI_MAX_RADIO_BUTTONS = 64 };
-static struct {
-    Base_UI_Radio_Record records[BASE_UI_MAX_RADIO_BUTTONS];
-    u32 count;
-    u64 frame_id;
-    u32 *clicked_selection;
-    u32 clicked_value;
-} base_ui__radios;
-
-
 static ui_Box *base_ui_radio_button(ui_State *ui, u32 *selection, u32 value, bool label_below, const char *format, ...) {
-    static Base_UI_Radio_Move base_ui__radio_move;
-    bool starts_frame = base_ui__radios.frame_id != ui->frame_id;
+    typedef struct {
+        ui_Box *box;
+        u32 *selection;
+        u32 value;
+    } Radio_Record;
+
+    enum { MAX_RADIO_BUTTONS = 64 };
+    static struct {
+        Radio_Record records[MAX_RADIO_BUTTONS];
+        u32 count;
+        u64 frame_id;
+        u32 *clicked_selection;
+        u32 clicked_value;
+    } radios;
+
+    bool starts_frame = radios.frame_id != ui->frame_id;
     if (starts_frame) {
-        base_ui__radios.clicked_selection = 0;
-        for (u32 i = 0; i < base_ui__radios.count; i += 1) {
-            Base_UI_Radio_Record *record = &base_ui__radios.records[i];
+        radios.clicked_selection = 0;
+        u32 radio_count = radios.count;
+        for (u32 i = 0; i < radio_count; i += 1) {
+            Radio_Record *record = &radios.records[i];
             bool is_clicked_this_frame = ui->clicked_box != 0 && record->box == ui->clicked_box;
             if (is_clicked_this_frame) {
-                base_ui__radios.clicked_selection = record->selection;
-                base_ui__radios.clicked_value = record->value;
+                radios.clicked_selection = record->selection;
+                radios.clicked_value = record->value;
             }
         }
-        base_ui__radios.frame_id = ui->frame_id;
-        base_ui__radios.count = 0;
+        radios.frame_id = ui->frame_id;
+        radios.count = 0;
     }
-    bool group_is_clicked_this_frame = base_ui__radios.clicked_selection == selection;
-    u32 selected_value = group_is_clicked_this_frame ? base_ui__radios.clicked_value : *selection;
+    bool group_is_clicked_this_frame = radios.clicked_selection == selection;
+    u32 selected_value = group_is_clicked_this_frame ? radios.clicked_value : *selection;
     bool selected = selected_value == value;
     ui_Flags flags = ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT;
     if (selected) flags |= ui_Flag_FOCUSABLE;
@@ -6459,30 +6969,35 @@ static ui_Box *base_ui_radio_button(ui_State *ui, u32 *selection, u32 value, boo
     ui_Box *box = ui_pushv(ui, flags, &box_last_frame, format, arguments);
     va_end(arguments);
 
+    static struct {
+        ui_Box *from;
+        ui_Box *target;
+        i32 direction;
+        u64 frame_id;
+    } move;
+    bool move_is_stale = move.direction != 0 && move.frame_id + 1 < ui->frame_id;
+    if (move_is_stale) move.direction = 0;
+    bool previous_is_radio_button = box->previous_sibling != 0 && (Base_UI_Draw)(box->previous_sibling->user_data & 0xff) == Base_UI_Draw_RADIO_BUTTON;
+    bool is_next_target = move.direction > 0 && previous_is_radio_button && box->previous_sibling == move.from;
+    bool is_previous_target = move.direction < 0 && box == move.target;
     Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
-    Base_UI_Radio_Move *move = &base_ui__radio_move;
-
-    bool move_is_stale = move->direction != 0 && move->frame_id + 1 < ui->frame_id;
-    if (move_is_stale) move->direction = 0;
-    bool previous_is_radio_button = box->previous_sibling != 0 && (box->previous_sibling->user_data & 0xff) == Base_UI_Draw_RADIO_BUTTON;
-    bool is_next_target = move->direction > 0 && previous_is_radio_button && box->previous_sibling == move->from;
-    bool is_previous_target = move->direction < 0 && box == move->target;
     if (is_next_target || is_previous_target) {
         box->flags |= ui_Flag_CLICKED | ui_Flag_FOCUSED;
         ui->focused_box = box;
-        move->direction = 0;
+        move.direction = 0;
     }
 
     bool focused = !!(box->flags & ui_Flag_FOCUSED);
+    App_Frame_Info *frame = &platform->frame;
     bool arrow_to_previous = frame->key_pressed[App_Key_LEFT] || frame->key_pressed[App_Key_UP];
     bool arrow_to_next = frame->key_pressed[App_Key_RIGHT] || frame->key_pressed[App_Key_DOWN];
-    if (focused && selected && (arrow_to_previous || arrow_to_next)) {
-        move->from = box;
-        move->direction = arrow_to_next ? 1 : -1;
-        move->target = arrow_to_previous && previous_is_radio_button ? box->previous_sibling : 0;
-        move->frame_id = ui->frame_id;
-        if (arrow_to_previous && !previous_is_radio_button) move->direction = 0;
+    bool arrow_is_pressed = arrow_to_previous || arrow_to_next;
+    if (focused && selected && arrow_is_pressed) {
+        move.from = box;
+        move.direction = arrow_to_next ? 1 : -1;
+        move.target = arrow_to_previous && previous_is_radio_button ? box->previous_sibling : 0;
+        move.frame_id = ui->frame_id;
+        if (arrow_to_previous && !previous_is_radio_button) move.direction = 0;
     }
 
 
@@ -6490,16 +7005,16 @@ static ui_Box *base_ui_radio_button(ui_State *ui, u32 *selection, u32 value, boo
         *selection = value;
         selected = true;
     }
-    assert(base_ui__radios.count < BASE_UI_MAX_RADIO_BUTTONS);
-    Base_UI_Radio_Record record = { .box = box, .selection = selection, .value = value };
-    base_ui__radios.records[base_ui__radios.count] = record;
-    base_ui__radios.count += 1;
+    assert(radios.count < MAX_RADIO_BUTTONS);
+    Radio_Record record = { .box = box, .selection = selection, .value = value };
+    radios.records[radios.count] = record;
+    radios.count += 1;
 
     f32 circle_and_gap = base_ui_theme->metrics.radio_button_size + (label_below ? base_ui_theme->metrics.radio_button_label_gap_below : base_ui_theme->metrics.radio_button_label_gap);
     ui_Style style = {
         .font_size = base_ui_theme->metrics.font_size,
         .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.radio_button_padding_horizontal, [ui_Side_TOP] = base_ui_theme->metrics.radio_button_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.radio_button_padding_horizontal, [ui_Side_BOTTOM] = base_ui_theme->metrics.radio_button_padding_vertical },
-        .child_alignment = { [ui_Y] = ui_Align_CENTER },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
     };
     if (label_below) {
@@ -6551,7 +7066,7 @@ static void base_ui_help_tag(ui_State *ui, ui_Box *box, const char *format, ...)
         va_list arguments;
         va_start(arguments, format);
         char text[256] = {0};
-        small_vsnprintf(text, sizeof text, format, arguments);
+        (void)small_vsnprintf(text, sizeof text, format, arguments);
         va_end(arguments);
 
         ui_Box *previous_parent = ui_set_parent(ui, ui->root);
@@ -6566,7 +7081,6 @@ static void base_ui_help_tag(ui_State *ui, ui_Box *box, const char *format, ...)
 }
 
 static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 reset_value, u32 tick_count, Base_UI_Slider_Flags flags, const char *format, ...) {
-    static Base_UI_Slider_Drag base_ui__slider_drag;
     assert(max > min);
     va_list arguments;
     va_start(arguments, format);
@@ -6574,31 +7088,31 @@ static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 re
     ui_Box *box = ui_pushv(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
 
-    Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
+    static Base_UI_Slider_Drag base_ui__slider_drag;
     Base_UI_Slider_Drag *drag = &base_ui__slider_drag;
 
     f32 knob_size = base_ui_theme->metrics.slider_knob_size;
     f32 travel = MAX(box->rectangle.size[ui_X] - knob_size, 1.f);
     f32 travel_left = box->rectangle.position[ui_X] + 0.5f * knob_size;
-    f32 range = max - min;
     f32 old_value = *value;
+    f32 range = max - min;
     f32 fraction = CLAMP((*value - min) / range, 0, 1.f);
     bool is_pressed_or_held = !!(box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
+    Platform *platform = ui->user_data;
     f32 mouse_x = is_pressed_or_held ? ui_mouse_position(ui)[ui_X] : 0;
 
     if (box->flags & ui_Flag_PRESSED_LEFT) {
+        drag->previous_press_is_on_knob = drag->press_is_on_knob;
         f32 knob_centre = travel_left + fraction * travel;
         bool press_is_on_knob = fabsf(mouse_x - knob_centre) <= 0.5f * knob_size;
-        drag->previous_press_is_on_knob = drag->press_is_on_knob;
         drag->press_is_on_knob = press_is_on_knob;
         drag->box = box;
         drag->grab_offset = press_is_on_knob ? mouse_x - knob_centre : 0;
         drag->value_at_press = *value;
         drag->previous_mouse_x = mouse_x;
     }
+    App_Frame_Info *frame = &platform->frame;
     bool is_dragging = (box->flags & ui_Flag_HELD_LEFT) && drag->box == box;
-    bool shows_readout = !(flags & Base_UI_Slider_Flag_HIDES_READOUT);
     if (is_dragging) {
         bool is_fine = frame->key_down[App_Key_ALT];
         if (is_fine) {
@@ -6608,15 +7122,16 @@ static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 re
         *value = min + fraction * range;
         drag->previous_mouse_x = mouse_x;
     }
+    bool shows_readout = !(flags & Base_UI_Slider_Flag_HIDES_READOUT);
     if (is_dragging && shows_readout) {
-        const char *value_format = range >= 100.f ? "%.0f" : range >= 10.f ? "%.1f" : "%.2f";
+        i32 decimal_count = range >= 100.f ? 0 : range >= 10.f ? 1 : 2;
         char readout[32] = {0};
-        small_snprintf(readout, sizeof readout, value_format, (f64)*value);
+        (void)small_snprintf(readout, sizeof readout, "%.*f", decimal_count, (f64)*value);
         ui_Box *previous_parent = ui_set_parent(ui, box);
         ui_Box *tag = ui_push_styled(ui, ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_TEXT, &base_ui_theme->help_tag_style, "%s###base ui slider readout", readout);
         tag->user_data = (u64)Base_UI_Material_Part_PLAIN << 48;
         ui_Style tag_style = base_ui_theme->help_tag_style;
-        ui_Text_Measurement readout_measurement = ui->measure_text(ui, readout, tag_style, 0);
+        ui_Text_Measurement readout_measurement = base_ui_measure_text(ui, readout, tag_style, 0);
         f32 tag_width = readout_measurement.size[ui_X] +tag_style.padding[ui_Side_LEFT] + tag_style.padding[ui_Side_RIGHT];
         tag->float_offset_from_parent_top_left[ui_X] = fraction * travel + 0.5f * (knob_size - tag_width);
         tag->float_offset_from_parent_top_left[ui_Y] = -base_ui_theme->metrics.slider_readout_offset_above;
@@ -6625,8 +7140,10 @@ static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 re
     bool drag_is_cancelled = (box->flags & ui_Flag_RELEASED_LEFT) && drag->box == box && ui->released_box_was_cancelled;
     if (drag_is_cancelled) *value = drag->value_at_press;
     bool knob_is_double_clicked = (box->flags & ui_Flag_DOUBLE_CLICKED) && drag->press_is_on_knob && drag->previous_press_is_on_knob;
-    bool has_reset_value = fabsf(reset_value) > 0;
-    if (knob_is_double_clicked) *value = has_reset_value ? CLAMP(reset_value, min, max) : min + 0.5f * range;
+    if (knob_is_double_clicked) {
+        bool has_reset_value = fabsf(reset_value) > 0;
+        *value = has_reset_value ? CLAMP(reset_value, min, max) : min + 0.5f * range;
+    }
     if ((box->flags & ui_Flag_RELEASED_LEFT) && drag->box == box) drag->box = 0;
 
     bool focused = !!(box->flags & ui_Flag_FOCUSED);
@@ -6640,14 +7157,15 @@ static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 re
     if (fabsf(*value - old_value) > 0) box->flags |= ui_Flag_CLICKED;
 
     fraction = CLAMP((*value - min) / range, 0, 1.f);
-    u16 knob_position = (u16)(fraction * 65535.f + 0.5f);
     f32 tick_area = tick_count >= 2 ? base_ui_theme->metrics.slider_tick_area_height : 0;
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.slider_width };
     box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (base_ui_theme->metrics.slider_knob_size + tick_area) };
+    u16 knob_position = (u16)(fraction * 65535.f + 0.5f);
     box->user_data = (u64)Base_UI_Draw_SLIDER | ((u64)knob_position << 8) | ((u64)(tick_count & 0xff) << 24);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
     return box;
 }
+
 
 typedef struct {
     ui_Box *box;
@@ -6661,8 +7179,8 @@ typedef struct {
 } Base_UI_Hold_Steps;
 
 static Base_UI_Hold_Steps base_ui__hold_steps(ui_State *ui, ui_Box *box, i32 direction_under_mouse) {
-    static Base_UI_Hold base_ui__hold;
     Platform *platform = ui->user_data;
+    static Base_UI_Hold base_ui__hold;
     Base_UI_Hold *hold = &base_ui__hold;
     i32 steps = 0;
     if (box->flags & ui_Flag_PRESSED_LEFT) {
@@ -6707,13 +7225,13 @@ static ui_Box *base_ui_spinner(ui_State *ui, const char *format, ...) {
     return box;
 }
 
-static ui_Box *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, int axis, const char *format, ...) {
+static ui_Box *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, ui_Axis axis, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     ui_Box *line = ui_pushv(ui, ui_Flag_DRAW_BACKGROUND, 0, format, arguments);
     va_end(arguments);
-    int cross_axis = !axis;
     line->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
     line->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     line->style.bg_color = base_ui_theme->colors[Base_UI_Color_SPLIT_DIVIDER];
 
@@ -6744,13 +7262,14 @@ static ui_Box *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, 
     }
     bool drag_is_cancelled = (handle->flags & ui_Flag_RELEASED_LEFT) && ui->released_box_was_cancelled;
     if (drag_is_cancelled) *size = size_at_press;
-    Platform *platform = ui->user_data;
-    if (handle->flags & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT)) platform->cursor_shape = (Cursor_Shape)(Cursor_Shape_RESIZE_X + axis);
+    if (handle->flags & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT)) {
+        Platform *platform = ui->user_data;
+        platform->cursor_shape = axis == ui_X ? Cursor_Shape_RESIZE_X : Cursor_Shape_RESIZE_Y;
+    }
     return line;
 }
 
 static ui_Box *base_ui_switch(ui_State *ui, bool *on, const char *format, ...) {
-    static f32 knob_fraction_at_press;
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
@@ -6764,20 +7283,22 @@ static ui_Box *base_ui_switch(ui_State *ui, bool *on, const char *format, ...) {
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = width + 2.f * ring };
     box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = height + 2.f * ring };
 
-    f32 knob_size = height - 2.f * inset;
-    f32 travel = width - 2.f * inset - knob_size;
     u64 knob_animation_id = box->key_hash;
     f32 resting_fraction = *on ? 1.f : 0;
     f32 shown_fraction = animate_get(&base_ui__animations, knob_animation_id, resting_fraction);
+    static f32 knob_fraction_at_press;
     if (box->flags & ui_Flag_PRESSED_LEFT) knob_fraction_at_press = shown_fraction;
 
-    f32 drag_threshold = 3.f;
     bool is_held = !!(box->flags & ui_Flag_HELD_LEFT);
     bool is_released = !!(box->flags & ui_Flag_RELEASED_LEFT);
     f32 drag = is_held || is_released ? ui_mouse_position(ui)[ui_X] - ui->mouse_position_at_press[ui_X] : 0;
-    bool has_moved = (is_held || is_released) && fabsf(drag) > drag_threshold;
+    f32 knob_size = height - 2.f * inset;
+    f32 travel = width - 2.f * inset - knob_size;
     f32 dragged_fraction = CLAMP(knob_fraction_at_press + drag / MAX(travel, 1.f), 0, 1.f);
 
+    f32 drag_threshold = 3.f;
+    bool follows_drag = is_held || is_released;
+    bool has_moved = follows_drag && fabsf(drag) > drag_threshold;
     bool ends_drag = is_released && has_moved;
     bool toggles = (box->flags & ui_Flag_CLICKED) && !has_moved;
     if (ends_drag) {
@@ -6805,10 +7326,9 @@ typedef struct {
 } Base_UI_Scroll_Thumb;
 
 static Base_UI_Scroll_Thumb base_ui__scroll_thumb(f32 track_start, f32 track_length, f32 view, f32 content, f32 offset) {
-    f32 thumb_inset_along = base_ui_theme->metrics.scroll_thumb_inset_along;
     f32 smallest_thumb_length = base_ui_theme->metrics.scroll_thumb_minimum_length;
+    f32 thumb_inset_along = base_ui_theme->metrics.scroll_thumb_inset_along;
     f32 area_length = MAX(track_length - 2.f * thumb_inset_along, 0);
-    f32 max_offset = MAX(content - view, 0);
     f32 length = content > 0 ? MAX(area_length * view / content, smallest_thumb_length) : area_length;
     length = MIN(length, area_length);
     Base_UI_Scroll_Thumb thumb = {
@@ -6816,53 +7336,51 @@ static Base_UI_Scroll_Thumb base_ui__scroll_thumb(f32 track_start, f32 track_len
         .travel = MAX(area_length - length, 0),
         .length = length,
     };
+    f32 max_offset = MAX(content - view, 0);
     thumb.start = thumb.area_start + (max_offset > 0 ? thumb.travel * CLAMP(offset, 0, max_offset) / max_offset : 0);
     return thumb;
 }
 
-static ui_Box *base_ui_scroll_bar(ui_State *ui, f32 *offset_pointer, f32 view_size, f32 content_size, Base_UI_Scroll_Source source, int axis, const char *format, ...) {
+static ui_Box *base_ui_scroll_bar(ui_State *ui, f32 *offset_pointer, f32 view_size, f32 content_size, Base_UI_Scroll_Source source, ui_Axis axis, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     ui_Box *bar = ui_pushv(ui, (ui_Flags)axis | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
 
-    int cross_axis = !axis;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
     f32 thickness = base_ui_theme->metrics.scroll_bar_thickness;
-    f32 line = 16.f;
     bar->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thickness };
     bar->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
 
     f32 view = view_size;
     f32 content = content_size;
     f32 max_offset = MAX(content - view, 0);
-    bool can_scroll = max_offset > 0 && !(bar->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     f32 starting_offset = CLAMP(*offset_pointer, 0, max_offset);
-    f32 offset = starting_offset;
 
+    bool can_scroll = max_offset > 0 && !(bar->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     bar->style.child_gap = -1.f;
     ui_Box *previous_parent = ui_set_parent(ui, bar);
     ui_Box track_last_frame = {0};
     ui_Box *track = base_ui__push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &track_last_frame, "##base ui scroll bar track %u", bar->key_hash);
     track->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     track->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    u64 lit_from_left_bit = axis == ui_Y ? (u64)1 << 56 : 0;
     track->style.bg_color = base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_TRACK];
     track->style.border_radius = 0;
+    u64 lit_from_left_bit = axis == ui_Y ? (u64)1 << 56 : 0;
     track->user_data = ((u64)Base_UI_Material_Part_SCROLL_TROUGH << 48) | lit_from_left_bit;
     base_ui__look_fade_if_changed(ui, track, &track_last_frame);
 
-    f32 track_start = track->rectangle.position[axis];
-    Base_UI_Scroll_Thumb geometry = base_ui__scroll_thumb(track_start, track->rectangle.size[axis], view, content, offset);
-    f32 thumb_inset_across = base_ui_theme->metrics.scroll_thumb_inset_across;
-    f32 thumb_area_start = geometry.area_start;
-    f32 thumb_length = geometry.length;
-    f32 thumb_travel = geometry.travel;
-    f32 thumb_start = geometry.start;
     bool track_is_pressed_or_held = !!(track->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
     f32 mouse = track_is_pressed_or_held ? ui_mouse_position(ui)[axis] : 0;
 
+    f32 line = 16.f;
+    f32 offset = starting_offset;
     if (can_scroll) {
+        f32 track_start = track->rectangle.position[axis];
+        Base_UI_Scroll_Thumb geometry = base_ui__scroll_thumb(track_start, track->rectangle.size[axis], view, content, offset);
+        f32 thumb_start = geometry.start;
         i32 direction_to_mouse = mouse < thumb_start ? -1 : 1;
+        f32 thumb_inset_across = base_ui_theme->metrics.scroll_thumb_inset_across;
         Base_UI_Hold_Steps pages = base_ui__hold_steps(ui, track, direction_to_mouse);
         offset += (f32)pages.steps * MAX(view - line, line);
 
@@ -6870,12 +7388,13 @@ static ui_Box *base_ui_scroll_bar(ui_State *ui, f32 *offset_pointer, f32 view_si
         ui_Box thumb_last_frame = {0};
         ui_Box *thumb = base_ui__push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &thumb_last_frame, "##base ui scroll bar thumb %u", bar->key_hash);
         thumb->float_offset_from_parent_top_left[axis] = thumb_start - track_start;
-        f32 thumb_thickness = thickness - 2.f * thumb_inset_across;
         thumb->float_offset_from_parent_top_left[cross_axis] = thumb_inset_across;
+        f32 thumb_length = geometry.length;
         thumb->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thumb_length };
+        f32 thumb_thickness = thickness - 2.f * thumb_inset_across;
         thumb->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thumb_thickness };
-        thumb->style.bg_color = base_ui_theme->colors[Base_UI_Color_MATERIAL_SCROLL_BAR];
-        thumb->style.border_color = base_ui_theme->colors[Base_UI_Color_MATERIAL_SCROLL_BAR_BORDER_TOP];
+        thumb->style.bg_color = base_ui_theme->material_colors[Base_UI_Material_Kind_SCROLL_BAR][Base_UI_Material_Color_BASE];
+        thumb->style.border_color = base_ui_theme->material_colors[Base_UI_Material_Kind_SCROLL_BAR][Base_UI_Material_Color_BORDER_TOP];
         thumb->style.border_width = 1.f;
         thumb->style.border_radius = 0.5f * thumb_thickness;
         thumb->user_data = (u64)Base_UI_Material_Part_SCROLL_THUMB << 48;
@@ -6889,7 +7408,11 @@ static ui_Box *base_ui_scroll_bar(ui_State *ui, f32 *offset_pointer, f32 view_si
         static f32 offset_at_press;
         if (thumb->flags & ui_Flag_PRESSED_LEFT) offset_at_press = offset;
         f32 dragged_thumb_start = base_ui_drag_position(ui, thumb, axis, thumb_start);
-        if ((thumb->flags & ui_Flag_HELD_LEFT) && thumb_travel > 0) offset = (dragged_thumb_start - thumb_area_start) / thumb_travel * max_offset;
+        f32 thumb_travel = geometry.travel;
+        if ((thumb->flags & ui_Flag_HELD_LEFT) && thumb_travel > 0) {
+            f32 thumb_area_start = geometry.area_start;
+            offset = (dragged_thumb_start - thumb_area_start) / thumb_travel * max_offset;
+        }
         if ((thumb->flags & ui_Flag_RELEASED_LEFT) && ui->released_box_was_cancelled) offset = offset_at_press;
         ui_set_parent(ui, bar);
     }
@@ -6902,8 +7425,8 @@ static ui_Box *base_ui_scroll_bar(ui_State *ui, f32 *offset_pointer, f32 view_si
         ui_Box *arrow = base_ui__push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &arrow_last_frame, "##base ui scroll bar arrow %u %d", bar->key_hash, end);
         arrow->size[axis] = arrow->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thickness };
         arrow->user_data = base_ui_icon_user_data(base_ui_icons.triangle, arrow_turns[end][axis], false) | ((u64)Base_UI_Material_Part_SCROLL_ARROW << 48) | lit_from_left_bit;
-        arrow->style.padding[axis] = arrow->style.padding[axis + ui_Axis_COUNT] = 0.5f * (thickness - arrow_icon_length);
-        arrow->style.padding[cross_axis] = arrow->style.padding[cross_axis + ui_Axis_COUNT] = 0.5f * (thickness - arrow_icon_breadth);
+        arrow->style.padding[ui_side_start(axis)] = arrow->style.padding[ui_side_end(axis)] = 0.5f * (thickness - arrow_icon_length);
+        arrow->style.padding[ui_side_start(cross_axis)] = arrow->style.padding[ui_side_end(cross_axis)] = 0.5f * (thickness - arrow_icon_breadth);
         arrow->style.border_color = base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_BORDER];
         arrow->style.border_width = 1.f;
         arrow->style.fg_color = can_scroll ? base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_ICON] : base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED];
@@ -6929,16 +7452,15 @@ static i32 base_ui_stepper(ui_State *ui, const char *format, ...) {
     va_end(arguments);
 
     Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
 
     f32 middle = box->rectangle.position[ui_Y] + 0.5f * box->rectangle.size[ui_Y];
     bool stepper_is_pressed_or_held = !!(box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
     i32 arrow_under_mouse = stepper_is_pressed_or_held && ui_mouse_position(ui)[ui_Y] < middle ? 1 : -1;
     Base_UI_Hold_Steps hold_steps = base_ui__hold_steps(ui, box, arrow_under_mouse);
-    i32 steps = hold_steps.steps;
-    bool mouse_is_on_held_arrow = hold_steps.is_pressed_down;
 
     bool focused = !!(box->flags & ui_Flag_FOCUSED);
+    App_Frame_Info *frame = &platform->frame;
+    i32 steps = hold_steps.steps;
     if (focused && frame->key_pressed[App_Key_UP]) steps += 1;
     if (focused && frame->key_pressed[App_Key_DOWN]) steps -= 1;
 
@@ -6947,13 +7469,13 @@ static i32 base_ui_stepper(ui_State *ui, const char *format, ...) {
     base_ui__push_button_colors_set(box, Base_UI_Push_Button_Look_PLAIN, false);
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.stepper_width };
     box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.stepper_height };
+    bool mouse_is_on_held_arrow = hold_steps.is_pressed_down;
     bool up_is_pressed = mouse_is_on_held_arrow && arrow_under_mouse > 0;
     bool down_is_pressed = mouse_is_on_held_arrow && arrow_under_mouse < 0;
     box->user_data = (u64)Base_UI_Draw_STEPPER | ((u64)up_is_pressed << 8) | ((u64)down_is_pressed << 9) | ((u64)Base_UI_Material_Part_PLAIN << 48);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
     return disabled ? 0 : steps;
 }
-
 
 typedef struct {
     u32 start;
@@ -6970,34 +7492,30 @@ typedef struct {
     f32 line_height;
 } Base_UI_Text_Layout;
 
-static f32 base_ui__text_width(ui_State *ui, Base_UI_Text_Field *field, ui_Style style, u32 start, u32 end) {
-    f32 width = 0;
-    if (end > start) {
-        char saved = field->buffer[end];
-        field->buffer[end] = 0;
-        style.text_flags |= Text_Flag_MEASURE_TRAILING_SPACES;
-        ui_Text_Measurement measurement = ui->measure_text(ui, field->buffer + start, style, 0);
-        width = measurement.size[ui_X];
-        field->buffer[end] = saved;
-    }
-    return width;
-}
-
 static f32 base_ui__text_x(ui_State *ui, Base_UI_Text_Field *field, ui_Style style, u32 line_start, u32 offset, f32 indent) {
-    const Base_UI_Paragraph_Style *paragraph = &field->paragraph;
+    style.text_flags |= (u32)Text_Flag_MEASURE_TRAILING_SPACES;
     f32 x = indent;
     u32 segment_start = line_start;
-    while (segment_start < offset) {
+    const Base_UI_Paragraph_Style *paragraph = &field->paragraph;
+    for (u32 segment_number = 0; segment_number < offset && segment_start < offset; segment_number += 1) {
         u32 segment_end = segment_start;
         while (segment_end < offset && field->buffer[segment_end] != '\t') segment_end += 1;
-        x += base_ui__text_width(ui, field, style, segment_start, segment_end);
+        bool has_text = segment_end > segment_start;
+        if (has_text) {
+            char saved = field->buffer[segment_end];
+            field->buffer[segment_end] = 0;
+            ui_Text_Measurement measurement = base_ui_measure_text(ui, field->buffer + segment_start, style, 0);
+            x += measurement.size[ui_X];
+            field->buffer[segment_end] = saved;
+        }
         bool is_at_tab = segment_end < offset;
         if (is_at_tab) {
             f32 next_stop = 0;
             bool has_stop = false;
             for (u32 i = 0; i < paragraph->tab_stop_count; i += 1) {
                 f32 stop = paragraph->tab_stops[i];
-                bool is_nearer = stop > x + 0.5f && (!has_stop || stop < next_stop);
+                bool is_first_or_before_next = !has_stop || stop < next_stop;
+                bool is_nearer = stop > x + 0.5f && is_first_or_before_next;
                 if (is_nearer) {
                     next_stop = stop;
                     has_stop = true;
@@ -7014,40 +7532,44 @@ static f32 base_ui__text_x(ui_State *ui, Base_UI_Text_Field *field, ui_Style sty
 }
 
 // TODO(felix): Cache the layout per line and rebuild it from the edit position. Now the whole text is laid out each frame, so large documents cost time in proportion to their length.
+static bool base_ui__is_space_or_tab(char c) {
+    return c == ' ' || c == '\t';
+}
+
 static Base_UI_Text_Layout base_ui__text_layout(ui_State *ui, Base_UI_Text_Field *field, ui_Style style, f32 wrap_width) {
-    Platform *platform = ui->user_data;
-    const Base_UI_Paragraph_Style *paragraph = &field->paragraph;
     bool is_multi_line = !!(field->flags & Base_UI_Text_Field_Flag_MULTI_LINE);
-    ui_Text_Measurement line_measurement = ui->measure_text(ui, "Mg", style, 0);
+    Platform *platform = ui->user_data;
+    ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", style, 0);
     Base_UI_Text_Layout layout = { .line_height = line_measurement.size[ui_Y] };
     layout.lines = arena_make(platform->frame_arena, (size_t)field->count + 1, Base_UI_Text_Line);
     text_input_Span span = { .data = field->buffer, .count = field->count };
     text_input_Text text = { .spans = &span, .span_count = 1, .total_count = field->count };
+    const Base_UI_Paragraph_Style *paragraph = &field->paragraph;
     f32 right_edge = paragraph->tail_indent > 0 ? paragraph->tail_indent : wrap_width + paragraph->tail_indent;
     bool wraps = is_multi_line && wrap_width > 0;
-    static const f32 alignment_fractions[ui_Align_COUNT] = { [ui_Align_START] = 0, [ui_Align_CENTER] = 0.5f, [ui_Align_END] = 1.f };
 
     u32 position = 0;
     bool starts_paragraph = true;
     bool needs_line = true;
-    while (needs_line) {
+    u32 text_size = field->count;
+    for (u32 line_number = 0; needs_line && line_number <= text_size; line_number += 1) {
         u32 line_start = position;
-        f32 indent = starts_paragraph ? paragraph->first_line_head_indent : paragraph->head_indent;
         u32 hard_end = line_start;
         while (hard_end < field->count && field->buffer[hard_end] != '\n') hard_end += 1;
         u32 line_end = hard_end;
         u32 next_start = hard_end < field->count ? hard_end + 1 : hard_end;
 
+        f32 indent = starts_paragraph ? paragraph->first_line_head_indent : paragraph->head_indent;
         bool may_wrap = wraps && line_start < hard_end && right_edge > indent;
         if (may_wrap) {
             u32 fitting_end = line_start;
             u32 scan = line_start;
             bool scanned = false;
-            while (!scanned) {
+            for (u32 word_number = 0; !scanned && word_number <= text_size; word_number += 1) {
                 u32 word_end = scan;
-                while (word_end < hard_end && field->buffer[word_end] != ' ' && field->buffer[word_end] != '\t') word_end += 1;
+                while (word_end < hard_end && !base_ui__is_space_or_tab(field->buffer[word_end])) word_end += 1;
                 u32 after_spaces = word_end;
-                while (after_spaces < hard_end && (field->buffer[after_spaces] == ' ' || field->buffer[after_spaces] == '\t')) after_spaces += 1;
+                while (after_spaces < hard_end && base_ui__is_space_or_tab(field->buffer[after_spaces])) after_spaces += 1;
                 bool fits = base_ui__text_x(ui, field, style, line_start, word_end, indent) <= right_edge;
                 if (fits) {
                     fitting_end = after_spaces;
@@ -7063,7 +7585,7 @@ static Base_UI_Text_Layout base_ui__text_layout(ui_State *ui, Base_UI_Text_Field
             if (!paragraph_fits && fitting_end == line_start) {
                 u32 cut = (u32)text_input_offset_from_movement(text, line_start, text_input_Movement_RIGHT);
                 bool grows = true;
-                while (grows) {
+                for (u32 character_number = 0; grows && character_number <= text_size; character_number += 1) {
                     u32 next_cut = (u32)text_input_offset_from_movement(text, cut, text_input_Movement_RIGHT);
                     grows = next_cut > cut && next_cut <= hard_end && base_ui__text_x(ui, field, style, line_start, next_cut, indent) <= right_edge;
                     if (grows) cut = next_cut;
@@ -7074,9 +7596,10 @@ static Base_UI_Text_Layout base_ui__text_layout(ui_State *ui, Base_UI_Text_Field
         }
 
         u32 content_end = line_end;
-        while (content_end > line_start && (field->buffer[content_end - 1] == ' ' || field->buffer[content_end - 1] == '\t')) content_end -= 1;
+        while (content_end > line_start && base_ui__is_space_or_tab(field->buffer[content_end - 1])) content_end -= 1;
         f32 alignment_shift = 0;
         if (wraps) {
+            static const f32 alignment_fractions[ui_Align_COUNT] = { [ui_Align_START] = 0, [ui_Align_CENTER] = 0.5f, [ui_Align_END] = 1.f, [ui_Align_BASELINE] = 0 };
             f32 content_right = base_ui__text_x(ui, field, style, line_start, content_end, indent);
             alignment_shift = MAX(right_edge - content_right, 0) * alignment_fractions[paragraph->alignment];
         }
@@ -7115,7 +7638,7 @@ static u32 base_ui__text_offset_at(ui_State *ui, Base_UI_Text_Field *field, ui_S
     if (is_soft_wrapped && last_offset > line->start) last_offset = (u32)text_input_offset_from_movement(text, last_offset, text_input_Movement_LEFT);
     u32 nearest_offset = line->start;
     f32 nearest_distance = fabsf(x - (line->alignment_shift + line->indent));
-    for (u32 offset = line->start; offset < last_offset;) {
+    for (u32 character_number = 0, offset = line->start; character_number < last_offset && offset < last_offset; character_number += 1) {
         offset = (u32)text_input_offset_from_movement(text, offset, text_input_Movement_RIGHT);
         f32 distance = fabsf(x - (line->alignment_shift + base_ui__text_x(ui, field, style, line->start, offset, line->indent)));
         if (distance < nearest_distance) {
@@ -7127,14 +7650,14 @@ static u32 base_ui__text_offset_at(ui_State *ui, Base_UI_Text_Field *field, ui_S
 }
 
 static void base_text_history_record(Arena *arena, Base_UI_Text_History *history, text_input_Result result, const char *removed, text_input_State before, Base_UI_Text_Edit_Kind kind, f64 seconds) {
-    static const f64 base_text_history_pause_seconds = 1.5;
-    u32 removed_count = (u32)(result.edit_end - result.edit_start);
-    u32 inserted_count = (u32)result.insert_count;
     history->edit_count = history->applied_count;
     Base_UI_Text_Edit *top = history->edit_count > 0 ? &history->edits[history->edit_count - 1] : 0;
     history->byte_count = top != 0 ? top->bytes_offset + top->removed_count + top->inserted_count : 0;
+    u32 removed_count = (u32)(result.edit_end - result.edit_start);
+    u32 inserted_count = (u32)result.insert_count;
     history->bytes = arena_array_reserve(arena, history->bytes, history->byte_count, &history->byte_capacity, history->byte_count + removed_count + inserted_count);
 
+    static const f64 base_text_history_pause_seconds = 1.5;
     bool follows_without_pause = seconds - history->seconds_of_last_edit <= base_text_history_pause_seconds;
     bool extends_top = top != 0 && history->extends_last_edit && follows_without_pause && top->kind == kind && kind != Base_UI_Text_Edit_Kind_OTHER;
     bool continues_typing = extends_top && kind == Base_UI_Text_Edit_Kind_TYPING && removed_count == 0 && result.edit_start == top->start + top->inserted_count;
@@ -7213,6 +7736,7 @@ static text_input_Result base_text_history_undo(Base_UI_Text_History *history, t
     return result;
 }
 
+META(allow_ignored_result)
 static ui_Box *base_ui__text_field_floating_text(ui_State *ui, const char *text, u32 count, ui_Style style, f32 x, f32 y) {
     Platform *platform = ui->user_data;
     char *copy = arena_make(platform->frame_arena, (size_t)count + 1, char);
@@ -7227,6 +7751,7 @@ static ui_Box *base_ui__text_field_floating_text(ui_State *ui, const char *text,
     return box;
 }
 
+META(allow_ignored_result)
 static ui_Box *base_ui__text_field_rectangle(ui_State *ui, u32 color, f32 x, f32 y, f32 width, f32 height) {
     ui_Box *box = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
     box->float_offset_from_parent_top_left[ui_X] = x;
@@ -7239,10 +7764,9 @@ static ui_Box *base_ui__text_field_rectangle(ui_State *ui, u32 color, f32 x, f32
 
 // TODO(felix): Edit menu items that act on the focused field, drag and drop of selected text, and accessibility (UI Automation TextPattern, NSAccessibility).
 static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_Field *field, const char *format, ...) {
-    Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
-    const u32 *colors = base_ui_theme->colors;
     assert(field->capacity > 0 && field->count < field->capacity);
+    Platform *platform = ui->user_data;
+    const u32 *colors = base_ui_theme->colors;
     field->buffer[field->count] = 0;
     Base_UI_Text_History *history = &field->history;
     bool text_changed_outside_field = history->edit_count > 0 && history->text_count_after_last_edit != field->count;
@@ -7252,14 +7776,14 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
         history->byte_count = 0;
         history->extends_last_edit = false;
     }
-    bool is_multi_line = !!(field->flags & Base_UI_Text_Field_Flag_MULTI_LINE);
-    bool is_search = !!(field->flags & Base_UI_Text_Field_Flag_SEARCH);
-    bool is_borderless = !!(field->flags & Base_UI_Text_Field_Flag_BORDERLESS);
 
     ui_Style text_style = field->text_style;
     if (text_style.font_size <= 0) text_style.font_size = base_ui_theme->metrics.font_size;
     if (text_style.fg_color == 0) text_style.fg_color = colors[Base_UI_Color_TEXT];
-    ui_Text_Measurement line_measurement = ui->measure_text(ui, "Mg", text_style, 0);
+    bool is_multi_line = !!(field->flags & Base_UI_Text_Field_Flag_MULTI_LINE);
+    bool is_search = !!(field->flags & Base_UI_Text_Field_Flag_SEARCH);
+    bool is_borderless = !!(field->flags & Base_UI_Text_Field_Flag_BORDERLESS);
+    ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", text_style, 0);
     f32 line_height = line_measurement.size[ui_Y];
     f32 border_width = is_borderless ? 0 : 1.f;
     f32 padding_vertical = is_borderless ? 0 : base_ui_theme->metrics.text_field_padding_vertical;
@@ -7274,7 +7798,7 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
 
     va_list arguments;
     va_start(arguments, format);
-    ui_Flags box_flags = ui_X | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT;
+    ui_Flags box_flags = ui_Flag_CHILD_AXIS_X | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT;
     if (!is_borderless) box_flags |= ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER;
     ui_Box box_last_frame = {0};
     ui_Box *box = ui_pushv(ui, box_flags, &box_last_frame, format, arguments);
@@ -7287,7 +7811,6 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     box->style.fg_color = colors[Base_UI_Color_TEXT];
     if (is_search) box->style.border_radius = 0.5f * single_line_height;
     if (is_borderless) box->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
-    Base_UI_Text_Field_Result result = { .box = box };
 
     ui_Box *previous_parent = ui_set_parent(ui, box);
     bool shows_cancel = is_search && field->count > 0;
@@ -7311,17 +7834,19 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     bool mouse_is_over_or_dragging = ui->hovered_box == box || ui->held_box == box;
     if (mouse_is_over_or_dragging && !is_disabled) platform->cursor_shape = Cursor_Shape_TEXT;
 
-    bool was_focused = base_ui__text_focus_box == box;
     bool any_mouse_button_went_down = false;
-    for (int button = 0; button < ui_Mouse_Button_COUNT; button += 1) any_mouse_button_went_down = any_mouse_button_went_down || ui->mouse_clicked[button];
-    bool pressed_here = ui->pressed_box == box;
-    bool pressed_child = ui->pressed_box != 0 && ui->pressed_box->parent == box;
-    bool right_pressed_here = ui->right_pressed_box == box || (ui->right_pressed_box != 0 && ui->right_pressed_box->parent == box);
+    for (ui_Mouse_Button button = 0; button < ui_Mouse_Button_COUNT; button += 1) any_mouse_button_went_down = any_mouse_button_went_down || ui->mouse_clicked[button];
+    bool was_focused = base_ui__text_focus_box == box;
     bool tab_moved_focus_here = !was_focused && ui->focused_box == box;
     bool focus_moved_away = was_focused && ui->focused_box != 0 && ui->focused_box != box;
+    bool pressed_here = ui->pressed_box == box;
+    bool pressed_child = ui->pressed_box != 0 && ui->pressed_box->parent == box;
+    bool right_pressed_child = ui->right_pressed_box != 0 && ui->right_pressed_box->parent == box;
+    bool right_pressed_here = ui->right_pressed_box == box || right_pressed_child;
     bool clicked_elsewhere = was_focused && any_mouse_button_went_down && !pressed_here && !pressed_child && !right_pressed_here && !field->context_menu_is_open;
     bool stays_focused = was_focused && !focus_moved_away && !clicked_elsewhere;
-    bool is_focused = (stays_focused || pressed_here || pressed_child || right_pressed_here || tab_moved_focus_here) && !is_disabled;
+    bool has_focus = stays_focused || pressed_here || pressed_child || right_pressed_here || tab_moved_focus_here;
+    bool is_focused = has_focus && !is_disabled;
     if (is_focused) {
         base_ui__text_focus_box = box;
         base_ui__text_focus_is_multi_line = is_multi_line;
@@ -7329,17 +7854,17 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     } else if (was_focused) {
         base_ui__text_focus_box = 0;
     }
+    Base_UI_Text_Field_Result result = { .box = box };
     result.is_focused = is_focused;
 
     f32 text_left = border_width + padding_left;
-    f32 text_top = border_width + padding_vertical;
     f32 inner_width = box->rectangle.size[ui_X] - text_left - border_width - padding_right;
+    f32 text_top = border_width + padding_vertical;
     f32 inner_height = box->rectangle.size[ui_Y] - 2.f * text_top;
     Base_UI_Text_Layout layout = base_ui__text_layout(ui, field, text_style, inner_width);
 
-    text_input_Command commands[2 * APP_INPUT_EVENT_CAPACITY + 8] = {0};
-    Base_Text_Shortcut_Action command_actions[2 * APP_INPUT_EVENT_CAPACITY + 8] = {0};
     u32 command_count = 0;
+    text_input_Command commands[2 * APP_INPUT_EVENT_CAPACITY + 8] = {0};
     if (cancel_is_clicked) {
         commands[command_count] = (text_input_Command){ .kind = text_input_Command_Kind_SELECT_ALL };
         commands[command_count + 1] = (text_input_Command){ .kind = text_input_Command_Kind_DELETE };
@@ -7352,6 +7877,7 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
 
     bool drags = is_focused && !pressed_here && ui->held_box == box;
     bool right_presses = right_pressed_here && !is_disabled;
+    App_Frame_Info *frame = &platform->frame;
     if (pressed_here || drags || right_presses) {
         f32 mouse_x = ui_mouse_position(ui)[ui_X] - (box->rectangle.position[ui_X] + text_left) + field->scroll[ui_X];
         f32 mouse_y = ui_mouse_position(ui)[ui_Y] - (box->rectangle.position[ui_Y] + text_top) + field->scroll[ui_Y];
@@ -7381,7 +7907,9 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
 
     typedef struct { i8 line_step; bool steps_page; } Vertical_Step;
     Vertical_Step vertical_steps[2 * APP_INPUT_EVENT_CAPACITY + 8] = {0};
-    for (u32 event_index = 0; is_focused && event_index < frame->input_event_count; event_index += 1) {
+    Base_Text_Shortcut_Action command_actions[2 * APP_INPUT_EVENT_CAPACITY + 8] = {0};
+    u32 input_event_count = frame->input_event_count;
+    for (u32 event_index = 0; is_focused && event_index < input_event_count; event_index += 1) {
         App_Input_Event event = frame->input_events[event_index];
         if (event.key == App_Key_NIL) {
             commands[command_count] = (text_input_Command){ .kind = text_input_Command_Kind_INSERT, .insert = frame->input_text + event.text_offset, .insert_count = event.text_count };
@@ -7394,9 +7922,11 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
             bool matches = shortcut->key == event.key && shortcut->modifiers == event.modifiers && applies;
             if (matches) found = shortcut;
         }
+        bool is_menu_equivalent = false;
+        if (found != 0) is_menu_equivalent = found->action != Base_Text_Shortcut_Action_COMMAND || found->command.kind == text_input_Command_Kind_COPY || found->command.kind == text_input_Command_Kind_CUT || found->command.kind == text_input_Command_Kind_SELECT_ALL;
+        bool is_editing_shortcut = found != 0 && !is_menu_equivalent;
         bool is_typed_text = event.key == App_Key_NIL;
-        bool is_menu_equivalent = found != 0 && (found->action != Base_Text_Shortcut_Action_COMMAND || found->command.kind == text_input_Command_Kind_COPY || found->command.kind == text_input_Command_Kind_CUT || found->command.kind == text_input_Command_Kind_SELECT_ALL);
-        bool hides_cursor = is_typed_text || (found != 0 && !is_menu_equivalent);
+        bool hides_cursor = is_typed_text || is_editing_shortcut;
         if (hides_cursor) {
             base_ui__cursor_is_hidden_by_typing = true;
             base_ui__mouse_position_at_typing = base_platform_mouse_position(platform);
@@ -7425,6 +7955,8 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
 
     Base_UI_Menu context_menu = base_ui_menu_context_begin(ui, right_presses, "##text field menu %x", box->key_hash);
     field->context_menu_is_open = context_menu.is_open;
+    u64 copy_byte_count_max = ((u64)field->capacity + 1) * sizeof(u16);
+    platform->clipboard_byte_count_max = MAX(platform->clipboard_byte_count_max, copy_byte_count_max);
     Base_UI_Shortcut no_shortcut = {0};
     Base_UI_Menu_Item_Flags needs_selection = field->state.head != field->state.tail ? 0 : Base_UI_Menu_Item_Flag_DISABLED;
     Base_UI_Menu_Item_Flags needs_text = field->count > 0 ? 0 : Base_UI_Menu_Item_Flag_DISABLED;
@@ -7477,7 +8009,8 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
             field->state.caret_x_for_vertical_moves = x;
             field->state.caret_x_for_vertical_moves_is_known = true;
         }
-        bool moves_to_visual_line_edge = is_multi_line && (command.movement == text_input_Movement_LINE_START || command.movement == text_input_Movement_LINE_END);
+        bool moves_to_line_edge = command.movement == text_input_Movement_LINE_START || command.movement == text_input_Movement_LINE_END;
+        bool moves_to_visual_line_edge = is_multi_line && moves_to_line_edge;
         bool is_mouse_command = command.kind == text_input_Command_Kind_CLICK || command.kind == text_input_Command_Kind_DRAG;
         if (moves_to_visual_line_edge && !is_mouse_command) {
             bool is_soft_wrapped = head_line->end == head_line->next_start && head_line->next_start < field->count;
@@ -7485,26 +8018,28 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
             command.offset = command.movement == text_input_Movement_LINE_START ? head_line->start : line_end;
             command.movement = text_input_Movement_OFFSET;
         }
-        text_input_Span span = { .data = field->buffer, .count = field->count };
-        text_input_Text text = { .spans = &span, .span_count = 1, .total_count = field->count, .capacity = field->capacity - 1, .flags = field->text_input_flags };
         Base_Text_Shortcut_Action action = command_actions[i];
-        bool is_history_step = action == Base_Text_Shortcut_Action_UNDO || action == Base_Text_Shortcut_Action_REDO;
-        text_input_State before = field->state;
         text_input_Result command_result = {0};
         if (action == Base_Text_Shortcut_Action_UNDO) command_result = base_text_history_undo(history, field->state);
         else if (action == Base_Text_Shortcut_Action_REDO) command_result = base_text_history_redo(history, field->state);
-        else command_result = text_input_command(field->state, text, command);
+        else {
+            text_input_Span span = { .data = field->buffer, .count = field->count };
+            text_input_Text text = { .spans = &span, .span_count = 1, .total_count = field->count, .capacity = field->capacity - 1, .flags = field->text_input_flags };
+            command_result = text_input_command(field->state, text, command);
+        }
+        bool is_history_step = action == Base_Text_Shortcut_Action_UNDO || action == Base_Text_Shortcut_Action_REDO;
         bool records_edit = command_result.has_edit && !is_history_step;
         if (records_edit) {
             Base_UI_Text_Edit_Kind kind = Base_UI_Text_Edit_Kind_OTHER;
             bool is_typing = command.kind == text_input_Command_Kind_INSERT && action == Base_Text_Shortcut_Action_COMMAND;
-            bool deletes_at_caret = command.kind == text_input_Command_Kind_DELETE && before.head == before.tail;
             if (is_typing) kind = Base_UI_Text_Edit_Kind_TYPING;
+            text_input_State before = field->state;
+            bool deletes_at_caret = command.kind == text_input_Command_Kind_DELETE && before.head == before.tail;
             if (deletes_at_caret) kind = command_result.edit_end == before.head ? Base_UI_Text_Edit_Kind_DELETE_BACKWARD : Base_UI_Text_Edit_Kind_DELETE_FORWARD;
             base_text_history_record(platform->persistent_arena, history, command_result, field->buffer + command_result.edit_start, before, kind, ui->seconds);
         }
         if (!command_result.has_edit && !is_history_step) history->extends_last_edit = false;
-        if (command_result.has_copy) os_clipboard_set((OS_Clipboard_Content){ .type = OS_Clipboard_Content_Type_TEXT_UTF8, .bytes = { .data = field->buffer + command_result.copy_start, .count = command_result.copy_end - command_result.copy_start } });
+        if (command_result.has_copy) (void)os_clipboard_set((OS_Clipboard_Content){ .type = OS_Clipboard_Content_Type_TEXT_UTF8, .bytes = { .data = field->buffer + command_result.copy_start, .count = command_result.copy_end - command_result.copy_start } });
         field->count = (u32)text_input_buffer_edit(field->buffer, field->count, command_result);
         field->buffer[field->count] = 0;
         field->state = command_result.state;
@@ -7568,16 +8103,18 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     for (u32 line_index = 0; is_focused && has_selection && line_index < layout.line_count; line_index += 1) {
         const Base_UI_Text_Line *line = &layout.lines[line_index];
         bool overlaps = selection_start <= line->end && selection_end > line->start;
-        bool continues_past_line = selection_end > line->end && line_index + 1 < layout.line_count;
         if (overlaps) {
+            bool continues_past_line = selection_end > line->end && line_index + 1 < layout.line_count;
             u64 from = MAX(selection_start, line->start);
             u64 to = MIN(selection_end, line->end);
             f32 left = line->alignment_shift + base_ui__text_x(ui, shown, text_style, line->start, (u32)from, line->indent);
             f32 right = line->alignment_shift + base_ui__text_x(ui, shown, text_style, line->start, (u32)to, line->indent);
             if (continues_past_line) right = is_multi_line && inner_width > 0 ? MAX(right, inner_width) : right + 4.f;
-            f32 line_top = origin_y + (f32)line_index * layout.line_height;
-            u32 selection_color = frame->window_is_focused ? colors[Base_UI_Color_TEXT_SELECTION] : colors[Base_UI_Color_LIST_SELECTION_FLAT];
-            if (right > left) base_ui__text_field_rectangle(ui, selection_color, origin_x + left, line_top, right - left, layout.line_height);
+            if (right > left) {
+                f32 line_top = origin_y + (f32)line_index * layout.line_height;
+                u32 selection_color = frame->window_is_focused ? colors[Base_UI_Color_TEXT_SELECTION] : colors[Base_UI_Color_LIST_SELECTION_FLAT];
+                base_ui__text_field_rectangle(ui, selection_color, origin_x + left, line_top, right - left, layout.line_height);
+            }
         }
     }
 
@@ -7588,13 +8125,15 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
         base_ui__text_field_floating_text(ui, field->placeholder, (u32)cstring_length(field->placeholder), placeholder_style, origin_x + field->paragraph.first_line_head_indent, origin_y);
     }
     for (u32 line_index = 0; line_index < layout.line_count; line_index += 1) {
-        const Base_UI_Text_Line *line = &layout.lines[line_index];
         f32 line_top = origin_y + (f32)line_index * layout.line_height;
-        bool is_visible = line_top + layout.line_height >= 0 && (inner_height <= 0 || line_top <= inner_height + 2.f * text_top);
+        bool starts_above_bottom = inner_height <= 0 || line_top <= inner_height + 2.f * text_top;
+        bool is_visible = line_top + layout.line_height >= 0 && starts_above_bottom;
+        const Base_UI_Text_Line *line = &layout.lines[line_index];
         u32 segment_start = line->start;
-        while (is_visible && segment_start < line->content_end) {
+        u32 content_end = line->content_end;
+        for (u32 segment_number = 0; segment_number < content_end && is_visible && segment_start < content_end; segment_number += 1) {
             u32 segment_end = segment_start;
-            while (segment_end < line->content_end && shown->buffer[segment_end] != '\t') segment_end += 1;
+            while (segment_end < content_end && shown->buffer[segment_end] != '\t') segment_end += 1;
             f32 segment_x = line->alignment_shift + base_ui__text_x(ui, shown, text_style, line->start, segment_start, line->indent);
             if (segment_end > segment_start) base_ui__text_field_floating_text(ui, shown->buffer + segment_start, segment_end - segment_start, text_style, origin_x + segment_x, line_top);
             segment_start = segment_end + 1;
@@ -7624,12 +8163,12 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     }
     if (is_focused) {
         f32 composition_x = base_ui__text_offset_x(ui, shown, text_style, &layout, composition_start);
-        f32 composition_y = (f32)base_ui__text_line_of(&layout, composition_start) * layout.line_height;
-        f32 left = box->rectangle.position[ui_X] + origin_x + composition_x;
-        f32 top = box->rectangle.position[ui_Y] + origin_y + composition_y;
         App_Text_Input_Flags text_input_flags = 0;
         if (is_multi_line) text_input_flags |= App_Text_Input_Flag_MULTI_LINE;
         if (is_search) text_input_flags |= App_Text_Input_Flag_SEARCH;
+        f32 left = box->rectangle.position[ui_X] + origin_x + composition_x;
+        f32 composition_y = (f32)base_ui__text_line_of(&layout, composition_start) * layout.line_height;
+        f32 top = box->rectangle.position[ui_Y] + origin_y + composition_y;
         platform->text_input = (App_Text_Input){
             .field_id = box->key_hash,
             .flags = text_input_flags,
@@ -7641,27 +8180,12 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     return result;
 }
 
-static bool base_ui__token_field_commit(Base_UI_Token_Field *field, const char *text, u32 count) {
-    u32 start = 0;
-    u32 end = count;
-    while (start < end && (text[start] == ' ' || text[start] == ',')) start += 1;
-    while (end > start && (text[end - 1] == ' ' || text[end - 1] == ',')) end -= 1;
-    u32 separator_count = field->tokens_count > 0 ? 1 : 0;
-    bool fits = field->tokens_count + separator_count + (end - start) < field->tokens_capacity;
-    bool commits = end > start && fits;
-    if (commits) {
-        if (separator_count > 0) field->tokens[field->tokens_count] = '\n';
-        field->tokens_count += separator_count;
-        memcpy(field->tokens + field->tokens_count, text + start, end - start);
-        field->tokens_count += end - start;
-        field->tokens[field->tokens_count] = 0;
-    }
-    return commits;
+static bool base_ui__is_token_separator(char c) {
+    return c == ' ' || c == ',';
 }
 
 static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token_Field *field, const char *format, ...) {
     Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
     const u32 *colors = base_ui_theme->colors;
     if (field->entry.buffer == 0) field->entry = (Base_UI_Text_Field){ .buffer = field->entry_buffer, .capacity = BASE_UI_TOKEN_ENTRY_CAPACITY, .flags = Base_UI_Text_Field_Flag_BORDERLESS };
     field->entry.text_style = field->text_style;
@@ -7671,7 +8195,7 @@ static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token
 
     va_list arguments;
     va_start(arguments, format);
-    ui_Box *box = ui_pushv(ui, ui_X | ui_Flag_CLICKABLE | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_CLICKABLE | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
     f32 padding = base_ui_theme->metrics.text_field_padding_horizontal;
     box->style.bg_color = colors[Base_UI_Color_COMBO_BOX_FIELD];
@@ -7679,14 +8203,14 @@ static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token
     box->style.border_width = 1.f;
     box->style.child_gap = 3.f;
     box->style.child_alignment[ui_Y] = ui_Align_CENTER;
-    for (int side = 0; side < ui_Side_COUNT; side += 1) box->style.padding[side] = padding;
+    for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) box->style.padding[side] = padding;
     if (ui->hovered_box == box) platform->cursor_shape = Cursor_Shape_TEXT;
-    Base_UI_Text_Field_Result result = { .box = box };
 
     ui_Box *previous_parent = ui_set_parent(ui, box);
     bool a_token_was_pressed = false;
     u32 token_start = 0;
-    for (u32 token = 0; token_start < field->tokens_count; token += 1) {
+    u32 tokens_count = field->tokens_count;
+    for (u32 token = 0; token < tokens_count && token_start < tokens_count; token += 1) {
         u32 token_end = token_start;
         while (token_end < field->tokens_count && field->tokens[token_end] != '\n') token_end += 1;
         bool is_selected = field->has_selected_token && field->selected_token == token;
@@ -7719,20 +8243,24 @@ static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token
         field->entry.state = (text_input_State){ .head = field->entry.count, .tail = field->entry.count };
     }
     bool any_mouse_button_went_down = false;
-    for (int button = 0; button < ui_Mouse_Button_COUNT; button += 1) any_mouse_button_went_down = any_mouse_button_went_down || ui->mouse_clicked[button];
+    for (ui_Mouse_Button button = 0; button < ui_Mouse_Button_COUNT; button += 1) any_mouse_button_went_down = any_mouse_button_went_down || ui->mouse_clicked[button];
     if (any_mouse_button_went_down && !a_token_was_pressed) field->has_selected_token = false;
 
     bool entry_is_focused = entry.is_focused || field_is_pressed;
     bool deletes_selected_token = false;
     bool selects_last_token = false;
-    for (u32 i = 0; entry_is_focused && i < frame->input_event_count; i += 1) {
+    App_Frame_Info *frame = &platform->frame;
+    u32 input_event_count = frame->input_event_count;
+    for (u32 i = 0; entry_is_focused && i < input_event_count; i += 1) {
         App_Input_Event event = frame->input_events[i];
-        bool is_delete_key = (event.key == App_Key_BACKSPACE || event.key == App_Key_DELETE) && event.modifiers == 0;
+        bool key_deletes = event.key == App_Key_BACKSPACE || event.key == App_Key_DELETE;
+        bool is_delete_key = key_deletes && event.modifiers == 0;
         bool entry_is_empty = field->entry.count == 0;
         if (is_delete_key && entry_is_empty && field->has_selected_token) deletes_selected_token = true;
         else if (event.key == App_Key_BACKSPACE && event.modifiers == 0 && entry_is_empty && field->tokens_count > 0) selects_last_token = true;
         if (event.key == App_Key_NIL) field->has_selected_token = false;
     }
+    Base_UI_Text_Field_Result result = { .box = box };
     if (deletes_selected_token) {
         u32 start = 0;
         for (u32 token = 0; token < field->selected_token && start < field->tokens_count; token += 1) {
@@ -7745,7 +8273,8 @@ static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token
         bool has_preceding_separator = start > 0;
         if (has_following_separator) end += 1;
         else if (has_preceding_separator) start -= 1;
-        for (u32 i = 0; i < field->tokens_count - end; i += 1) field->tokens[start + i] = field->tokens[end + i];
+        u32 moved_count = field->tokens_count - end;
+        for (u32 i = 0; i < moved_count; i += 1) field->tokens[start + i] = field->tokens[end + i];
         field->tokens_count -= end - start;
         field->tokens[field->tokens_count] = 0;
         field->has_selected_token = false;
@@ -7764,8 +8293,23 @@ static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token
     bool has_comma = comma < field->entry.count;
     bool commits_entry = entry.submitted || has_comma;
     if (commits_entry) {
+        const char *text = field->entry.buffer;
+        u32 start = 0;
         u32 committed_count = has_comma ? comma : field->entry.count;
-        if (base_ui__token_field_commit(field, field->entry.buffer, committed_count)) result.changed = true;
+        u32 end = committed_count;
+        while (start < end && base_ui__is_token_separator(text[start])) start += 1;
+        while (end > start && base_ui__is_token_separator(text[end - 1])) end -= 1;
+        u32 separator_count = field->tokens_count > 0 ? 1 : 0;
+        bool fits = field->tokens_count + separator_count + (end - start) < field->tokens_capacity;
+        bool adds_token = end > start && fits;
+        if (adds_token) {
+            if (separator_count > 0) field->tokens[field->tokens_count] = '\n';
+            field->tokens_count += separator_count;
+            memcpy(field->tokens + field->tokens_count, text + start, end - start);
+            field->tokens_count += end - start;
+            field->tokens[field->tokens_count] = 0;
+            result.changed = true;
+        }
         u32 rest = has_comma ? field->entry.count - comma - 1 : 0;
         for (u32 i = 0; i < rest; i += 1) field->entry.buffer[i] = field->entry.buffer[field->entry.count - rest + i];
         field->entry.count = rest;
@@ -7795,18 +8339,18 @@ static ui_Box *base_ui_progress_bar(ui_State *ui, f32 fraction, const char *form
 static Base_UI_Scroll_View base_ui_scroll_view(ui_State *ui, ui_Flags scroll_axes, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
-    ui_Box *frame = ui_pushv(ui, ui_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    ui_Box *frame = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
     ui_Style frame_style = { .bg_color = base_ui_theme->colors[Base_UI_Color_LIST_BACKGROUND], .border_color = base_ui_theme->colors[Base_UI_Color_LIST_BORDER], .border_width = 1.f };
     frame->style = frame_style;
     frame->size[ui_X] = frame->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
 
     ui_Box *previous_parent = ui_set_parent(ui, frame);
-    ui_Box *column = ui_push(ui, ui_Y, 0);
+    ui_Box *column = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
     column->size[ui_X] = column->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     ui_set_parent(ui, column);
     ui_Flags scroll_flags = scroll_axes & (ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y);
-    ui_Box *content = ui_push(ui, ui_Y | scroll_flags | ui_Flag_HOVERABLE | ui_Flag_CLIP_TO_PARENT | ui_Flag_MIN_SIZE_IGNORES_CHILDREN, "##base ui scroll view content %u", frame->key_hash);
+    ui_Box *content = ui_push(ui, ui_Flag_CHILD_AXIS_Y | scroll_flags | ui_Flag_HOVERABLE | ui_Flag_CLIP_TO_PARENT | ui_Flag_MIN_SIZE_IGNORES_CHILDREN, "##base ui scroll view content %u", frame->key_hash);
     content->size[ui_X] = content->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
 
     f32 view_size[ui_Axis_COUNT] = { content->rectangle.size[ui_X], content->rectangle.size[ui_Y] };
@@ -7823,11 +8367,11 @@ static Base_UI_Scroll_View base_ui_scroll_view(ui_State *ui, ui_Flags scroll_axe
 }
 
 static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Window_Flags flags, const char *title, const char *format, ...) {
-    Platform *platform = ui->user_data;
-    char key[96] = {0};
     va_list arguments;
     va_start(arguments, format);
-    small_vsnprintf(key, sizeof key, format, arguments);
+    char key[96] = {0};
+    Platform *platform = ui->user_data;
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
     va_end(arguments);
 
     ui_Box *previous_parent = ui_set_parent(ui, ui->root);
@@ -7837,6 +8381,8 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
         input_blocker->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = ui->window_size[ui_Y] };
     }
 
+    enum { RESIZE_GRIP_COUNT = 5 };
+    ui_Box *resize_grips[RESIZE_GRIP_COUNT] = {0};
     ui_Style frame_style = {
         .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
         .bg_color = base_ui_theme->colors[Base_UI_Color_WINDOW],
@@ -7849,46 +8395,43 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
         .shadow_spread = base_ui_theme->metrics.window_shadow_spread,
     };
     bool is_resizable = window->size[ui_X] > 0 && window->size[ui_Y] > 0;
-    enum { RESIZE_GRIP_COUNT = 5 };
-    ui_Box *resize_grips[RESIZE_GRIP_COUNT] = {0};
-    f32 grab_outside = base_ui_theme->metrics.window_resize_grab_outside;
-    f32 grab_inside = base_ui_theme->metrics.window_resize_grab_inside;
     if (is_resizable) {
+        f32 grab_outside = base_ui_theme->metrics.window_resize_grab_outside;
         ui_Box *band = ui_push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##%s resize band", key);
-        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
             band->float_offset_from_parent_top_left[axis] = window->position[axis] - grab_outside;
             band->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = window->size[axis] + 2.f * grab_outside };
         }
         resize_grips[0] = band;
     }
-    ui_Box *frame = ui_push_styled(ui, ui_Y | ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &frame_style, "##%s window", key);
+    ui_Box *frame = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &frame_style, "##%s window", key);
     if (is_resizable) {
         frame->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = window->size[ui_X] };
         frame->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = window->size[ui_Y] };
     }
 
-    ui_Box *drag_handle = frame;
     ui_set_parent(ui, frame);
 
     if (is_resizable) {
+        f32 grab_inside = base_ui_theme->metrics.window_resize_grab_inside;
         for (u32 edge = 0; edge < 4; edge += 1) {
-            int along = edge < 2 ? ui_X : ui_Y;
-            int across = !along;
-            bool is_far_edge = edge & 1;
+            ui_Axis along = edge < 2 ? ui_X : ui_Y;
             ui_Box *strip = ui_push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##%s resize strip %u", key, edge);
             strip->float_offset_from_parent_top_left[along] = 0;
+            ui_Axis across = along == ui_X ? ui_Y : ui_X;
+            bool is_far_edge = edge & 1;
             strip->float_offset_from_parent_top_left[across] = is_far_edge ? window->size[across] - grab_inside : 0;
             strip->size[along] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = window->size[along] };
             strip->size[across] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = grab_inside };
             resize_grips[1 + edge] = strip;
         }
 
-        f32 corner_length_along_edge = MAX(frame_style.border_radius, 8.f);
-        i32 sides_under_mouse[ui_Axis_COUNT] = {0};
         ui_Flags grip_signals = 0;
         for (u32 grip = 0; grip < RESIZE_GRIP_COUNT; grip += 1) grip_signals |= resize_grips[grip]->flags;
         bool a_grip_is_used = !!(grip_signals & (ui_Flag_HOVERED | ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
-        for (int axis = 0; a_grip_is_used && axis < ui_Axis_COUNT; axis += 1) {
+        f32 corner_length_along_edge = MAX(frame_style.border_radius, 8.f);
+        i32 sides_under_mouse[ui_Axis_COUNT] = {0};
+        for (ui_Axis axis = 0; a_grip_is_used && axis < ui_Axis_COUNT; axis += 1) {
             f32 mouse = ui_mouse_position(ui)[axis] - ui->root->rectangle.position[axis];
             f32 window_start = window->position[axis];
             f32 window_end = window_start + window->size[axis];
@@ -7897,20 +8440,22 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
         }
 
         if (grip_signals & ui_Flag_PRESSED_LEFT) {
-            for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
                 window->resize_sides[axis] = sides_under_mouse[axis];
                 window->position_at_press[axis] = window->position[axis];
                 window->size_at_press[axis] = window->size[axis];
             }
         }
+        bool is_active = !!(grip_signals & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT));
         bool is_held = !!(grip_signals & ui_Flag_HELD_LEFT);
         const i32 *sides = is_held ? window->resize_sides : sides_under_mouse;
-        bool is_active = !!(grip_signals & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT));
         bool is_on_a_side = sides[ui_X] != 0 || sides[ui_Y] != 0;
-        Cursor_Shape cursor = sides[ui_X] == 0 ? Cursor_Shape_RESIZE_Y : sides[ui_Y] == 0 ? Cursor_Shape_RESIZE_X : sides[ui_X] == sides[ui_Y] ? Cursor_Shape_RESIZE_DIAGONAL_DOWN : Cursor_Shape_RESIZE_DIAGONAL_UP;
-        if (is_active && is_on_a_side) platform->cursor_shape = cursor;
+        if (is_active && is_on_a_side) {
+            Cursor_Shape cursor = sides[ui_X] == 0 ? Cursor_Shape_RESIZE_Y : sides[ui_Y] == 0 ? Cursor_Shape_RESIZE_X : sides[ui_X] == sides[ui_Y] ? Cursor_Shape_RESIZE_DIAGONAL_DOWN : Cursor_Shape_RESIZE_DIAGONAL_UP;
+            platform->cursor_shape = cursor;
+        }
         if (is_held) {
-            for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
                 f32 drag = ui_mouse_position(ui)[axis] - ui->mouse_position_at_press[axis];
                 if (sides[axis] > 0) window->size[axis] = MAX(window->size_at_press[axis] + drag, window->minimum_size[axis]);
                 if (sides[axis] < 0) {
@@ -7920,12 +8465,13 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
             }
         }
     }
+    ui_Box *drag_handle = frame;
     if (title != 0) {
         ui_Style title_bar_style = {
             .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.window_title_bar_padding_horizontal, [ui_Side_TOP] = base_ui_theme->metrics.window_title_bar_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.window_title_bar_padding_horizontal, [ui_Side_BOTTOM] = base_ui_theme->metrics.window_title_bar_padding_vertical },
-            .child_alignment = { [ui_Y] = ui_Align_CENTER },
+            .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         };
-        ui_Box *title_bar = ui_push_styled(ui, ui_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &title_bar_style, "##%s title bar", key);
+        ui_Box *title_bar = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &title_bar_style, "##%s title bar", key);
         title_bar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         drag_handle = title_bar;
         ui_set_parent(ui, title_bar);
@@ -7934,16 +8480,16 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
         left_of_title->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         ui_Style title_style = { .font_size = base_ui_theme->metrics.font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_WINDOW_TITLE], .text_double_color = base_ui_theme->colors[Base_UI_Color_EMBOSS_HIGHLIGHT] };
         ui_push_styled(ui, ui_Flag_DRAW_TEXT, &title_style, "%s###", title);
-        ui_Box *right_of_title = ui_push(ui, ui_X, 0);
+        ui_Box *right_of_title = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
         right_of_title->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         bool close_is_on_left = !!(BASE_OS & BASE_OS_ANY_APPLE);
         ui_Box *close_side = close_is_on_left ? left_of_title : right_of_title;
-        close_side->flags |= ui_X;
+        close_side->flags |= ui_Flag_CHILD_AXIS_X;
         close_side->style.child_alignment[ui_X] = close_is_on_left ? ui_Align_START : ui_Align_END;
         close_side->style.child_alignment[ui_Y] = ui_Align_CENTER;
         ui_set_parent(ui, close_side);
-        f32 close_size = base_ui_theme->metrics.window_close_button_size;
         f32 close_glyph_size = base_ui_theme->metrics.window_close_glyph_size;
+        f32 close_size = base_ui_theme->metrics.window_close_button_size;
         ui_Style close_style = {
             .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
             .bg_color = base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED],
@@ -7960,26 +8506,26 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
     }
 
     if (drag_handle->flags & ui_Flag_PRESSED_LEFT) {
-        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) window->grab_offset[axis] = ui_mouse_position(ui)[axis] - window->position[axis];
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) window->grab_offset[axis] = ui_mouse_position(ui)[axis] - window->position[axis];
     }
     if (drag_handle->flags & ui_Flag_HELD_LEFT) {
-        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) window->position[axis] = ui_mouse_position(ui)[axis] - window->grab_offset[axis];
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) window->position[axis] = ui_mouse_position(ui)[axis] - window->grab_offset[axis];
     }
 
-    for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
         f32 room = MAX(ui->window_size[axis] - frame->rectangle.size[axis], 0);
         window->position[axis] = CLAMP(window->position[axis], 0, room);
         frame->float_offset_from_parent_top_left[axis] = window->position[axis];
     }
 
-    ui_Box *content = ui_push(ui, ui_Y, 0);
+    ui_Box *content = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
     if (is_resizable) content->size[ui_X] = content->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     ui_set_parent(ui, previous_parent);
     return content;
 }
 
 static ui_Box *base_ui_separator(ui_State *ui) {
-    int along_parent = (int)(ui->current_parent->flags & ui_Flag_CHILD_AXIS);
+    ui_Axis along_parent = (ui_Axis)(ui->current_parent->flags & ui_Flag_CHILD_AXIS_Y);
     ui_Box *box = base_ui_separator_line(ui, base_ui_theme->colors[Base_UI_Color_SEPARATOR_DARK]);
     box->size[along_parent].value *= 2.f;
     box->user_data = (u64)Base_UI_Draw_SEPARATOR_ETCHED | ((u64)base_ui_theme->colors[Base_UI_Color_SEPARATOR_LIGHT] << 32);
@@ -7987,447 +8533,299 @@ static ui_Box *base_ui_separator(ui_State *ui) {
 }
 
 static ui_Box *base_ui_separator_line(ui_State *ui, u32 color) {
-    int along_parent = (int)(ui->current_parent->flags & ui_Flag_CHILD_AXIS);
+    ui_Axis along_parent = (ui_Axis)(ui->current_parent->flags & ui_Flag_CHILD_AXIS_Y);
     ui_Box *box = ui_push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
     box->style.bg_color = color;
-    box->size[along_parent] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, roundf(ui->scale)) / ui->scale };
-    box->size[!along_parent] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    f32 scale_rounded = roundf(ui->scale);
+    box->size[along_parent] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
+    box->size[(ui_Axis)!along_parent] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
 }
 
 static void base_ui_create(ui_State *ui, Platform *platform) {
-    ui_create(ui, base_ui_measure_text);
+    ui_create(ui);
     ui->user_data = platform;
 }
 
-static f32 base_ui__material_margin(const Base_UI_Material *material, f32 scale) {
-    return ceilf((material->coloured_shadow > 0 ? 12.f : 3.f) * scale) + 1.f;
+static const f32 base_ui__blur_radius_mixed_with_sharp_background_max = 2.5f;
+
+static V4 base_ui__blurred_area(V4 rectangle, V4 clip, V2 window_size) {
+    bool has_clip = memcmp(&clip, &(V4){0}, sizeof clip) != 0;
+    if (!has_clip) clip = (V4){ .z = window_size.x, .w = window_size.y };
+    return (V4){
+        .x = MAX(MAX(rectangle.x - 1.f, clip.x), 0),
+        .y = MAX(MAX(rectangle.y - 1.f, clip.y), 0),
+        .z = MIN(MIN(rectangle.z + 1.f, clip.z), window_size.x),
+        .w = MIN(MIN(rectangle.w + 1.f, clip.w), window_size.y),
+    };
 }
+
+static u32 half_floats_packed(f32 low, f32 high) {
+    f32 sources[] = { low, high };
+    u32 packed_halves = 0;
+    for (u32 index = 0; index < COUNT_OF(sources); index += 1) {
+        enum {
+            FLOAT_BITS_OF_SMALLEST_NORMAL_HALF = 0x38800000,
+            FLOAT_BITS_OF_EXPONENT_DIFFERENCE = 0x38000000,
+            FLOAT_BITS_OF_HALF_ROUNDING = 0x1000,
+            FLOAT_MANTISSA_BITS_DROPPED = 13,
+        };
+        static const f32 half_float_max = 65504.f;
+        assert(fabsf(sources[index]) <= half_float_max);
+        u32 float_bits = 0;
+        memcpy(&float_bits, &sources[index], sizeof float_bits);
+        u32 magnitude = float_bits & 0x7fffffff;
+        bool is_zero_as_half = magnitude < FLOAT_BITS_OF_SMALLEST_NORMAL_HALF;
+        u32 sign = (float_bits >> 16) & 0x8000;
+        u32 half = sign;
+        if (!is_zero_as_half) half |= (magnitude - FLOAT_BITS_OF_EXPONENT_DIFFERENCE + FLOAT_BITS_OF_HALF_ROUNDING) >> FLOAT_MANTISSA_BITS_DROPPED;
+        packed_halves |= half << (16 * index);
+    }
+    return packed_halves;
+}
+
+static struct {
+    u64 box_key;
+    u32 blur_count;
+} base_ui__box_being_drawn;
 
 static void base_ui__draw_material(Platform *platform, const Base_UI_Material_Draw *draw, f32 scale) {
     const Base_UI_Material *material = draw->material;
+
     bool background_is_visible = material->transparency > 0;
-    f32 margin = base_ui__material_margin(material, scale);
-    calc_V4 drawn = { .x = draw->rectangle.x - margin, .y = draw->rectangle.y - margin, .z = draw->rectangle.z + margin, .w = draw->rectangle.w + margin };
-    calc_V2 window_size = platform->frame.window_size;
-
-    GPU_Texture_Id window_textures[3] = {0};
-    bool is_on_screen = drawn.x < window_size.x && drawn.y < window_size.y && drawn.z > 0 && drawn.w > 0;
-    bool reads_background = background_is_visible && is_on_screen;
-    bool blurs_background = reads_background && material->background_blur > 0;
+    bool blurs_background = background_is_visible && material->background_blur > 0;
+    bool blur_is_shared = blurs_background && draw->blur_key != 0;
+    f32 margin = ceilf((material->coloured_shadow > 0 ? 12.f : 3.f) * scale) + 1.f;
+    V4 drawn = { .x = draw->rectangle.x - margin, .y = draw->rectangle.y - margin, .z = draw->rectangle.z + margin, .w = draw->rectangle.w + margin };
+    V2 window_size = platform->frame.window_size;
+    V4 seen = blurs_background ? base_ui__blurred_area(draw->rectangle, draw->clip.rectangle, window_size) : drawn;
+    if (blur_is_shared) seen = draw->blur_area;
+    seen = (V4){ .x = floorf(seen.x), .y = floorf(seen.y), .z = ceilf(seen.z), .w = ceilf(seen.w) };
+    seen = (V4){ .x = MAX(seen.x, 0), .y = MAX(seen.y, 0), .z = MIN(seen.z, window_size.x), .w = MIN(seen.w, window_size.y) };
+    bool reads_background = background_is_visible && seen.x < seen.z && seen.y < seen.w;
+    bool mixes_sharp_background = !blurs_background;
+    V4 dependent_bounds = {0};
+    f32 dependent_reach = 0;
+    u32 blur_level_count = 0;
+    GPU_Texture_Id background = 0;
+    GPU_Texture_Id background_blurred_odd = 0;
+    GPU_Texture_Id background_blurred_even = 0;
     if (reads_background) {
-        u32 window_texture_count = blurs_background ? COUNT_OF(window_textures) : 1;
-        for (u32 index = 0; index < window_texture_count; index += 1) {
-            GPU_Texture description = {
-                .key = 0x626173656d617400ull + index,
-                .width = (u32)window_size.x,
-                .height = (u32)window_size.y,
-                .format = GPU_Texture_Format_RGBA8,
-                .flags = GPU_Texture_Flag_RENDER_TARGET,
+        enum { BLUR_LEVEL_COUNT_MAX = 5, TEXTURE_SIZE_STEP = 64, BACKGROUND_SIZE_STEP = 256 };
+        dependent_bounds = seen;
+        V2 size = { .x = seen.z - seen.x, .y = seen.w - seen.y };
+        V2 texture_area = size;
+        if (blurs_background) {
+            f32 blur_radius = scale * (blur_is_shared ? draw->blur_radius : material->background_blur);
+            mixes_sharp_background = blur_radius < base_ui__blur_radius_mixed_with_sharp_background_max;
+            static const f32 blur_radius_of_first_level = 2.4f;
+            f32 blur_radius_of_last_level = blur_radius_of_first_level * (f32)(1u << (BLUR_LEVEL_COUNT_MAX - 1));
+            blur_radius = CLAMP(blur_radius, blur_radius_of_first_level, blur_radius_of_last_level);
+            blur_level_count = 1;
+            while (blur_radius > blur_radius_of_first_level * (f32)(1u << (blur_level_count - 1)) && blur_level_count < BLUR_LEVEL_COUNT_MAX) blur_level_count += 1;
+            f32 grid = (f32)(1u << blur_level_count);
+            f32 blur_reach = ceilf(grid + 3.f * blur_radius);
+            dependent_reach = MIN(blur_reach, 4.f * grid);
+            dependent_bounds = (V4){
+                .x = floorf((seen.x - dependent_reach) / grid) * grid,
+                .y = floorf((seen.y - dependent_reach) / grid) * grid,
+                .z = ceilf((seen.z + dependent_reach) / grid) * grid,
+                .w = ceilf((seen.w + dependent_reach) / grid) * grid,
             };
-            window_textures[index] = gpu_texture_id(platform, &description);
+            dependent_bounds = (V4){
+                .x = MAX(dependent_bounds.x, 0),
+                .y = MAX(dependent_bounds.y, 0),
+                .z = MIN(dependent_bounds.z, window_size.x),
+                .w = MIN(dependent_bounds.w, window_size.y),
+            };
+            texture_area = (V2){
+                .x = MIN(size.x + 2.f * (dependent_reach + grid), window_size.x + grid),
+                .y = MIN(size.y + 2.f * (dependent_reach + grid), window_size.y + grid),
+            };
+            size = (V2){ .x = dependent_bounds.z - dependent_bounds.x, .y = dependent_bounds.w - dependent_bounds.y };
         }
-        GPU_Texture_Id backdrop = window_textures[0];
-        bool blur_area_is_given = draw->blur_area.z > draw->blur_area.x;
-        calc_V4 blurred = blur_area_is_given ? draw->blur_area : drawn;
-        calc_V4 copied = { .x = MAX(blurred.x, 0), .y = MAX(blurred.y, 0), .z = MIN(blurred.z, window_size.x), .w = MIN(blurred.w, window_size.y) };
 
-        if (!draw->blur_is_drawn) gpu_copy(platform, platform->gpu_draw_target, backdrop, copied);
+        bool draws_blur = blurs_background && !draw->blur_is_drawn;
+
+        static struct {
+            u64 frame_index;
+            u64 texture_bytes;
+            u32 texture_count;
+            bool shared_blur_uses_scratch;
+        } blurs_with_own_textures;
+        bool uses_scratch = blur_is_shared && blurs_with_own_textures.shared_blur_uses_scratch;
+        if (draws_blur) {
+            enum { TEXTURES_WITH_OWN_BLUR_MAX = (1 << GPU_MAX_TEXTURES_EXPONENT) * 3 / 8, MEMORY_LIMIT_PARTS = 8 };
+            bool frame_is_new = blurs_with_own_textures.frame_index != platform->gpu.frame_index;
+            if (frame_is_new) {
+                blurs_with_own_textures.frame_index = platform->gpu.frame_index;
+                blurs_with_own_textures.texture_bytes = 0;
+                blurs_with_own_textures.texture_count = 0;
+            }
+            uses_scratch = blurs_with_own_textures.texture_count + 2 > TEXTURES_WITH_OWN_BLUR_MAX;
+            uses_scratch = uses_scratch || (blurs_with_own_textures.texture_bytes > platform->gpu.memory_limit_in_bytes / MEMORY_LIMIT_PARTS);
+            if (blur_is_shared) blurs_with_own_textures.shared_blur_uses_scratch = uses_scratch;
+        }
+        u32 texture_level_count = blur_level_count;
+        if (blurs_background && uses_scratch) {
+            dependent_reach = 0;
+            texture_level_count = BLUR_LEVEL_COUNT_MAX;
+            f32 largest_grid = (f32)(1u << BLUR_LEVEL_COUNT_MAX);
+            texture_area = (V2){ .x = window_size.x + largest_grid, .y = window_size.y + largest_grid };
+        }
+        bool copies_background = draws_blur || !blurs_background;
+        if (copies_background) {
+            static struct {
+                u64 frame_index;
+                u32 width;
+                u32 height;
+                u32 width_needed;
+                u32 height_needed;
+            } background_size;
+            bool frame_is_new = background_size.frame_index != platform->gpu.frame_index;
+            if (frame_is_new) {
+                background_size.frame_index = platform->gpu.frame_index;
+                background_size.width = background_size.width_needed;
+                background_size.height = background_size.height_needed;
+                background_size.width_needed = 0;
+                background_size.height_needed = 0;
+            }
+            u32 width = ((u32)size.x + BACKGROUND_SIZE_STEP - 1) / BACKGROUND_SIZE_STEP * BACKGROUND_SIZE_STEP;
+            background_size.width_needed = MAX(background_size.width_needed, width);
+            u32 height = ((u32)size.y + BACKGROUND_SIZE_STEP - 1) / BACKGROUND_SIZE_STEP * BACKGROUND_SIZE_STEP;
+            background_size.height_needed = MAX(background_size.height_needed, height);
+            background_size.width = MAX(background_size.width, background_size.width_needed);
+            background_size.height = MAX(background_size.height, background_size.height_needed);
+            GPU_Texture description = {
+                .key = 0x626173656d617400ull,
+                .width = background_size.width,
+                .height = background_size.height,
+                .format = GPU_Texture_Format_RGBA8,
+                .flags = GPU_Texture_Flag_RENDER_TARGET | GPU_Texture_Flag_COPY_REPLACES_ALL,
+            };
+            background = gpu_texture_id(platform, &description);
+            gpu_copy(platform, platform->gpu_draw_target, background, dependent_bounds, (V2){0});
+        }
 
         if (blurs_background) {
-            GPU_Shader downsample_source = {
-                .fragment_source = S(STRINGIFY(
-                    layout(std140) uniform gpu_arguments {
-                        vec4 source_rectangle;
-                        vec4 destination_offset_window_size;
-                    };
-                    void main() {
-                        vec2 window_size = destination_offset_window_size.zw;
-                        vec2 destination = mix(gpu_rectangle.xy, gpu_rectangle.zw, gpu_uv) - destination_offset_window_size.xy;
-                        vec2 source = clamp(2.0 * destination, vec2(1.0), source_rectangle.zw - 1.0) + source_rectangle.xy;
-                        vec3 sum = 4.0 * texture(gpu_texture_0, source / window_size).rgb;
-                        sum += texture(gpu_texture_0, (source + vec2(-1.0, -1.0)) / window_size).rgb;
-                        sum += texture(gpu_texture_0, (source + vec2(1.0, -1.0)) / window_size).rgb;
-                        sum += texture(gpu_texture_0, (source + vec2(-1.0, 1.0)) / window_size).rgb;
-                        sum += texture(gpu_texture_0, (source + vec2(1.0, 1.0)) / window_size).rgb;
-                        gpu_color_out = vec4(sum / 8.0, 1.0);
-                    }
-                )),
-            };
-            static struct { GPU_Shader_Id id; u64 frame_id; } downsample_shader_cache;
-            if (downsample_shader_cache.frame_id != platform->frame.id) {
-                bool shader_ok = false;
-                downsample_shader_cache.id = gpu_shader_id(platform, &downsample_source, &shader_ok);
-                ensure(shader_ok);
-                downsample_shader_cache.frame_id = platform->frame.id;
+            f32 atlas_gap = 8.f;
+            V2 level_sizes[BLUR_LEVEL_COUNT_MAX + 1] = { size };
+            f32 level_offsets[BLUR_LEVEL_COUNT_MAX + 1] = {0};
+            for (u32 level = 1; level <= blur_level_count; level += 1) {
+                f32 divisor = (f32)(1u << level);
+                level_sizes[level] = (V2){ .x = ceilf(size.x / divisor), .y = ceilf(size.y / divisor) };
+                if (level > 2) level_offsets[level] = level_offsets[level - 2] + level_sizes[level - 2].x + atlas_gap;
+            }
+            f32 texture_widths[2] = {0};
+            f32 texture_heights[2] = {0};
+            for (u32 level = 1; level <= texture_level_count; level += 1) {
+                f32 divisor = (f32)(1u << level);
+                texture_widths[level % 2] += ceilf(texture_area.x / divisor) + atlas_gap;
+                f32 level_height = ceilf(texture_area.y / divisor);
+                texture_heights[level % 2] = MAX(texture_heights[level % 2], level_height);
             }
 
-            enum { BLUR_LEVEL_COUNT = 5 };
-            f32 atlas_gap = 8.f;
-            f32 region_margin = 96.f;
-            calc_V2 level_sizes[BLUR_LEVEL_COUNT + 1] = { window_size };
-            for (u32 level = 1; level <= BLUR_LEVEL_COUNT; level += 1) {
-                f32 divisor = (f32)(1u << level);
-                level_sizes[level] = (calc_V2){ .x = ceilf(window_size.x / divisor), .y = ceilf(window_size.y / divisor) };
+            struct { u64 owner_key; u32 blur_index; u32 is_odd; } key = { .owner_key = draw->blur_key };
+            if (uses_scratch) {
+                enum { SCRATCH_OF_SHARED_BLUR = 1, SCRATCH_OF_UNSHARED_BLUR };
+                key.owner_key = 0;
+                key.blur_index = blur_is_shared ? SCRATCH_OF_SHARED_BLUR : SCRATCH_OF_UNSHARED_BLUR;
+            } else if (!blur_is_shared) {
+                base_ui__box_being_drawn.blur_count += 1;
+                key.owner_key = base_ui__box_being_drawn.box_key;
+                key.blur_index = base_ui__box_being_drawn.blur_count;
             }
-            calc_V2 level_offsets[BLUR_LEVEL_COUNT + 1] = {0};
-            level_offsets[3].x = level_sizes[1].x + atlas_gap;
-            level_offsets[4].x = level_sizes[2].x + atlas_gap;
-            level_offsets[5].x = level_sizes[1].x + level_sizes[3].x + 2.f * atlas_gap;
-            for (u32 level = 1; level <= BLUR_LEVEL_COUNT; level += 1) {
-                f32 divisor = (f32)(1u << level);
-                calc_V4 region = {
-                    .x = MAX(floorf((blurred.x - region_margin) / divisor) - 2.f, 0),
-                    .y = MAX(floorf((blurred.y - region_margin) / divisor) - 2.f, 0),
-                    .z = MIN(ceilf((blurred.z + region_margin) / divisor) + 2.f, level_sizes[level].x),
-                    .w = MIN(ceilf((blurred.w + region_margin) / divisor) + 2.f, level_sizes[level].y),
+            GPU_Texture_Id blurred[2] = {0};
+            for (u32 is_odd = 0; is_odd < COUNT_OF(blurred); is_odd += 1) if (texture_widths[is_odd] > 0) {
+                key.is_odd = is_odd;
+                GPU_Texture description = {
+                    .key = ds_hash_fx_64(&key, sizeof key),
+                    .width = ((u32)texture_widths[is_odd] + TEXTURE_SIZE_STEP - 1) / TEXTURE_SIZE_STEP * TEXTURE_SIZE_STEP,
+                    .height = ((u32)texture_heights[is_odd] + TEXTURE_SIZE_STEP - 1) / TEXTURE_SIZE_STEP * TEXTURE_SIZE_STEP,
+                    .format = GPU_Texture_Format_RGBA8,
+                    .flags = GPU_Texture_Flag_RENDER_TARGET,
                 };
-                calc_V2 offset = level_offsets[level];
-                calc_V4 destination = { .x = region.x + offset.x, .y = region.y + offset.y, .z = region.z + offset.x, .w = region.w + offset.y };
-                u32 source_level = level - 1;
-                struct { calc_V4 source_rectangle; calc_V4 destination_offset_window_size; } downsample_arguments = {
-                    .source_rectangle = { .x = level_offsets[source_level].x, .y = level_offsets[source_level].y, .z = level_sizes[source_level].x, .w = level_sizes[source_level].y },
-                    .destination_offset_window_size = { .x = offset.x, .y = offset.y, .z = window_size.x, .w = window_size.y },
-                };
-                GPU_Texture_Id source_texture = source_level == 0 ? backdrop : window_textures[1 + (source_level + 1) % 2];
-                if (!draw->blur_is_drawn) {
-                    GPU_Draw downsample = {
-                        .target = window_textures[1 + (level + 1) % 2],
-                        .clip = destination,
-                        .shader = downsample_shader_cache.id,
-                        .rectangle = destination,
-                        .textures = { source_texture },
-                        .arguments = gpu_arguments(downsample_arguments),
-                        .blend_mode = GPU_Blend_Mode_NONE,
-                    };
-                    gpu_draw(platform, &downsample);
+                blurred[is_odd] = gpu_texture_id(platform, &description);
+                bool counts_as_own = draws_blur && !uses_scratch;
+                if (counts_as_own) {
+                    blurs_with_own_textures.texture_bytes += (u64)description.width * description.height * gpu_texture_bytes_per_pixel[description.format];
+                    blurs_with_own_textures.texture_count += 1;
                 }
+            }
+            background_blurred_even = blurred[0];
+            background_blurred_odd = blurred[1];
+
+            typedef struct {
+                V4 source_rectangle;
+                V2 destination_offset;
+                GPU_Texture_Id source;
+                u32 padding;
+            } Downsample_Arguments;
+
+            META(shader_code
+                V3 downsample_tap(GPU_Texture_Id source, V4 source_rectangle, V2 pixel) {
+                    V2 inside = clamp(pixel, (V2)0.5, source_rectangle.zw - 0.5) + source_rectangle.xy;
+                    return texture(source, inside / (V2)textureSize(source, 0)).rgb;
+                }
+
+                V4 downsample_fragment(GPU_Shader_Input gpu, Downsample_Arguments arguments) {
+                    V2 destination = mix(gpu.rectangle.xy, gpu.rectangle.zw, gpu.uv) - arguments.destination_offset;
+                    V2 pixel = 2.0 * destination;
+                    V3 sum = 4.0 * downsample_tap(arguments.source, arguments.source_rectangle, pixel);
+                    sum += downsample_tap(arguments.source, arguments.source_rectangle, pixel + (V2){ -1.0, -1.0 });
+                    sum += downsample_tap(arguments.source, arguments.source_rectangle, pixel + (V2){ 1.0, -1.0 });
+                    sum += downsample_tap(arguments.source, arguments.source_rectangle, pixel + (V2){ -1.0, 1.0 });
+                    sum += downsample_tap(arguments.source, arguments.source_rectangle, pixel + (V2){ 1.0, 1.0 });
+                    return (V4){ sum / 8.0, 1.0 };
+                }
+            )
+            META(fragment_shader = downsample_fragment)
+            extern const GPU_Shader shader_downsample;
+
+            for (u32 level = 1; draws_blur && level <= blur_level_count; level += 1) {
+                f32 window_pixels_per_pixel = (f32)(1u << level);
+                V4 destination = { .x = level_offsets[level], .z = level_offsets[level] + level_sizes[level].x, .w = level_sizes[level].y };
+                V2 source_size = level_sizes[level - 1];
+                Downsample_Arguments downsample_arguments = {
+                    .source_rectangle = { .x = level_offsets[level - 1], .z = source_size.x, .w = source_size.y },
+                    .destination_offset = { .x = level_offsets[level] },
+                    .source = level == 1 ? background : blurred[(level - 1) % 2],
+                };
+                GPU_Draw downsample = {
+                    .target = blurred[level % 2],
+                    .clip = destination,
+                    .shader = &shader_downsample,
+                    .rectangle = destination,
+                    .dependent_bounds = {
+                        .x = dependent_bounds.x,
+                        .y = dependent_bounds.y,
+                        .z = dependent_bounds.x + window_pixels_per_pixel * level_sizes[level].x,
+                        .w = dependent_bounds.y + window_pixels_per_pixel * level_sizes[level].y,
+                    },
+                    .dependent_reach = uses_scratch ? 0 : 2.f * window_pixels_per_pixel,
+                    .arguments = gpu_arguments(downsample_arguments),
+                    .blend_mode = GPU_Blend_Mode_NONE,
+                };
+                gpu_draw(platform, &downsample);
             }
         }
     }
 
-    bool has_own_color_function = draw->material_color_function.count > 0;
-    String material_color_function = has_own_color_function ? draw->material_color_function : base_ui_theme->material_color_function;
-    _Static_assert(GPU_MAX_VERTEX_ATTRIBUTES == 4, "the material vertex shader reads instance attributes from location 4 on");
-    static struct { GPU_Shader_Id id; u64 frame_id; const char *material_color_function; } shader_cache;
-    bool shader_is_cached = shader_cache.frame_id == platform->frame.id && shader_cache.material_color_function == material_color_function.data;
-    if (!shader_is_cached) {
-        String fragment_source_shared = S(BASE_GLSL_ROUNDED_RECTANGLE BASE_GLSL_INTERLEAVED_GRADIENT_NOISE BASE_GLSL_OKLAB BASE_GLSL_ERF7 STRINGIFY(
-            flat in vec4 box;
-            flat in vec4 base_oklab_and_scale;
-            flat in vec4 border_top_oklab;
-            flat in vec4 border_bottom_oklab;
-            flat in vec4 corner_radii;
-            flat in vec4 rounded_clip;
-            flat in vec4 material_values_0;
-            flat in vec4 material_values_1;
-            flat in vec4 material_values_2;
-            flat in vec4 material_values_3;
-            flat in vec4 material_values_4;
-            flat in vec4 glow_oklab;
-            flat in float rounded_clip_radius;
-            flat in uint flags;
-            const uint Material_Flag_LIT_FROM_LEFT             = 1u << 0u;
-            const uint Material_Flag_BORDER_IS_HORIZONTAL_ONLY = 1u << 1u;
-            const uint Material_Flag_BORDER_SIDES_ARE_CONSTANT = 1u << 2u;
-            const uint Material_Flag_THEME_IS_DARK             = 1u << 3u;
-            const uint Material_Flag_HIGHLIGHT_IS_INSET        = 1u << 4u;
-            const uint Material_Flag_IS_PRESSED                = 1u << 5u;
-            const uint MATERIAL_CLIP_SQUARE_CORNERS_SHIFT      = 6u;
-            const vec3 white = vec3(1.0, 0.0, 0.0);
-            struct Material {
-                float transparency;
-                float background_blur;
-                float highlight;
-                float highlight_at_middle;
-                float highlight_softness;
-                float highlight_height;
-                float glow_start;
-                float rim;
-                float inner_shadow;
-                float inner_shadow_from_sides;
-                float inner_shadow_size;
-                float bottom_light;
-                float bottom_light_size;
-                float border;
-                float border_width;
-                float border_side_blend;
-                float shadow;
-                float coloured_shadow;
-                vec4 glow_color;
-            };
-            struct Material_Point {
-                vec2 pixel;
-                vec2 position;
-                vec2 half_size;
-                vec2 lit_position;
-                vec2 lit_half_size;
-                float lit_fraction;
-                float edge_distance;
-                float corner_radius;
-                float scale;
-                vec3 base_color;
-                bool is_pressed;
-                bool theme_is_dark;
-            };
-            vec3 material_color(Material material, Material_Point point);
-            float coverage(float d) {
-                return clamp(0.5 - d, 0.0, 1.0);
-            }
-            float ring(float edge_distance, float start, float width) {
-                return clamp(coverage(edge_distance + start) - coverage(edge_distance + start + width), 0.0, 1.0);
-            }
-            float soft_coverage(float d, float deviation) {
-                return 0.5 - 0.5 * erf7(d / (1.41421356 * max(deviation, 0.001)));
-            }
-            vec3 lighten(vec3 color, float amount) {
-                return mix(color, white, amount);
-            }
-            vec3 darken(vec3 color, float amount) {
-                return color * (1.0 - amount);
-            }
-            float rounded_distance(vec2 position, vec2 half_size, float radius) {
-                vec2 superellipse = superellipse_radius_and_exponent_matching_circle(min(radius, min(half_size.x, half_size.y)), half_size);
-                return rounded_rectangle_distance(position, half_size, superellipse.x, superellipse.y);
-            }
-            float shape_distance(vec2 position, vec2 half_size) {
-                float radius = position.y < 0.0 ? (position.x < 0.0 ? corner_radii.x : corner_radii.y) : (position.x < 0.0 ? corner_radii.z : corner_radii.w);
-                vec2 size = max(half_size, vec2(0.5));
-                float d = rounded_distance(position, size, radius);
-                float bottom_point_height = material_values_4.z;
-                if (bottom_point_height > 0.0) {
-                    vec2 point_edge_normal = normalize(vec2(bottom_point_height, size.x));
-                    d = max(d, dot(vec2(abs(position.x), position.y - size.y), point_edge_normal));
-                }
-                return d;
-            }
-            vec2 edge_normal(Material_Point point) {
-                float right = shape_distance(point.position + vec2(0.5, 0.0), point.half_size);
-                float left = shape_distance(point.position - vec2(0.5, 0.0), point.half_size);
-                float below = shape_distance(point.position + vec2(0.0, 0.5), point.half_size);
-                float above = shape_distance(point.position - vec2(0.0, 0.5), point.half_size);
-                vec2 gradient = vec2(right - left, below - above);
-                return length(gradient) > 0.0001 ? normalize(gradient) : vec2(0.0, -1.0);
-            }
-            vec3 background_color(vec2 window_pixel) {
-                return oklab_from_srgb(texture(gpu_texture_0, window_pixel / vec2(textureSize(gpu_texture_0, 0))).rgb);
-            }
-            vec3 color_with_glow(vec3 color, Material material, Material_Point point) {
-                return mix(color, material.glow_color.rgb, material.glow_color.a * smoothstep(material.glow_start, 1.0, point.lit_fraction));
-            }
-            vec3 color_with_inner_shadow(vec3 color, Material material, Material_Point point) {
-                if (material.inner_shadow > 0.0 || material.bottom_light != 0.0) {
-                    float top_distance = point.lit_position.y + point.lit_half_size.y;
-                    float bottom_distance = point.lit_half_size.y - point.lit_position.y;
-                    float side_distance = point.lit_half_size.x - abs(point.lit_position.x);
-                    float shadow_size = max(material.inner_shadow_size * point.scale, 0.001);
-                    float light_size = max(material.bottom_light_size * point.scale, 0.001);
-                    float shadow = material.inner_shadow * (exp(-top_distance / shadow_size) + material.inner_shadow_from_sides * exp(-side_distance / shadow_size));
-                    color = darken(color, clamp(shadow, 0.0, 1.0));
-                    color = lighten(color, clamp(material.bottom_light * exp(-bottom_distance / light_size), -1.0, 1.0));
-                }
-                return color;
-            }
-            vec3 color_with_highlight(vec3 color, Material material, Material_Point point) {
-                if (material.highlight > 0.0 || material.highlight_at_middle > 0.0) {
-                    float scale = point.scale;
-                    float border_width = material.border_width * scale;
-                    bool is_inset = (flags & Material_Flag_HIGHLIGHT_IS_INSET) != 0u;
-                    float inset_across = is_inset ? max(0.55 * min(point.corner_radius, point.lit_half_size.y), 2.0 * scale) : 0.0;
-                    float top = -point.lit_half_size.y + (is_inset ? 1.5 * scale : border_width);
-                    float height = max(material.highlight_height * 2.0 * point.lit_half_size.y - (top + point.lit_half_size.y), scale);
-                    vec2 half_size = vec2(max(point.lit_half_size.x - inset_across, 0.5), 0.5 * height);
-                    float radius = is_inset ? min(max(point.corner_radius - scale, scale), half_size.y) : max(point.corner_radius - scale, 0.0);
-                    vec2 position = point.lit_position - vec2(0.0, top + half_size.y);
-                    float d = rounded_distance(position, half_size + vec2(0.0, is_inset ? 0.0 : half_size.y), radius);
-                    d = max(d, point.lit_position.y - (top + height));
-                    float covered = mix(coverage(d), soft_coverage(d + 1.5 * scale, 2.5 * scale), material.highlight_softness) * coverage(point.edge_distance + border_width);
-                    float amount = min(mix(material.highlight, material.highlight_at_middle, clamp((point.lit_position.y - top) / height, 0.0, 1.0)), 1.0);
-                    color = lighten(color, (point.is_pressed ? 0.55 : 1.0) * amount * covered);
-                }
-                return color;
-            }
-            vec3 color_with_border(vec3 color, Material material, Material_Point point) {
-                float blend = smoothstep(0.35, 0.9, point.lit_fraction);
-                vec4 border = mix(border_top_oklab, border_bottom_oklab, blend);
-                if ((flags & Material_Flag_BORDER_SIDES_ARE_CONSTANT) != 0u) {
-                    vec4 side_border = mix(border_top_oklab, border_bottom_oklab, material.border_side_blend);
-                    float corner_size = max(point.corner_radius, point.scale);
-                    float side_weight = clamp(0.5 + ((point.half_size.y - abs(point.position.y)) - (point.half_size.x - abs(point.position.x))) / (2.0 * corner_size), 0.0, 1.0);
-                    border = mix(border, side_border, side_weight);
-                }
-                bool is_horizontal_only = (flags & Material_Flag_BORDER_IS_HORIZONTAL_ONLY) != 0u;
-                float border_distance = is_horizontal_only ? abs(point.position.y) - point.half_size.y : point.edge_distance;
-                return mix(color, border.xyz, border.w * material.border * ring(border_distance, 0.0, material.border_width * point.scale));
-            }
-            vec3 color_with_rim(vec3 color, Material material, Material_Point point, vec2 normal, float soft_amount, float bottom_amount) {
-                float up = max(-normal.y, 0.0);
-                float down = max(normal.y, 0.0);
-                float side = 1.0 - abs(normal.y);
-                float d = point.edge_distance;
-                float scale = point.scale;
-                color = mix(color, darken(point.base_color, 0.5), material.rim * (0.12 + 0.38 * side * side) * ring(d, 0.0, 0.6 * scale));
-                color = lighten(color, material.rim * 0.85 * up * up * ring(d, 0.6 * scale, 0.6 * scale));
-                color = lighten(color, soft_amount * material.rim * 0.22 * up * up * ring(d, 1.2 * scale, 1.2 * scale));
-                color = mix(color, lighten(point.base_color, 0.75), bottom_amount * material.rim * 0.6 * down * down * ring(d, 0.6 * scale, 0.9 * scale));
-                return color;
-            }
-
-            vec4 paint(vec4 below, vec3 color, float alpha) {
-                return vec4(color * alpha, alpha) + below * (1.0 - alpha);
-            }
-            void main() {
-                vec2 pixel = vec2(gl_FragCoord.x, gpu_target_y_direction < 0.0 ? gpu_target_size.y - gl_FragCoord.y : gl_FragCoord.y);
-                bool is_lit_from_left = (flags & Material_Flag_LIT_FROM_LEFT) != 0u;
-                Material material = Material(
-                    material_values_0.x, material_values_0.y, material_values_0.z, material_values_0.w,
-                    material_values_1.x, material_values_1.y, material_values_1.z, material_values_1.w,
-                    material_values_2.x, material_values_2.y, material_values_2.z, material_values_2.w,
-                    material_values_3.x, material_values_3.y, material_values_3.z, material_values_3.w,
-                    material_values_4.x, material_values_4.y, glow_oklab
-                );
-                Material_Point point;
-                point.pixel = pixel;
-                point.position = pixel - 0.5 * (box.xy + box.zw);
-                point.half_size = 0.5 * (box.zw - box.xy);
-                point.lit_position = is_lit_from_left ? point.position.yx : point.position;
-                point.lit_half_size = is_lit_from_left ? point.half_size.yx : point.half_size;
-                point.lit_fraction = clamp((point.lit_position.y + point.lit_half_size.y) / (2.0 * point.lit_half_size.y), 0.0, 1.0);
-                point.edge_distance = shape_distance(point.position, point.half_size);
-                point.corner_radius = min(max(max(corner_radii.x, corner_radii.y), max(corner_radii.z, corner_radii.w)), min(point.half_size.x, point.half_size.y));
-                point.scale = base_oklab_and_scale.w;
-                point.base_color = base_oklab_and_scale.xyz;
-                point.is_pressed = (flags & Material_Flag_IS_PRESSED) != 0u;
-                point.theme_is_dark = (flags & Material_Flag_THEME_IS_DARK) != 0u;
-
-                float shape_coverage = coverage(point.edge_distance);
-                vec4 painted = vec4(0.0);
-                if (shape_coverage < 1.0) {
-                    float scale = point.scale;
-                    if (material.coloured_shadow > 0.0) {
-                        vec2 offset = vec2(0.0, 3.0 * scale);
-                        float shadow_distance = shape_distance(point.position - offset, point.half_size - vec2(2.0 * scale, scale));
-                        float amount = material.coloured_shadow * (point.is_pressed ? 0.10 : 0.22);
-                        painted = paint(painted, darken(point.base_color, 0.25), amount * soft_coverage(shadow_distance, 5.0 * scale));
-                    }
-                    float contact_shadow_distance = shape_distance(point.position - vec2(0.0, 0.55 * scale), point.half_size);
-                    painted = paint(painted, vec3(0.0), material.shadow * 0.16 * soft_coverage(contact_shadow_distance, 0.25 * scale));
-                }
-                if (shape_coverage > 0.0) painted = paint(painted, material_color(material, point), shape_coverage);
-
-                float clip_coverage = rounded_clip_radius > 0.0 ? rounded_clip_coverage(pixel, rounded_clip, rounded_clip_radius, float(flags >> MATERIAL_CLIP_SQUARE_CORNERS_SHIFT)) : 1.0;
-                float alpha = painted.a * clip_coverage;
-                vec3 oklab = painted.rgb / max(painted.a, 0.0001);
-                float dither = (interleaved_gradient_noise() - 0.5) / 255.0;
-                float dithered_alpha = clamp(alpha + dither * clamp(alpha * 255.0, 0.0, 1.0), 0.0, 1.0);
-                gpu_color_out = vec4((srgb_from_oklab(oklab) + dither) * dithered_alpha, dithered_alpha);
-            }
-        ));
-        String_Builder fragment_source = {0};
-        string_builder_reserve_unused(platform->frame_arena, &fragment_source, fragment_source_shared.count + material_color_function.count);
-        string_builder_push(&fragment_source, fragment_source_shared);
-        string_builder_push(&fragment_source, material_color_function);
-        GPU_Shader shader_source = {
-            .vertex_source = S(BASE_GLSL_OKLAB STRINGIFY(
-                layout(location = 4) in vec4 drawn_rectangle;
-                layout(location = 5) in vec4 instance_corner_radii;
-                layout(location = 6) in vec4 instance_rounded_clip;
-                layout(location = 7) in vec3 lengths;
-                layout(location = 8) in uvec4 colors_and_flags;
-                layout(location = 9) in uvec4 half_float_pairs_0;
-                layout(location = 10) in uvec4 half_float_pairs_1;
-                layout(location = 11) in uvec2 half_float_pairs_2;
-                layout(location = 12) in uint glow_color;
-                flat out vec4 box;
-                flat out vec4 base_oklab_and_scale;
-                flat out vec4 border_top_oklab;
-                flat out vec4 border_bottom_oklab;
-                flat out vec4 corner_radii;
-                flat out vec4 rounded_clip;
-                flat out vec4 material_values_0;
-                flat out vec4 material_values_1;
-                flat out vec4 material_values_2;
-                flat out vec4 material_values_3;
-                flat out vec4 material_values_4;
-                flat out vec4 glow_oklab;
-                flat out float rounded_clip_radius;
-                flat out uint flags;
-                vec4 oklab_from_packed(uint packed_color) {
-                    vec4 color = vec4(uvec4(packed_color >> 24u, packed_color >> 16u, packed_color >> 8u, packed_color) & 0xffu) / 255.0;
-                    return vec4(oklab_from_srgb(color.rgb), color.a);
-                }
-                vec4 half_floats_unpacked(uvec2 pairs) {
-                    return vec4(unpackHalf2x16(pairs.x), unpackHalf2x16(pairs.y));
-                }
-                void main() {
-                    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-                    gl_Position = gpu_transform * vec4(mix(drawn_rectangle.xy, drawn_rectangle.zw, corner), 0.0, 1.0);
-                    float margin = lengths.y;
-                    box = drawn_rectangle + vec4(margin, margin, -margin, -margin);
-                    base_oklab_and_scale = vec4(oklab_from_packed(colors_and_flags.x).xyz, lengths.z);
-                    border_top_oklab = oklab_from_packed(colors_and_flags.y);
-                    border_bottom_oklab = oklab_from_packed(colors_and_flags.z);
-                    corner_radii = instance_corner_radii;
-                    rounded_clip = instance_rounded_clip;
-                    rounded_clip_radius = lengths.x;
-                    flags = colors_and_flags.w;
-                    material_values_0 = half_floats_unpacked(half_float_pairs_0.xy);
-                    material_values_1 = half_floats_unpacked(half_float_pairs_0.zw);
-                    material_values_2 = half_floats_unpacked(half_float_pairs_1.xy);
-                    material_values_3 = half_floats_unpacked(half_float_pairs_1.zw);
-                    material_values_4 = half_floats_unpacked(half_float_pairs_2);
-                    glow_oklab = oklab_from_packed(glow_color);
-                }
-            )),
-            .fragment_source = string_builder_string(fragment_source),
-        };
-        bool shader_ok = false;
-        shader_cache.id = gpu_shader_id(platform, &shader_source, &shader_ok);
-        ensure(shader_ok);
-        shader_cache.frame_id = platform->frame.id;
-        shader_cache.material_color_function = material_color_function.data;
-    }
-
-    enum { HALF_FLOAT_PAIR_COUNT = 10 };
-    typedef struct {
-        calc_V4 rectangle;
-        calc_V4 corner_radii;
-        calc_V4 rounded_clip;
-        f32 rounded_clip_radius;
-        f32 margin;
-        f32 scale;
-        u32 base_color;
-        u32 border_top_color;
-        u32 border_bottom_color;
-        u32 flags;
-        u32 half_float_pairs[HALF_FLOAT_PAIR_COUNT];
-        u32 glow_color;
-    } Material_Arguments;
-    _Static_assert(sizeof(Material_Arguments) == 120, "matches the instance attributes of the material shader");
-    enum {
-        Material_Flag_LIT_FROM_LEFT             = 1 << 0,
-        Material_Flag_BORDER_IS_HORIZONTAL_ONLY = 1 << 1,
-        Material_Flag_BORDER_SIDES_ARE_CONSTANT = 1 << 2,
-        Material_Flag_THEME_IS_DARK             = 1 << 3,
-        Material_Flag_HIGHLIGHT_IS_INSET        = 1 << 4,
-        Material_Flag_IS_PRESSED                = 1 << 5,
-        MATERIAL_CLIP_SQUARE_CORNERS_SHIFT = 6,
-    };
-    f32 neutral_chroma_limit = 0.03f;
-    calc_V4 base_oklch = {0};
+    V4 base_oklch = {0};
     colour_oklch_from_packed(draw->base_color, &base_oklch.x);
-    bool base_is_neutral = base_oklch.y < neutral_chroma_limit;
-    f32 dark_neutral_amount = base_ui_theme->is_dark && base_is_neutral && !draw->has_strong_style ? 1.f : 0;
-    static const f32 dark_neutral_highlight_fade = 0.8f;
-    f32 highlight_scale = 1.f - dark_neutral_amount * dark_neutral_highlight_fade;
-    u32 flags = (u32)draw->clip.rounded_square_corners << MATERIAL_CLIP_SQUARE_CORNERS_SHIFT;
+    u32 flags = draw->clip.rounded_square_corners << MATERIAL_CLIP_SQUARE_CORNERS_SHIFT;
     if (draw->is_pressed) flags |= Material_Flag_IS_PRESSED;
     if (draw->is_lit_from_left) flags |= Material_Flag_LIT_FROM_LEFT;
     if (material->border_is_horizontal_only) flags |= Material_Flag_BORDER_IS_HORIZONTAL_ONLY;
     if (material->border_sides_are_constant) flags |= Material_Flag_BORDER_SIDES_ARE_CONSTANT;
     if (base_ui_theme->is_dark) flags |= Material_Flag_THEME_IS_DARK;
     if (material->highlight_is_inset) flags |= Material_Flag_HIGHLIGHT_IS_INSET;
-    Material_Arguments arguments = {
+    f32 neutral_chroma_limit = 0.03f;
+    bool base_is_neutral = base_oklch.y < neutral_chroma_limit;
+    f32 dark_neutral_amount = base_ui_theme->is_dark && base_is_neutral && !draw->has_strong_style ? 1.f : 0;
+    static const f32 dark_neutral_highlight_fade = 0.8f;
+    f32 highlight_scale = 1.f - dark_neutral_amount * dark_neutral_highlight_fade;
+    Material_Instance instance = {
         .rectangle = drawn,
         .corner_radii = { .x = draw->corner_radii[Corner_TOP_LEFT], .y = draw->corner_radii[Corner_TOP_RIGHT], .z = draw->corner_radii[Corner_BOTTOM_LEFT], .w = draw->corner_radii[Corner_BOTTOM_RIGHT] },
         .rounded_clip = draw->clip.rounded_rectangle,
@@ -8437,59 +8835,46 @@ static void base_ui__draw_material(Platform *platform, const Base_UI_Material_Dr
         .base_color = draw->base_color,
         .border_top_color = draw->border_top_color,
         .border_bottom_color = draw->border_bottom_color,
-        .flags = flags,
         .glow_color = draw->glow_color,
+        .flags = flags,
+        .transparency_and_background_blur = half_floats_packed(material->transparency, material->background_blur),
+        .highlight_and_highlight_at_middle = half_floats_packed(highlight_scale * material->highlight, highlight_scale * material->highlight_at_middle),
+        .highlight_softness_and_highlight_height = half_floats_packed(material->highlight_softness, material->highlight_height),
+        .glow_start_and_rim = half_floats_packed(material->glow_start, material->rim),
+        .inner_shadow_and_inner_shadow_from_sides = half_floats_packed(material->inner_shadow, material->inner_shadow_from_sides),
+        .inner_shadow_size_and_bottom_light = half_floats_packed(material->inner_shadow_size, material->bottom_light),
+        .bottom_light_size_and_border = half_floats_packed(material->bottom_light_size, material->border * draw->border_strength),
+        .border_width_and_border_side_blend = half_floats_packed(material->border_width, material->border_side_blend),
+        .shadow_and_coloured_shadow = half_floats_packed(material->shadow, material->coloured_shadow),
+        .bottom_point_height = half_floats_packed(draw->bottom_point_height, 0),
     };
-    f32 half_float_sources[2 * HALF_FLOAT_PAIR_COUNT] = {
-        material->transparency, material->background_blur, highlight_scale * material->highlight, highlight_scale * material->highlight_at_middle,
-        material->highlight_softness, material->highlight_height, material->glow_start, material->rim,
-        material->inner_shadow, material->inner_shadow_from_sides, material->inner_shadow_size, material->bottom_light,
-        material->bottom_light_size, material->border * draw->border_strength, material->border_width, material->border_side_blend,
-        material->shadow, material->coloured_shadow, draw->bottom_point_height,
+    Material_Arguments arguments = {
+        .background = mixes_sharp_background ? background : 0,
+        .background_blurred_odd = background_blurred_odd,
+        .background_blurred_even = background_blurred_even,
+        .background_blur_level_count = (i32)blur_level_count,
+        .background_area = dependent_bounds,
     };
-    for (u32 index = 0; index < COUNT_OF(half_float_sources); index += 1) {
-        enum {
-            FLOAT_BITS_OF_SMALLEST_NORMAL_HALF = 0x38800000,
-            FLOAT_BITS_OF_EXPONENT_DIFFERENCE = 0x38000000,
-            FLOAT_BITS_OF_HALF_ROUNDING = 0x1000,
-            FLOAT_MANTISSA_BITS_DROPPED = 13,
-        };
-        static const f32 half_float_max = 65504.f;
-        assert(fabsf(half_float_sources[index]) <= half_float_max);
-        u32 float_bits = 0;
-        memcpy(&float_bits, &half_float_sources[index], sizeof float_bits);
-        u32 sign = (float_bits >> 16) & 0x8000;
-        u32 magnitude = float_bits & 0x7fffffff;
-        bool is_zero_as_half = magnitude < FLOAT_BITS_OF_SMALLEST_NORMAL_HALF;
-        u32 half = sign;
-        if (!is_zero_as_half) half |= (magnitude - FLOAT_BITS_OF_EXPONENT_DIFFERENCE + FLOAT_BITS_OF_HALF_ROUNDING) >> FLOAT_MANTISSA_BITS_DROPPED;
-        arguments.half_float_pairs[index / 2] |= half << (16 * (index % 2));
-    }
     GPU_Draw gpu_draw_description = {
         .target = platform->gpu_draw_target,
         .clip = draw->clip.rectangle,
-        .shader = shader_cache.id,
+        .shader = draw->material_shader != 0 ? draw->material_shader : base_ui_theme->material_shader,
         .bounds = drawn,
-        .textures = { window_textures[0], window_textures[1], window_textures[2] },
-        .instances = { .data = &arguments, .size = sizeof arguments },
-        .instance_attributes = {
-            GPU_Vertex_Format_F32X4, GPU_Vertex_Format_F32X4, GPU_Vertex_Format_F32X4, GPU_Vertex_Format_F32X3,
-            GPU_Vertex_Format_U32X4, GPU_Vertex_Format_U32X4, GPU_Vertex_Format_U32X4, GPU_Vertex_Format_U32X2,
-            GPU_Vertex_Format_U32X1,
-        },
+        .dependent_bounds = dependent_bounds,
+        .dependent_reach = dependent_reach,
+        .arguments = gpu_arguments(arguments),
+        .instances = { .data = &instance, .size = sizeof instance },
         .blend_mode = GPU_Blend_Mode_PREMULTIPLIED_ALPHA,
     };
     gpu_draw(platform, &gpu_draw_description);
 }
 
-static void base_ui__highlight_top_draw(Platform *platform, calc_V4 rectangle, const f32 corner_radii[Corner_COUNT], Rectangle_Clip clip, u32 fill_color, u32 highlight_color, f32 scale) {
+static void base_ui__highlight_top_draw(Platform *platform, V4 rectangle, const f32 corner_radii[Corner_COUNT], Rectangle_Clip clip, u32 fill_color, u32 highlight_color, f32 scale) {
+    Rectangle_Clip top_band_clip = clip;
     f32 line = roundf(MAX(1.f, scale));
-    f32 outer_line = roundf(MAX(1.f, 0.5f * scale));
+    top_band_clip.rectangle.w = MIN(top_band_clip.rectangle.w, rectangle.y + line);
     f32 highlight_amount = (f32)(highlight_color & 0xff) / 255.f;
     u32 lit_inner_color = colour_mixed(fill_color, highlight_color | 0xff, 0.2f * highlight_amount);
-    u32 lit_outer_color = colour_mixed(fill_color, highlight_color | 0xff, 0.75f * highlight_amount);
-    Rectangle_Clip top_band_clip = clip;
-    top_band_clip.rectangle.w = MIN(top_band_clip.rectangle.w, rectangle.y + line);
     Rectangle_Draw highlight_inner = {
         .rectangle = rectangle,
         .clip = top_band_clip,
@@ -8499,7 +8884,9 @@ static void base_ui__highlight_top_draw(Platform *platform, calc_V4 rectangle, c
     };
     base_gpu_draw_rectangle(platform, &highlight_inner);
     Rectangle_Draw highlight_outer = highlight_inner;
+    u32 lit_outer_color = colour_mixed(fill_color, highlight_color | 0xff, 0.75f * highlight_amount);
     highlight_outer.border_color = lit_outer_color;
+    f32 outer_line = roundf(MAX(1.f, 0.5f * scale));
     highlight_outer.border_width = outer_line;
     base_gpu_draw_rectangle(platform, &highlight_outer);
 }
@@ -8515,12 +8902,15 @@ static u32 base_ui__emboss_color(u32 foreground_color, u32 emboss_color) {
 }
 
 typedef struct {
-    calc_V4 blur_area;
+    V4 blur_area;
+    f32 blur_radius;
+    u64 blur_key;
+    u64 box_key;
     bool blur_is_drawn;
 } Base_UI_Box_Blur;
 
-static calc_V4 base_ui__box_rectangle_in_pixels(const ui_Box *box, f32 scale) {
-    return (calc_V4){
+static V4 base_ui__box_rectangle_in_pixels(const ui_Box *box, f32 scale) {
+    return (V4){
         .x = roundf(scale * box->rectangle.position[ui_X]),
         .y = roundf(scale * box->rectangle.position[ui_Y]),
         .z = roundf(scale * (box->rectangle.position[ui_X] + box->rectangle.size[ui_X])),
@@ -8534,70 +8924,17 @@ static bool base_ui__box_is_drawn(const ui_Box *box) {
     return draws_something && !is_clipped_away;
 }
 
-static void base_ui__share_blurs(ui_State *ui, calc_V2 window_size, Base_UI_Box_Blur *box_blurs) {
-    f32 scale = ui->scale;
-    int blurring_box = -1;
-    ui_Box *blurring_box_group = 0;
-    for (int box_index = 0; box_index < ui->draw_order_count; box_index += 1) {
-        ui_Box *box = ui->draw_order[box_index];
-        const Base_UI_Material *material = base_ui__box_material(box).material;
-        bool blurs_background = material != 0 && material->transparency > 0 && material->background_blur > 0 && base_ui__box_is_drawn(box);
-        bool has_textured_bezel = !!((box->user_data >> 63) & 1);
-        bool draws_below_itself = !!(box->flags & ui_Flag_DRAW_SHADOW) || (has_textured_bezel && (base_ui_theme->colors[Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] & 0xff) != 0);
-
-        calc_V4 rectangle = base_ui__box_rectangle_in_pixels(box, scale);
-        f32 margin = blurs_background ? base_ui__material_margin(material, scale) : 0;
-        calc_V4 drawn = { .x = rectangle.x - margin, .y = rectangle.y - margin, .z = rectangle.z + margin, .w = rectangle.w + margin };
-        bool is_on_screen = drawn.x < window_size.x && drawn.y < window_size.y && drawn.z > 0 && drawn.w > 0;
-
-        bool can_share = blurs_background && is_on_screen && !draws_below_itself;
-        if (can_share) {
-            ui_Box *group = 0;
-            for (ui_Box *ancestor = box; ancestor != 0 && group == 0; ancestor = ancestor->parent) if (ancestor->style.transparency > 0) group = ancestor;
-
-            calc_V2 centre = { .x = 0.5f * (rectangle.x + rectangle.z), .y = 0.5f * (rectangle.y + rectangle.w) };
-            f32 border_shared_with_neighbour = ceilf(scale);
-            calc_V4 inside = {
-                .x = MIN(rectangle.x + border_shared_with_neighbour, centre.x - 1.f),
-                .y = MIN(rectangle.y + border_shared_with_neighbour, centre.y - 1.f),
-                .z = MAX(rectangle.z - border_shared_with_neighbour, centre.x + 1.f),
-                .w = MAX(rectangle.w - border_shared_with_neighbour, centre.y + 1.f),
-            };
-            bool reuses_blur = blurring_box >= 0 && group == blurring_box_group;
-            for (int i = blurring_box; reuses_blur && i < box_index; i += 1) {
-                const ui_Box *between = ui->draw_order[i];
-                calc_V4 covered = base_ui__box_rectangle_in_pixels(between, scale);
-                if (between->flags & ui_Flag_DRAW_SHADOW) {
-                    f32 shadow_reach_x = scale * (between->style.shadow_spread + 1.5f * between->style.shadow_blur_radius + fabsf(between->style.shadow_offset[ui_X]));
-                    f32 shadow_reach_y = scale * (between->style.shadow_spread + 1.5f * between->style.shadow_blur_radius + fabsf(between->style.shadow_offset[ui_Y]));
-                    covered = (calc_V4){ .x = covered.x - shadow_reach_x, .y = covered.y - shadow_reach_y, .z = covered.z + shadow_reach_x, .w = covered.w + shadow_reach_y };
-                }
-                f32 clip_left = scale * between->clip_rectangle.position[ui_X];
-                f32 clip_top = scale * between->clip_rectangle.position[ui_Y];
-                f32 clip_right = clip_left + scale * between->clip_rectangle.size[ui_X];
-                f32 clip_bottom = clip_top + scale * between->clip_rectangle.size[ui_Y];
-                bool overlaps = MAX(covered.x, clip_left) < inside.z && inside.x < MIN(covered.z, clip_right);
-                overlaps = overlaps && MAX(covered.y, clip_top) < inside.w && inside.y < MIN(covered.w, clip_bottom);
-                bool backdrop_has_changed = overlaps && base_ui__box_is_drawn(between);
-                reuses_blur = !backdrop_has_changed;
-            }
-
-            if (reuses_blur) {
-                calc_V4 *area = &box_blurs[blurring_box].blur_area;
-                *area = (calc_V4){ .x = MIN(area->x, drawn.x), .y = MIN(area->y, drawn.y), .z = MAX(area->z, drawn.z), .w = MAX(area->w, drawn.w) };
-                box_blurs[box_index].blur_is_drawn = true;
-            } else {
-                box_blurs[box_index].blur_area = drawn;
-                blurring_box = box_index;
-                blurring_box_group = group;
-            }
-        }
-    }
-}
-
 static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Box_Blur blur, f32 scale) {
-    ui_Rectangle clip_rectangle = box->clip_rectangle;
+    base_ui__box_being_drawn.box_key = blur.box_key;
+    base_ui__box_being_drawn.blur_count = 0;
     if (base_ui__box_is_drawn(box)) {
+        f32 radius = box->style.border_radius * scale;
+        f32 corner_radii[Corner_COUNT] = {0};
+        for (Corner corner = 0; corner < Corner_COUNT; corner += 1) corner_radii[corner] = (box->style.square_corners & (ui_Corner_Flags)(1u << (u32)corner)) ? 0 : radius;
+
+        // TODO(felix): Background blur.
+
+        ui_Rectangle clip_rectangle = box->clip_rectangle;
         ui_Rectangle rounded = box->rounded_clip_rectangle;
         Rectangle_Clip clip = {
             .rectangle = {
@@ -8613,21 +8950,13 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 .w = roundf(scale * (rounded.position[ui_Y] + rounded.size[ui_Y])),
             },
             .rounded_radius = box->rounded_clip_radius * scale,
-            .rounded_square_corners = box->rounded_clip_square_corners,
+            .rounded_square_corners = (u32)box->rounded_clip_square_corners,
         };
-
-        calc_V4 box_rectangle = base_ui__box_rectangle_in_pixels(box, scale);
-
+        V4 box_rectangle = base_ui__box_rectangle_in_pixels(box, scale);
         Base_UI_Draw draw = (Base_UI_Draw)(box->user_data & 0xff);
-        f32 radius = box->style.border_radius * scale;
-        f32 corner_radii[Corner_COUNT] = {0};
-        for (int corner = 0; corner < Corner_COUNT; corner += 1) corner_radii[corner] = (box->style.square_corners & (1u << corner)) ? 0 : radius;
-
-        // TODO(felix): Background blur.
-
         // TODO(felix): Proper shadow.
         if (box->flags & ui_Flag_DRAW_SHADOW) {
-            calc_V2 offset = { .x = roundf(box->style.shadow_offset[ui_X] * scale), .y = roundf(box->style.shadow_offset[ui_Y] * scale) };
+            V2 offset = { .x = roundf(box->style.shadow_offset[ui_X] * scale), .y = roundf(box->style.shadow_offset[ui_Y] * scale) };
             u32 shadow_color = box->style.shadow_color;
             f32 spread = roundf(box->style.shadow_spread * scale);
             Rectangle_Draw shadow = {
@@ -8640,32 +8969,38 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             base_gpu_draw_rectangle(platform, &shadow);
         }
 
-        if (draw == Base_UI_Draw_CUSTOM && base_ui_custom_draw_function != 0) base_ui_custom_draw_function(platform, box, box_rectangle, clip);
+        #if !PLATFORM_NONE
+        {
+            if (draw == Base_UI_Draw_CUSTOM) app_ui_box_draw(platform, box, box_rectangle, clip);
+        }
+        #endif
 
+        bool is_disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+        u32 text_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED] : box->style.fg_color;
+        bool draw_background = !!(box->flags & ui_Flag_DRAW_BACKGROUND);
         // TODO(felix): Draw focus as a soft blue glow outside the control that fades in, replacing the solid ring.
         bool draws_own_focus_ring =draw == Base_UI_Draw_SLIDER || draw == Base_UI_Draw_RADIO_BUTTON || draw == Base_UI_Draw_SWITCH;
         bool is_focused = !!(box->flags & ui_Flag_FOCUSED) && platform->frame.window_is_focused;
         bool shows_focus_ring = is_focused && !draws_own_focus_ring;
-        bool is_disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-        u32 text_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED] : box->style.fg_color;
-        bool draw_background = !!(box->flags & ui_Flag_DRAW_BACKGROUND);
         bool draw_border = !!(box->flags & ui_Flag_DRAW_BORDER) || shows_focus_ring;
-        u32 box_border_color = shows_focus_ring ? base_ui_theme->colors[Base_UI_Color_FOCUS_RING] : box->style.border_color;
-        f32 box_border_width = (shows_focus_ring ? base_ui_theme->metrics.focus_ring_width : box->style.border_width) * scale;
 
         if (draw == Base_UI_Draw_LIST_ROWS_STRIPED) {
             u32 row_count = (u32)((box->user_data >> 8) & 1);
             f32 stripe_top = box_rectangle.y;
             f32 stripe_height = roundf(base_ui_theme->metrics.list_stripe_height * scale);
-            for (ui_Box *row = box->first_child; row != 0; row = row->next_sibling) {
+            int row_number = 0;
+            for (ui_Box *row = box->first_child; row != 0 && row_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
+                row_number += 1;
                 if (!(row->flags & ui_Flag_FLOATING)) {
                     row_count += 1;
                     stripe_top = roundf(scale * (row->rectangle.position[ui_Y] + row->rectangle.size[ui_Y]));
                     stripe_height = roundf(scale * row->rectangle.size[ui_Y]);
                 }
             }
+            assert(row_number < UI_MAX_BOX_SLOTS);
+            enum { ROW_COUNT_MAX = 1 << 16 };
             u32 stripe_color = base_ui_theme->colors[Base_UI_Color_LIST_STRIPE];
-            for (u32 row = row_count; stripe_height > 0 && stripe_top < box_rectangle.w; row += 1) {
+            for (u32 row = row_count; row < ROW_COUNT_MAX && stripe_height > 0 && stripe_top < box_rectangle.w; row += 1) {
                 if (row & 1) {
                     Rectangle_Draw stripe = {
                         .rectangle = { .x = box_rectangle.x, .y = stripe_top, .z = box_rectangle.z, .w = stripe_top + stripe_height },
@@ -8678,6 +9013,8 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             }
         }
         if (draw_background || draw_border) {
+            u32 box_border_color = shows_focus_ring ? base_ui_theme->colors[Base_UI_Color_FOCUS_RING] : box->style.border_color;
+            f32 box_border_width = (shows_focus_ring ? base_ui_theme->metrics.focus_ring_width : box->style.border_width) * scale;
             u32 background_color = draw_background ? box->style.bg_color : 0;
             Rectangle_Draw background = {
                 .rectangle = box_rectangle,
@@ -8698,7 +9035,6 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             bool has_vertical_gradient = background_is_visible && (box->flags & ui_Flag_CLICKABLE) && draw != Base_UI_Draw_GRADIENT;
             bool is_pushed_in = draw == Base_UI_Draw_SEGMENT && ((box->user_data >> 8) & 1);
             bool has_textured_bezel = !!((box->user_data >> 63) & 1);
-            const Base_UI_Material *control_plain_material = &base_ui_theme->materials.control_plain;
             bool has_textured_colors = (base_ui_theme->colors[Base_UI_Color_TEXTURED_TOP] & 0xff) != 0;
             bool draws_textured_colors = has_vertical_gradient && has_textured_bezel && has_textured_colors && !is_pushed_in && !is_disabled;
             bool draws_highlight_below = draws_textured_colors && (base_ui_theme->colors[Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] & 0xff) != 0;
@@ -8715,9 +9051,9 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             if (has_vertical_gradient) {
                 f32 gradient_lightness_change = has_textured_bezel ? 0.1f : 0.03f;
                 if (is_pushed_in) gradient_lightness_change = has_textured_bezel ? -0.1f : -0.06f;
-                calc_V4 top_oklch = {0};
+                V4 top_oklch = {0};
                 colour_oklch_from_packed(background_color, &top_oklch.x);
-                calc_V4 bottom_oklch = top_oklch;
+                V4 bottom_oklch = top_oklch;
                 top_oklch.x += gradient_lightness_change;
                 bottom_oklch.x -= gradient_lightness_change;
                 u32 top_color = colour_packed_from_oklch(&top_oklch.x);
@@ -8740,7 +9076,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
 
             if (draw == Base_UI_Draw_GRADIENT) {
                 u32 end_color = (u32)(box->user_data >> 32);
-                bool is_vertical = ((box->user_data >> 8) & 1) == ui_Y;
+                bool is_vertical = (ui_Axis)((box->user_data >> 8) & 1) == ui_Y;
                 background.background_colors[is_vertical ? Corner_BOTTOM_LEFT : Corner_TOP_RIGHT] = end_color;
                 background.background_colors[Corner_BOTTOM_RIGHT] = end_color;
             }
@@ -8748,7 +9084,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             if (draw == Base_UI_Draw_SEPARATOR_ETCHED) {
                 u32 light_color = (u32)(box->user_data >> 32);
                 Rectangle_Draw light_line = background;
-                for (int corner = 0; corner < Corner_COUNT; corner += 1) light_line.background_colors[corner] = light_color;
+                for (Corner corner = 0; corner < Corner_COUNT; corner += 1) light_line.background_colors[corner] = light_color;
 
                 bool is_horizontal = box_rectangle.z - box_rectangle.x >= box_rectangle.w - box_rectangle.y;
                 if (is_horizontal) {
@@ -8763,38 +9099,38 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 base_gpu_draw_rectangle(platform, &light_line);
             }
 
-            Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data >> 48) & 0xff);
-            Base_UI_Box_Material box_material = base_ui__box_material(box);
-            bool draws_material = box_material.material != 0;
+            Base_UI_Material_Kind material_kind = base_ui__box_material_kind(box);
+            bool draws_material = material_kind != Base_UI_Material_Kind_NONE;
             if (draws_material) {
-                const Base_UI_Material *material = box_material.material;
-                const u32 *material_colors = &base_ui_theme->colors[box_material.first_color];
+                Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data >> 48) & 0xff);
+                bool is_held_scroll_thumb = material_part == Base_UI_Material_Part_SCROLL_THUMB && !!(box->flags & ui_Flag_HELD_LEFT);
                 bool press_shows_selection = draw == Base_UI_Draw_SEGMENT || material_part == Base_UI_Material_Part_SELECTION;
                 bool press_shows_nothing = draw == Base_UI_Draw_STEPPER || material_part == Base_UI_Material_Part_SCROLL_TROUGH;
-                bool is_held_scroll_thumb = material_part == Base_UI_Material_Part_SCROLL_THUMB && !!(box->flags & ui_Flag_HELD_LEFT);
                 bool is_held_over = !!(box->flags & ui_Flag_HELD_OVER) && !press_shows_nothing && !press_shows_selection;
                 bool is_pressed = is_held_over || is_held_scroll_thumb;
-                bool has_strong_style = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING || material_part == Base_UI_Material_Part_SELECTION;
-                bool uses_box_colors = material_part == Base_UI_Material_Part_BOX_COLOR;
+                bool turns_strong = material_part == Base_UI_Material_Part_PLAIN && is_pressed && base_ui_theme->controls.plain_turns_strong_when_pressed;
+                const u32 *material_colors = base_ui_theme->material_colors[material_kind];
                 u32 base_color = material_colors[Base_UI_Material_Color_BASE];
+                if (turns_strong) base_color = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG][Base_UI_Material_Color_BASE];
+                const Base_UI_Material *control_plain_material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
+                const Base_UI_Material *material = &base_ui_theme->materials[material_kind];
                 u32 border_top_color = material_colors[Base_UI_Material_Color_BORDER_TOP];
                 u32 border_bottom_color = material_colors[Base_UI_Material_Color_BORDER_BOTTOM];
                 u32 glow_color = material_colors[Base_UI_Material_Color_GLOW];
-                bool turns_strong = material_part == Base_UI_Material_Part_PLAIN && is_pressed && base_ui_theme->controls.plain_turns_strong_when_pressed;
-                if (turns_strong) base_color = base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_STRONG];
                 if (material_part == Base_UI_Material_Part_STRONG_PULSING && !is_pressed) {
                     f32 pulse = animate_pulse(base_ui__default_button_pulse_phase) * base_ui_theme->controls.default_button_pulse;
                     if (base_ui_theme->controls.default_button_pulse > 0) base_platform_request_frame_at(platform, platform->frame.timestamp_at_frame_start);
                     base_color = colour_mixed(base_color, 0xffffffff, base_ui__default_button_pulse_lightening * pulse);
                 }
+                bool uses_box_colors = material_part == Base_UI_Material_Part_BOX_COLOR;
                 if (uses_box_colors) {
                     base_color = box->style.bg_color;
                     border_top_color = border_bottom_color = box->style.border_color;
-                    calc_V4 box_oklch = {0};
-                    calc_V4 strong_oklch = {0};
-                    calc_V4 glow_oklch = {0};
+                    V4 box_oklch = {0};
                     colour_oklch_from_packed(base_color, &box_oklch.x);
+                    V4 strong_oklch = {0};
                     colour_oklch_from_packed(material_colors[Base_UI_Material_Color_BASE], &strong_oklch.x);
+                    V4 glow_oklch = {0};
                     colour_oklch_from_packed(material_colors[Base_UI_Material_Color_GLOW], &glow_oklch.x);
                     f32 box_chroma_fraction = strong_oklch.y > 0 ? MIN(box_oklch.y / strong_oklch.y, 1.f) : 0;
                     glow_oklch.y *= box_chroma_fraction;
@@ -8812,9 +9148,13 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 material_radius = control_plain_material->corner_radius > 0 ? MIN(control_plain_material->corner_radius * scale, half_short_side) : half_short_side;
                 bool has_textured_popup_radius = draw == Base_UI_Draw_POPUP_BUTTON && control_plain_material->corner_radius <= 0 && has_textured_colors;
                 if (has_textured_popup_radius) material_radius = 4.f * scale;
-                bool is_pushed_in_part = material_part == Base_UI_Material_Part_INSET || material_part == Base_UI_Material_Part_INSET_TEXTURED;
                 bool is_pull_down_shape = draw == Base_UI_Draw_POPUP_BUTTON && ((box->user_data >> 8) & 1);
-                bool follows_material_radius = !is_pull_down_shape && (material_part == Base_UI_Material_Part_PLAIN || is_pushed_in_part || (has_strong_style && material_part != Base_UI_Material_Part_SELECTION));
+                bool has_strong_style = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING || material_part == Base_UI_Material_Part_SELECTION;
+                bool is_strong_without_selection = has_strong_style && material_part != Base_UI_Material_Part_SELECTION;
+                bool is_pushed_in_part = material_part == Base_UI_Material_Part_INSET || material_part == Base_UI_Material_Part_INSET_TEXTURED;
+                bool part_has_material_radius = material_part == Base_UI_Material_Part_PLAIN || is_pushed_in_part || is_strong_without_selection;
+                bool follows_material_radius = !is_pull_down_shape && part_has_material_radius;
+                bool is_vertical_thumb = material_part == Base_UI_Material_Part_SCROLL_THUMB && height > width;
                 Base_UI_Material_Draw material_draw = {
                     .rectangle = background.rectangle,
                     .clip = clip,
@@ -8824,27 +9164,30 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     .glow_color = glow_color,
                     .border_strength = draw_border ? 1.f : 0,
                     .is_pressed = is_pressed,
-                    .is_lit_from_left = (material_part == Base_UI_Material_Part_SCROLL_THUMB && height > width) || !!((box->user_data >> 56) & 1),
+                    .is_lit_from_left = is_vertical_thumb || !!((box->user_data >> 56) & 1),
                     .has_strong_style = has_strong_style || uses_box_colors,
                     .material = material,
                     .blur_area = blur.blur_area,
+                    .blur_radius = blur.blur_radius,
+                    .blur_key = blur.blur_key,
                     .blur_is_drawn = blur.blur_is_drawn,
                 };
-                for (int corner = 0; corner < Corner_COUNT; corner += 1) {
+                for (Corner corner = 0; corner < Corner_COUNT; corner += 1) {
                     f32 box_corner_radius = background.corner_radii[corner];
                     material_draw.corner_radii[corner] = follows_material_radius && box_corner_radius > 0 ? MAX(box_corner_radius, material_radius) : box_corner_radius;
                 }
                 u32 material_highlight_top_color = base_ui_theme->colors[Base_UI_Color_MATERIAL_HIGHLIGHT_TOP];
-                bool is_lit_inside_frame = (material_highlight_top_color & 0xff) != 0 && draw == Base_UI_Draw_SEGMENT && (material_part == Base_UI_Material_Part_PLAIN || material_part == Base_UI_Material_Part_INSET);
+                bool part_fills_frame = material_part == Base_UI_Material_Part_PLAIN || material_part == Base_UI_Material_Part_INSET;
+                bool is_lit_inside_frame = (material_highlight_top_color & 0xff) != 0 && draw == Base_UI_Draw_SEGMENT && part_fills_frame;
                 bool keeps_frame = is_lit_inside_frame && material_part == Base_UI_Material_Part_INSET;
                 if (keeps_frame) material_draw.border_strength = 0;
                 base_ui__draw_material(platform, &material_draw, scale);
                 f32 frame_line = roundf(MAX(material->border_width * scale, 1.f));
                 if (keeps_frame) {
-                    const u32 *frame_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
                     Rectangle_Clip frame_clip = clip;
                     if (box->previous_sibling != 0) frame_clip.rectangle.x = MAX(frame_clip.rectangle.x, box_rectangle.x + frame_line);
                     if (box->next_sibling != 0) frame_clip.rectangle.z = MIN(frame_clip.rectangle.z, box_rectangle.z - frame_line);
+                    const u32 *frame_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
                     Rectangle_Draw frame = {
                         .rectangle = material_draw.rectangle,
                         .clip = frame_clip,
@@ -8858,13 +9201,13 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     base_gpu_draw_rectangle(platform, &frame);
                 }
                 if (is_lit_inside_frame) {
-                    calc_V4 inside_frame = material_draw.rectangle;
+                    V4 inside_frame = material_draw.rectangle;
                     inside_frame.y += frame_line;
                     base_ui__highlight_top_draw(platform, inside_frame, material_draw.corner_radii, clip, base_color, material_highlight_top_color, scale);
                 }
                 if (shows_focus_ring) {
                     Rectangle_Draw ring = background;
-                    for (int corner = 0; corner < Corner_COUNT; corner += 1) {
+                    for (Corner corner = 0; corner < Corner_COUNT; corner += 1) {
                         ring.background_colors[corner] = 0;
                         ring.corner_radii[corner] = material_draw.corner_radii[corner];
                     }
@@ -8878,23 +9221,25 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             bool draws_highlight_top = draws_textured_colors && (highlight_top_color & 0xff) != 0;
             if (draws_highlight_top) base_ui__highlight_top_draw(platform, box_rectangle, background.corner_radii, clip, background.background_colors[Corner_TOP_LEFT], highlight_top_color, scale);
 
-            bool is_textured_divider = draws_textured_colors && base_ui_theme->controls.textured_divider_inset > 0;
             ui_Box *previous = box->previous_sibling;
-            Base_UI_Material_Part previous_part = previous != 0 ? (Base_UI_Material_Part)((previous->user_data >> 48) & 0xff) : Base_UI_Material_Part_NONE;
-            bool previous_is_pushed_in = draw == Base_UI_Draw_SEGMENT && previous != 0 && (previous->user_data & 0xff) == Base_UI_Draw_SEGMENT && (previous_part == Base_UI_Material_Part_INSET || previous_part == Base_UI_Material_Part_INSET_TEXTURED);
-            bool previous_is_segment = draw == Base_UI_Draw_SEGMENT && previous != 0 && (previous->user_data & 0xff) == Base_UI_Draw_SEGMENT;
+            bool previous_is_segment = draw == Base_UI_Draw_SEGMENT && previous != 0 && (Base_UI_Draw)(previous->user_data & 0xff) == Base_UI_Draw_SEGMENT;
             bool previous_is_focused = previous_is_segment && !!(previous->flags & ui_Flag_FOCUSED) && platform->frame.window_is_focused;
             u32 previous_border_color = previous_is_focused ? base_ui_theme->colors[Base_UI_Color_FOCUS_RING] : (previous_is_segment ? previous->style.border_color : 0);
-            calc_V4 previous_border_oklch = {0};
-            calc_V4 box_border_oklch = {0};
+            V4 previous_border_oklch = {0};
             colour_oklch_from_packed(previous_border_color, &previous_border_oklch.x);
+            V4 box_border_oklch = {0};
             colour_oklch_from_packed(box_border_color, &box_border_oklch.x);
             bool previous_border_is_darker = previous_is_segment && previous_border_oklch.x < box_border_oklch.x;
-            bool previous_owns_shared_border = previous_is_focused || (previous_border_is_darker && !shows_focus_ring && !is_pushed_in);
+            bool darker_border_wins = previous_border_is_darker && !shows_focus_ring && !is_pushed_in;
+            bool previous_owns_shared_border = previous_is_focused || darker_border_wins;
+            Base_UI_Material_Part previous_part = previous != 0 ? (Base_UI_Material_Part)((previous->user_data >> 48) & 0xff) : Base_UI_Material_Part_NONE;
+            bool previous_part_is_inset = previous_part == Base_UI_Material_Part_INSET || previous_part == Base_UI_Material_Part_INSET_TEXTURED;
+            bool previous_is_pushed_in = draw == Base_UI_Draw_SEGMENT && previous != 0 && (Base_UI_Draw)(previous->user_data & 0xff) == Base_UI_Draw_SEGMENT && previous_part_is_inset;
             bool previous_keeps_frame = previous_is_pushed_in && previous_part == Base_UI_Material_Part_INSET && (base_ui_theme->colors[Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] & 0xff) != 0;
+            bool is_textured_divider = draws_textured_colors && base_ui_theme->controls.textured_divider_inset > 0;
             if (previous_keeps_frame) {
-                f32 line = roundf(MAX(base_ui_theme->materials.inset.border_width * scale, 1.f));
-                u32 previous_body_color = base_ui_theme->colors[Base_UI_Color_MATERIAL_INSET];
+                f32 line = roundf(MAX(base_ui_theme->materials[Base_UI_Material_Kind_INSET].border_width * scale, 1.f));
+                u32 previous_body_color = base_ui_theme->material_colors[Base_UI_Material_Kind_INSET][Base_UI_Material_Color_BASE];
                 Rectangle_Draw covered_side = {
                     .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y + line, .z = box_rectangle.x + line, .w = box_rectangle.w - line },
                     .clip = clip,
@@ -8902,8 +9247,9 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 };
                 base_gpu_draw_rectangle(platform, &covered_side);
             } else if (previous_is_pushed_in) {
-                const Base_UI_Material *previous_material = previous_part == Base_UI_Material_Part_INSET ? &base_ui_theme->materials.inset : &base_ui_theme->materials.textured_inset;
-                const u32 *previous_material_colors = previous_part == Base_UI_Material_Part_INSET ? &base_ui_theme->colors[Base_UI_Color_MATERIAL_INSET] : &base_ui_theme->colors[Base_UI_Color_MATERIAL_INSET_TEXTURED];
+                Base_UI_Material_Kind previous_kind = previous_part == Base_UI_Material_Part_INSET ? Base_UI_Material_Kind_INSET : Base_UI_Material_Kind_INSET_TEXTURED;
+                const u32 *previous_material_colors = base_ui_theme->material_colors[previous_kind];
+                const Base_UI_Material *previous_material = &base_ui_theme->materials[previous_kind];
                 f32 line = roundf(MAX(previous_material->border_width * scale, 1.f));
                 Rectangle_Draw shared_border = {
                     .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y, .z = box_rectangle.x + line, .w = box_rectangle.w },
@@ -8912,8 +9258,8 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 };
                 base_gpu_draw_rectangle(platform, &shared_border);
             } else if (previous_is_segment && is_textured_divider) {
-                f32 line = roundf(MAX(1.f, scale));
                 f32 inset = roundf(base_ui_theme->controls.textured_divider_inset * scale);
+                f32 line = roundf(MAX(1.f, scale));
                 Rectangle_Draw covered_border = {
                     .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y + line, .z = box_rectangle.x + line, .w = box_rectangle.w - line },
                     .clip = clip,
@@ -8943,7 +9289,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             Icon_Id icon = (Icon_Id)((box->user_data >> 8) & 0xffff);
             f32 turns = (f32)((box->user_data >> 32) & 0xffff) / 65536.f;
             bool embossed = !!((box->user_data >> 24) & 1);
-            calc_V4 inside = {
+            V4 inside = {
                 .x = box_rectangle.x + roundf(box->style.padding[ui_Side_LEFT] * scale),
                 .y = box_rectangle.y + roundf(box->style.padding[ui_Side_TOP] * scale),
                 .z = box_rectangle.z - roundf(box->style.padding[ui_Side_RIGHT] * scale),
@@ -8951,7 +9297,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             };
             if (embossed) {
                 f32 emboss_offset = roundf(MAX(1.f, scale));
-                base_gpu_draw_icon(platform, icon, turns, (calc_V4){
+                base_gpu_draw_icon(platform, icon, turns, (V4){
                     .x = inside.x,
                     .y = inside.y + emboss_offset,
                     .z = inside.z,
@@ -8961,12 +9307,17 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             base_gpu_draw_icon(platform, icon, turns, inside, text_color, clip, 0);
         }
 
+        if (draw == Base_UI_Draw_TEXTURE) {
+            Rectangle_Draw textured = { .rectangle = box_rectangle, .clip = clip, .texture = (GPU_Texture_Id)(box->user_data >> 8) };
+            base_gpu_draw_rectangle(platform, &textured);
+        }
+
         if (draw == Base_UI_Draw_PROGRESS_BAR) {
             bool is_indeterminate = !!((box->user_data >> 8) & 1);
             f32 fraction = (f32)((box->user_data >> 16) & 0xffff) / 65535.f;
-            f32 stripe_phase = (f32)((f64)(u32)(box->user_data >> 32) / 4294967296.0);
             f32 bar_radius = roundf(base_ui_theme->metrics.progress_bar_radius * scale);
-            f32 border = MAX(1.f, roundf(scale));
+            f32 scale_rounded = roundf(scale);
+            f32 border = MAX(1.f, scale_rounded);
             Rectangle_Draw track = {
                 .rectangle = box_rectangle,
                 .clip = clip,
@@ -8977,47 +9328,46 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             };
             base_gpu_draw_rectangle(platform, &track);
 
-            calc_V4 inside = { .x = box_rectangle.x + border, .y = box_rectangle.y + border, .z = box_rectangle.z - border, .w = box_rectangle.w - border };
+            V4 inside = { .x = box_rectangle.x + border, .y = box_rectangle.y + border, .z = box_rectangle.z - border, .w = box_rectangle.w - border };
             f32 inside_radius = MAX(bar_radius - border, 0);
             if (is_indeterminate) {
-                GPU_Shader stripe_shader_source = {
-                    .fragment_source = S(STRINGIFY(
-                        layout(std140) uniform gpu_arguments { vec4 size_phase_radius; vec4 light_color; vec4 dark_color; };
-                        void main() {
-                            vec2 size = size_phase_radius.xy;
-                            vec2 pixel = gpu_uv * size;
-                            float radius = size_phase_radius.w;
-                            vec2 nearest_inside = clamp(pixel, vec2(radius), size - vec2(radius));
-                            float coverage = clamp(0.5 - (length(pixel - nearest_inside) - radius), 0.0, 1.0);
-                            float period = 1.6 * size.y;
-                            float phase = fract((pixel.x + pixel.y) / period - size_phase_radius.z);
-                            float edge = 1.0 / period;
-                            float darkness = smoothstep(0.0, edge, phase) * (1.0 - smoothstep(0.5, 0.5 + edge, phase));
-                            vec4 color = mix(light_color, dark_color, darkness);
-                            float shade = 1.0 - 0.15 * gpu_uv.y;
-                            gpu_color_out = vec4(color.rgb * shade, 1.0) * coverage;
-                        }
-                    )),
-                };
-                static struct { GPU_Shader_Id id; u64 frame_id; } stripe_shader_cache;
-                assert(platform->frame.id != 0);
-                if (stripe_shader_cache.frame_id != platform->frame.id) {
-                    bool shader_ok = false;
-                    stripe_shader_cache.id = gpu_shader_id(platform, &stripe_shader_source, &shader_ok);
-                    ensure(shader_ok);
-                    stripe_shader_cache.frame_id = platform->frame.id;
-                }
-                GPU_Shader_Id stripe_shader = stripe_shader_cache.id;
-                typedef struct { calc_V4 size_phase_radius; calc_V4 light_color; calc_V4 dark_color; } Stripe_Arguments;
+                typedef struct {
+                    V4 light_color;
+                    V4 dark_color;
+                    V2 size;
+                    f32 phase;
+                    f32 radius;
+                } Stripe_Arguments;
+
+                META(shader_code
+                    V4 stripe_fragment(GPU_Shader_Input gpu, Stripe_Arguments arguments) {
+                        V2 pixel = gpu.uv * arguments.size;
+                        V2 nearest_inside = clamp(pixel, (V2)arguments.radius, arguments.size - (V2)arguments.radius);
+                        f32 coverage = clamp(0.5 - (length(pixel - nearest_inside) - arguments.radius), 0.0, 1.0);
+                        f32 period = 1.6 * arguments.size.y;
+                        f32 phase = fract((pixel.x + pixel.y) / period - arguments.phase);
+                        f32 edge = 1.0 / period;
+                        f32 darkness = smoothstep(0.0, edge, phase) * (1.0 - smoothstep(0.5, 0.5 + edge, phase));
+                        V4 color = mix(arguments.light_color, arguments.dark_color, darkness);
+                        f32 shade = 1.0 - 0.15 * gpu.uv.y;
+                        return (V4){ color.rgb * shade, 1.0 } * coverage;
+                    }
+                )
+                META(fragment_shader = stripe_fragment)
+                extern const GPU_Shader shader_stripe;
+
+                f32 stripe_phase = (f32)((f64)(u32)(box->user_data >> 32) / 4294967296.0);
                 Stripe_Arguments stripe_arguments = {
-                    .size_phase_radius = { .x = inside.z - inside.x, .y = inside.w - inside.y, .z = stripe_phase, .w = inside_radius },
+                    .size = { .x = inside.z - inside.x, .y = inside.w - inside.y },
+                    .phase = stripe_phase,
+                    .radius = inside_radius,
                 };
                 colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_LIGHT], &stripe_arguments.light_color.x);
                 colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_DARK], &stripe_arguments.dark_color.x);
                 GPU_Draw stripes = {
                     .target = platform->gpu_draw_target,
                     .clip = clip.rectangle,
-                    .shader = stripe_shader,
+                    .shader = &shader_stripe,
                     .rectangle = inside,
                     .arguments = gpu_arguments(stripe_arguments),
                     .blend_mode = GPU_Blend_Mode_PREMULTIPLIED_ALPHA,
@@ -9027,8 +9377,8 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             bool draws_fill = !is_indeterminate && fraction > 0;
             if (draws_fill) {
                 f32 fill_right = inside.x + roundf(fraction * (inside.z - inside.x));
-                const Base_UI_Material *material = &base_ui_theme->materials.control_strong;
-                const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_STRONG];
+                const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_STRONG];
+                const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG];
                 Base_UI_Material_Draw fill = {
                     .rectangle = { .x = inside.x, .y = inside.y, .z = fill_right, .w = inside.w },
                     .clip = clip,
@@ -9045,17 +9395,18 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
         }
 
         if (draw == Base_UI_Draw_POPUP_BUTTON) {
-            const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_STRONG];
             bool is_pull_down_button = !!((box->user_data >> 8) & 1);
             bool arrows_have_strong_background = base_ui_theme->controls.popup_arrows_have_strong_background && ((box->user_data >> 48) & 0xff) != 0 && !is_disabled && !is_pull_down_button && (box->flags & ui_Flag_DRAW_BACKGROUND);
             if (arrows_have_strong_background) {
                 f32 strong_background_width = roundf(base_ui_theme->metrics.popup_arrows_strong_background_width * scale);
                 Rectangle_Clip strong_background_clip = clip;
                 strong_background_clip.rectangle.x = MAX(strong_background_clip.rectangle.x, box_rectangle.z - strong_background_width);
-                f32 strong_background_radius = MAX(roundf(box->style.border_radius * scale), 4.f * scale);
-                Base_UI_Material strong_background_material = base_ui_theme->materials.control_strong;
+                f32 border_radius_rounded = roundf(box->style.border_radius * scale);
+                Base_UI_Material strong_background_material = base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_STRONG];
+                const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG];
                 strong_background_material.shadow = 0;
                 strong_background_material.coloured_shadow = 0;
+                f32 strong_background_radius = MAX(border_radius_rounded, 4.f * scale);
                 Base_UI_Material_Draw strong_background = {
                     .rectangle = box_rectangle,
                     .clip = strong_background_clip,
@@ -9072,18 +9423,18 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 base_ui__draw_material(platform, &strong_background, scale);
                 text_color = base_ui_theme->colors[Base_UI_Color_TEXT_STRONG];
             }
+            f32 arrow_area_width = MIN(box->style.padding[ui_Side_RIGHT], base_ui_theme->metrics.popup_arrow_area_width) * scale;
             bool is_pull_down = !!((box->user_data >> 8) & 1);
             f32 width = roundf((is_pull_down ? base_ui_theme->metrics.pull_down_arrow_width : base_ui_theme->metrics.popup_arrow_width) * scale);
-            f32 arrow_height = roundf((is_pull_down ? base_ui_theme->metrics.pull_down_arrow_height : base_ui_theme->metrics.popup_arrow_height) * scale);
-            f32 gap = roundf(base_ui_theme->metrics.popup_arrow_gap * scale);
-            f32 height = is_pull_down ? arrow_height : 2.f * arrow_height + gap;
-            f32 arrow_area_width = MIN(box->style.padding[ui_Side_RIGHT], base_ui_theme->metrics.popup_arrow_area_width) * scale;
             f32 left = roundf(box_rectangle.z - 0.5f * (arrow_area_width + width));
             bool arrows_at_left = !!((box->user_data >> 9) & 1);
             if (arrows_at_left) left = box_rectangle.x + roundf(base_ui_theme->metrics.popup_arrow_inset_when_left * scale);
 
+            f32 arrow_height = roundf((is_pull_down ? base_ui_theme->metrics.pull_down_arrow_height : base_ui_theme->metrics.popup_arrow_height) * scale);
+            f32 gap = roundf(base_ui_theme->metrics.popup_arrow_gap * scale);
+            f32 height = is_pull_down ? arrow_height : 2.f * arrow_height + gap;
             f32 top = roundf(0.5f * (box_rectangle.y + box_rectangle.w - height));
-            if (!is_pull_down) base_gpu_draw_icon(platform, base_ui_icons.triangle, 0, (calc_V4){
+            if (!is_pull_down) base_gpu_draw_icon(platform, base_ui_icons.triangle, 0, (V4){
                 .x = left,
                 .y = top,
                 .z = left + width,
@@ -9091,7 +9442,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             }, text_color, clip, 0);
 
             f32 down_top = top + height - arrow_height;
-            base_gpu_draw_icon(platform, base_ui_icons.triangle, 0.5f, (calc_V4){
+            base_gpu_draw_icon(platform, base_ui_icons.triangle, 0.5f, (V4){
                 .x = left,
                 .y = down_top,
                 .z = left + width,
@@ -9100,20 +9451,20 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
         }
 
         if (draw == Base_UI_Draw_STEPPER) {
+            f32 middle = roundf(0.5f * (box_rectangle.y + box_rectangle.w));
             bool up_is_pressed = !!((box->user_data >> 8) & 1);
             bool down_is_pressed = !!((box->user_data >> 9) & 1);
-            f32 line = roundf(MAX(1.f, scale));
-            f32 middle = roundf(0.5f * (box_rectangle.y + box_rectangle.w));
             for (int half = 0; half < 2; half += 1) {
                 bool is_up = half == 0;
                 bool is_pressed = is_up ? up_is_pressed : down_is_pressed;
                 if (is_pressed) {
-                    const Base_UI_Material *material = &base_ui_theme->materials.control_plain;
-                    const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
                     Rectangle_Clip half_clip = clip;
                     if (is_up) half_clip.rectangle.w = MIN(half_clip.rectangle.w, middle);
                     else half_clip.rectangle.y = MAX(half_clip.rectangle.y, middle);
-                    f32 half_radius = MAX(roundf(box->style.border_radius * scale), material->corner_radius > 0 ? material->corner_radius * scale : 0.5f * (box_rectangle.z - box_rectangle.x));
+                    const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
+                    f32 border_radius_rounded = roundf(box->style.border_radius * scale);
+                    f32 half_radius = MAX(border_radius_rounded, material->corner_radius > 0 ? material->corner_radius * scale : 0.5f * (box_rectangle.z - box_rectangle.x));
+                    const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
                     Base_UI_Material_Draw pressed_half = {
                         .rectangle = box_rectangle,
                         .clip = half_clip,
@@ -9130,6 +9481,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 }
             }
             u32 divider_color = box->style.border_color;
+            f32 line = roundf(MAX(1.f, scale));
             Rectangle_Draw divider = {
                 .rectangle = { .x = box_rectangle.x, .y = middle, .z = box_rectangle.z, .w = middle + line },
                 .clip = clip,
@@ -9139,27 +9491,24 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             for (int half = 0; half < 2; half += 1) {
                 f32 turns = half == 0 ? 0 : 0.5f;
                 f32 width = roundf(base_ui_theme->metrics.stepper_arrow_width * scale);
+                f32 left = roundf(0.5f * (box_rectangle.x + box_rectangle.z - width));
                 f32 height = roundf(base_ui_theme->metrics.stepper_arrow_height * scale);
                 f32 half_top = half == 0 ? box_rectangle.y : middle;
                 f32 half_bottom = half == 0 ? middle : box_rectangle.w;
-                f32 left = roundf(0.5f * (box_rectangle.x + box_rectangle.z - width));
                 f32 top = roundf(0.5f * (half_top + half_bottom - height));
-                base_gpu_draw_icon(platform, base_ui_icons.triangle, turns, (calc_V4){ .x = left, .y = top, .z = left + width, .w = top + height }, text_color, clip, 0);
+                base_gpu_draw_icon(platform, base_ui_icons.triangle, turns, (V4){ .x = left, .y = top, .z = left + width, .w = top + height }, text_color, clip, 0);
             }
         }
 
         if (draw == Base_UI_Draw_SLIDER) {
-            f32 knob_fraction = (f32)((box->user_data >> 8) & 0xffff) / 65535.f;
-            u32 tick_count = (u32)((box->user_data >> 24) & 0xff);
-            bool is_pressed = !!(box->flags & ui_Flag_HELD_LEFT);
-            f32 line = roundf(MAX(1.f, scale));
             f32 knob_size = roundf(base_ui_theme->metrics.slider_knob_size * scale);
             f32 track_height = roundf(base_ui_theme->metrics.slider_track_height * scale);
             f32 track_top = box_rectangle.y + roundf(0.5f * (knob_size - track_height));
             u32 track_top_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_DISABLED_TOP] : base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_TOP];
             u32 track_bottom_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_DISABLED_BOTTOM] : base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_BOTTOM];
             u32 track_border = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_BORDER_DISABLED] : base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_BORDER];
-            f32 track_border_width = MAX(1.f, roundf(base_ui_theme->metrics.slider_track_border_width * scale));
+            f32 track_border_width_rounded = roundf(base_ui_theme->metrics.slider_track_border_width * scale);
+            f32 track_border_width = MAX(1.f, track_border_width_rounded);
             Rectangle_Draw track = {
                 .rectangle = { .x = box_rectangle.x, .y = track_top, .z = box_rectangle.z, .w = track_top + track_height },
                 .clip = clip,
@@ -9168,16 +9517,20 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 .border_width = track_border_width,
                 .corner_radii = { 0.5f * track_height, 0.5f * track_height, 0.5f * track_height, 0.5f * track_height },
             };
+            f32 knob_fraction = (f32)((box->user_data >> 8) & 0xffff) / 65535.f;
+            u32 tick_count = (u32)((box->user_data >> 24) & 0xff);
+            bool is_pressed = !!(box->flags & ui_Flag_HELD_LEFT);
             base_gpu_draw_rectangle(platform, &track);
             if (!is_disabled) {
                 Rectangle_Draw track_shadow = track;
-                for (int corner = 0; corner < Corner_COUNT; corner += 1) track_shadow.background_colors[corner] = 0;
+                for (Corner corner = 0; corner < Corner_COUNT; corner += 1) track_shadow.background_colors[corner] = 0;
                 track_shadow.border_color = base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_SHADOW];
                 track_shadow.clip.rectangle.w = MIN(track_shadow.clip.rectangle.w, track_top + 0.5f * track_height);
                 base_gpu_draw_rectangle(platform, &track_shadow);
             }
 
             f32 travel = box_rectangle.z - box_rectangle.x - knob_size;
+            f32 line = roundf(MAX(1.f, scale));
             if (tick_count >= 2) {
                 u32 tick_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TICK_DISABLED] : base_ui_theme->colors[Base_UI_Color_SLIDER_TICK];
                 f32 tick_top = box_rectangle.y + knob_size + roundf(base_ui_theme->metrics.slider_tick_gap * scale);
@@ -9197,11 +9550,11 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             u32 knob_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED] : is_pressed ? base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED] : base_ui_theme->colors[Base_UI_Color_CONTROL];
             bool has_pointed_knob = tick_count >= 2;
             if (has_pointed_knob) {
-                f32 width = roundf(base_ui_theme->metrics.slider_pointed_knob_width * scale);
                 f32 height = roundf(base_ui_theme->metrics.slider_pointed_knob_height * scale);
+                f32 width = roundf(base_ui_theme->metrics.slider_pointed_knob_width * scale);
                 f32 pointed_left = roundf(knob_left + 0.5f * (knob_size - width));
                 f32 pointed_top = roundf(track_top + 0.5f * track_height - base_ui_theme->metrics.slider_pointed_knob_rise * scale);
-                calc_V4 knob_rectangle = { .x = pointed_left, .y = pointed_top, .z = pointed_left + width, .w = pointed_top + height };
+                V4 knob_rectangle = { .x = pointed_left, .y = pointed_top, .z = pointed_left + width, .w = pointed_top + height };
                 if (is_focused) {
                     f32 ring = roundf(base_ui_theme->metrics.focus_ring_width * scale);
                     base_gpu_draw_icon(platform, base_ui_icons.slider_knob_pointed_outline, 0, knob_rectangle, base_ui_theme->colors[Base_UI_Color_FOCUS_RING], clip, ring);
@@ -9210,12 +9563,12 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     base_gpu_draw_icon(platform, base_ui_icons.slider_knob_pointed_outline, 0, knob_rectangle, base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED_BORDER], clip, 0);
                     base_gpu_draw_icon(platform, base_ui_icons.slider_knob_pointed, 0, knob_rectangle, knob_color, clip, 0);
                 } else {
-                    f32 knob_outline_width = 15.f;
-                    f32 knob_outline_corner_radius = 2.5f;
                     f32 knob_outline_height = 17.f;
                     f32 knob_outline_point_height = 9.f;
+                    f32 knob_outline_width = 15.f;
+                    f32 knob_outline_corner_radius = 2.5f;
                     f32 corner_radius = width * knob_outline_corner_radius / knob_outline_width;
-                    const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
+                    const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
                     Base_UI_Material_Draw material_draw = {
                         .rectangle = knob_rectangle,
                         .clip = clip,
@@ -9227,7 +9580,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                         .border_strength = 1.f,
                         .is_pressed = is_pressed,
                         .bottom_point_height = height * knob_outline_point_height / knob_outline_height,
-                        .material = &base_ui_theme->materials.control_plain,
+                        .material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN],
                     };
                     base_ui__draw_material(platform, &material_draw, scale);
                 }
@@ -9243,8 +9596,8 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             };
             bool draws_material_knob = !has_pointed_knob && !is_disabled;
             if (draws_material_knob) {
-                const Base_UI_Material *material = &base_ui_theme->materials.control_plain;
-                const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
+                const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
+                const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
                 Base_UI_Material_Draw material_draw = {
                     .rectangle = knob.rectangle,
                     .clip = clip,
@@ -9259,7 +9612,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 };
                 base_ui__draw_material(platform, &material_draw, scale);
                 if (is_focused) {
-                    for (int corner = 0; corner < Corner_COUNT; corner += 1) knob.background_colors[corner] = 0;
+                    for (Corner corner = 0; corner < Corner_COUNT; corner += 1) knob.background_colors[corner] = 0;
                     base_gpu_draw_rectangle(platform, &knob);
                 }
             } else if (!has_pointed_knob) base_gpu_draw_rectangle(platform, &knob);
@@ -9278,17 +9631,15 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
         }
 
         if (draw == Base_UI_Draw_SWITCH) {
-            bool is_on = !!((box->user_data >> 8) & 1);
             f32 knob_fraction = (f32)((box->user_data >> 16) & 0xffff) / 65535.f;
-            bool is_pressed = !!(box->flags & ui_Flag_HELD_LEFT);
             f32 line = roundf(MAX(1.f, scale));
             f32 ring_room = roundf(base_ui_theme->metrics.focus_ring_width * scale);
-            calc_V4 track = { .x = box_rectangle.x + ring_room, .y = box_rectangle.y + ring_room, .z = box_rectangle.z - ring_room, .w = box_rectangle.w - ring_room };
+            V4 track = { .x = box_rectangle.x + ring_room, .y = box_rectangle.y + ring_room, .z = box_rectangle.z - ring_room, .w = box_rectangle.w - ring_room };
             f32 track_radius = 0.5f * (track.w - track.y);
-            const Base_UI_Material *material = &base_ui_theme->materials.control_plain;
-            const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
-            u32 track_color = colour_mixed(base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED], base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_STRONG], knob_fraction);
+            const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
+            const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
             if (is_disabled) {
+                bool is_on = !!((box->user_data >> 8) & 1);
                 u32 disabled_color = is_on ? base_ui_theme->colors[Base_UI_Color_SELECTION_DISABLED] : base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED];
                 Rectangle_Draw flat_track = {
                     .rectangle = track,
@@ -9300,6 +9651,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 };
                 base_gpu_draw_rectangle(platform, &flat_track);
             } else {
+                u32 track_color = colour_mixed(base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED], base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG][Base_UI_Material_Color_BASE], knob_fraction);
                 bool track_has_strong_style = knob_fraction > 0.5f;
                 Base_UI_Material_Draw track_draw = {
                     .rectangle = track,
@@ -9308,21 +9660,21 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     .base_color = track_color,
                     .border_top_color = colour_mixed(base_ui_theme->colors[Base_UI_Color_INDICATOR_BORDER_TOP], base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP], knob_fraction),
                     .border_bottom_color = colour_mixed(base_ui_theme->colors[Base_UI_Color_INDICATOR_BORDER_BOTTOM], base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_BORDER_BOTTOM], knob_fraction),
-                    .glow_color = track_has_strong_style ? base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] : material_colors[Base_UI_Material_Color_GLOW],
+                    .glow_color = track_has_strong_style ? base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG][Base_UI_Material_Color_GLOW] : material_colors[Base_UI_Material_Color_GLOW],
                     .border_strength = 1.f,
                     .has_strong_style = track_has_strong_style,
-                    .material = track_has_strong_style ? &base_ui_theme->materials.control_strong : material,
+                    .material = track_has_strong_style ? &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_STRONG] : material,
                 };
                 base_ui__draw_material(platform, &track_draw, scale);
             }
 
             f32 inset = roundf(base_ui_theme->metrics.switch_knob_inset * scale);
             f32 knob_size = track.w - track.y - 2.f * inset;
+            f32 knob_radius = 0.5f * knob_size;
             f32 travel = track.z - track.x - 2.f * inset - knob_size;
             f32 knob_left = roundf(track.x + inset + knob_fraction * travel);
             f32 knob_top = track.y + inset;
-            f32 knob_radius = 0.5f * knob_size;
-            calc_V4 knob = { .x = knob_left, .y = knob_top, .z = knob_left + knob_size, .w = knob_top + knob_size };
+            V4 knob = { .x = knob_left, .y = knob_top, .z = knob_left + knob_size, .w = knob_top + knob_size };
             if (is_disabled) {
                 u32 knob_color = base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED];
                 Rectangle_Draw flat_knob = {
@@ -9335,6 +9687,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 };
                 base_gpu_draw_rectangle(platform, &flat_knob);
             } else {
+                bool is_pressed = !!(box->flags & ui_Flag_HELD_LEFT);
                 f32 dark_knob_lightening = 0.55f;
                 u32 knob_color = base_ui_theme->is_dark ? colour_mixed(material_colors[Base_UI_Material_Color_BASE], base_ui_theme->colors[Base_UI_Color_TEXT], dark_knob_lightening) : material_colors[Base_UI_Material_Color_BASE];
                 Base_UI_Material_Draw knob_draw = {
@@ -9368,19 +9721,18 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
 
         if (draw == Base_UI_Draw_CHECKBOX || draw == Base_UI_Draw_RADIO_BUTTON) {
             bool is_radio_button = draw == Base_UI_Draw_RADIO_BUTTON;
-            bool is_selected = !!((box->user_data >> 8) & 1);
-            bool is_pressed = !!(box->flags & ui_Flag_HELD_OVER);
-            bool label_is_below = is_radio_button && ((box->user_data >> 9) & 1);
-            f32 line = roundf(MAX(1.f, scale));
-            f32 size = roundf((is_radio_button ? base_ui_theme->metrics.radio_button_size : base_ui_theme->metrics.checkbox_size) * scale);
             f32 left = box_rectangle.x + roundf((is_radio_button ? base_ui_theme->metrics.radio_button_inset : base_ui_theme->metrics.focus_ring_width) * scale);
+            f32 size = roundf((is_radio_button ? base_ui_theme->metrics.radio_button_size : base_ui_theme->metrics.checkbox_size) * scale);
             f32 top = roundf(0.5f * (box_rectangle.y + box_rectangle.w - size));
+            bool label_is_below = is_radio_button && ((box->user_data >> 9) & 1);
             if (label_is_below) {
                 left = roundf(0.5f * (box_rectangle.x + box_rectangle.z - size));
                 top = box_rectangle.y + roundf(1.f * scale);
             }
+            bool is_selected = !!((box->user_data >> 8) & 1);
             u32 fill_top_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_TOP] : base_ui_theme->colors[Base_UI_Color_CONTROL];
             u32 fill_bottom_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_BOTTOM] : base_ui_theme->colors[Base_UI_Color_INDICATOR_UNCHECKED_BOTTOM];
+            bool is_pressed = !!(box->flags & ui_Flag_HELD_OVER);
             if (is_pressed) {
                 fill_top_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_PRESSED_TOP] : base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED];
                 fill_bottom_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_PRESSED_BOTTOM] : base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED];
@@ -9391,6 +9743,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 border_color = is_selected ? base_ui_theme->colors[Base_UI_Color_SELECTION_DISABLED_BORDER] : base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED_BORDER];
             }
             f32 indicator_radius = is_radio_button ? 0.5f * size : base_ui_theme->metrics.checkbox_radius * scale;
+            f32 line = roundf(MAX(1.f, scale));
             Rectangle_Draw indicator = {
                 .rectangle = { .x = left, .y = top, .z = left + size, .w = top + size },
                 .clip = clip,
@@ -9401,8 +9754,8 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             };
             if (is_disabled) base_gpu_draw_rectangle(platform, &indicator);
             else {
-                const Base_UI_Material *material = &base_ui_theme->materials.control_plain;
-                const u32 *material_colors = &base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_PLAIN];
+                const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
+                const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
                 Base_UI_Material_Draw material_draw = {
                     .rectangle = indicator.rectangle,
                     .clip = clip,
@@ -9410,11 +9763,11 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     .base_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED] : material_colors[Base_UI_Material_Color_BASE],
                     .border_top_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] : base_ui_theme->colors[Base_UI_Color_INDICATOR_BORDER_TOP],
                     .border_bottom_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_BORDER_BOTTOM] : base_ui_theme->colors[Base_UI_Color_INDICATOR_BORDER_BOTTOM],
-                    .glow_color = is_selected ? base_ui_theme->colors[Base_UI_Color_MATERIAL_CONTROL_STRONG_GLOW] : material_colors[Base_UI_Material_Color_GLOW],
+                    .glow_color = is_selected ? base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG][Base_UI_Material_Color_GLOW] : material_colors[Base_UI_Material_Color_GLOW],
                     .border_strength = 1.f,
                     .is_pressed = is_pressed,
                     .has_strong_style = is_selected,
-                    .material = is_selected ? &base_ui_theme->materials.control_strong : material,
+                    .material = is_selected ? &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_STRONG] : material,
                 };
                 base_ui__draw_material(platform, &material_draw, scale);
             }
@@ -9425,7 +9778,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 check_right = roundf(left + 1.07f * size);
                 f32 check_bottom = roundf(top + 0.8f * size);
                 u32 check_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED] : base_ui_theme->colors[Base_UI_Color_CHECK_MARK];
-                base_gpu_draw_icon(platform, base_ui_icons.check_mark, 0, (calc_V4){ .x = check_left, .y = check_top, .z = check_right, .w = check_bottom }, check_color, clip, 0);
+                base_gpu_draw_icon(platform, base_ui_icons.check_mark, 0, (V4){ .x = check_left, .y = check_top, .z = check_right, .w = check_bottom }, check_color, clip, 0);
             }
 
             if (is_radio_button && is_focused) {
@@ -9462,41 +9815,42 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             String text = string_from_cstring(box->display_string);
             bool text_is_cut = box->text_cut_length >= 0;
             if (text_is_cut) text.count = (u64)box->text_cut_length;
-            calc_V2 position = { .x = roundf(scale * box->text_position[ui_X]), .y = roundf(scale * box->text_position[ui_Y]) };
-            // TODO(felix): Render style.font_id. Every font renders as the embedded Inter for now.
-            String font_file = box->style.font_italic ? platform->font_file_italic : platform->font_file;
-            u32 shadow_color = base_ui__emboss_color(text_color, box->style.text_double_color);
-            bool has_text_shadow = (shadow_color & 0xff) != 0;
-            f32 shadow_offset = roundf(MAX(1.f, scale));
-            u32 colors[2] = { shadow_color, text_color };
-            f32 offsets[2] = { shadow_offset, 0 };
 
             Rectangle_Clip text_clip = clip;
             bool text_is_wider_than_box = !text_is_cut && box->text_measurement.size[ui_X] > box->rectangle.size[ui_X];
             if (draw_background && text_is_wider_than_box) {
                 f32 border = box->style.border_width * scale;
-                calc_V4 inside_border = { .x = box_rectangle.x + border, .y = box_rectangle.y + border, .z = box_rectangle.z - border, .w = box_rectangle.w - border };
-                text_clip.rectangle = (calc_V4){
-                    .x = MAX(clip.rectangle.x, roundf(inside_border.x)),
-                    .y = MAX(clip.rectangle.y, roundf(inside_border.y)),
-                    .z = MIN(clip.rectangle.z, roundf(inside_border.z)),
-                    .w = MIN(clip.rectangle.w, roundf(inside_border.w)),
+                V4 inside_border = { .x = box_rectangle.x + border, .y = box_rectangle.y + border, .z = box_rectangle.z - border, .w = box_rectangle.w - border };
+                V4 inside_border_rounded = { .x = roundf(inside_border.x), .y = roundf(inside_border.y), .z = roundf(inside_border.z), .w = roundf(inside_border.w) };
+                text_clip.rectangle = (V4){
+                    .x = MAX(clip.rectangle.x, inside_border_rounded.x),
+                    .y = MAX(clip.rectangle.y, inside_border_rounded.y),
+                    .z = MIN(clip.rectangle.z, inside_border_rounded.z),
+                    .w = MIN(clip.rectangle.w, inside_border_rounded.w),
                 };
                 bool parent_clip_is_rounded = clip.rounded_radius > 0;
                 if (!parent_clip_is_rounded) {
                     text_clip.rounded_rectangle = inside_border;
                     text_clip.rounded_radius = MAX(radius - border, 0);
-                    text_clip.rounded_square_corners = box->style.square_corners;
+                    text_clip.rounded_square_corners = (u32)box->style.square_corners;
                 }
             }
 
+            V2 position = { .x = roundf(scale * box->text_position[ui_X]), .y = roundf(scale * box->text_position[ui_Y]) };
+            // TODO(felix): Render style.font_id. Every font renders as the embedded Inter for now.
+            String font_file = box->style.font_italic ? platform->font_file_italic : platform->font_file;
+            u32 shadow_color = base_ui__emboss_color(text_color, box->style.text_double_color);
+            bool has_text_shadow = (shadow_color & 0xff) != 0;
+            u32 colors[2] = { shadow_color, text_color };
+            f32 shadow_offset = roundf(MAX(1.f, scale));
+            f32 offsets[2] = { shadow_offset, 0 };
             for (u32 pass = has_text_shadow ? 0 : 1; pass < 2; pass += 1) {
-                calc_V2 pass_position = { .x = position.x, .y = position.y + offsets[pass] };
+                V2 pass_position = { .x = position.x, .y = position.y + offsets[pass] };
                 Text_Measurement drawn = base_gpu_draw_or_measure_text(platform, font_file, text, pass_position, box->style.font_size * scale, box->style.font_weight, box->style.font_size, (Text_Flags)box->style.text_flags, box->text_wrap_width * scale, colors[pass], text_clip);
 
                 if (text_is_cut) {
-                    calc_V2 dots_position = { .x = pass_position.x + drawn.size.x, .y = pass_position.y };
-                    base_gpu_draw_or_measure_text(
+                    V2 dots_position = { .x = pass_position.x + drawn.size.x, .y = pass_position.y };
+                    (void)base_gpu_draw_or_measure_text(
                         platform,
                         font_file,
                         S(UI_TEXT_ELLIPSIS),
@@ -9522,79 +9876,61 @@ enum {
 };
 
 static GPU_Texture_Id base_ui__group_texture(Platform *platform, u32 depth) {
-    GPU_Texture description = {
-        .key = 0x6261736575696700ull + depth,
-        .width = (u32)platform->frame.window_size.x,
-        .height = (u32)platform->frame.window_size.y,
-        .format = GPU_Texture_Format_RGBA8,
-        .flags = GPU_Texture_Flag_RENDER_TARGET,
-    };
-    return gpu_texture_id(platform, &description);
-}
-
-static void base_ui__composite_group(Platform *platform, GPU_Texture_Id texture, GPU_Texture_Id target, f32 opacity, bool is_opaque, calc_V2 offset, calc_V4 clip) {
-    GPU_Shader composite_shader_source = {
-        .fragment_source = S(STRINGIFY(
-            layout(std140) uniform gpu_arguments { vec4 opacity_and_lowest_alpha; };
-            void main() {
-                vec4 color = texture(gpu_texture_0, gpu_uv);
-                color.a = max(color.a, opacity_and_lowest_alpha.y);
-                gpu_color_out = color * opacity_and_lowest_alpha.x;
-            }
-        )),
-    };
-    static struct { GPU_Shader_Id id; u64 frame_id; } shader_cache;
-    assert(platform->frame.id != 0);
-    if (shader_cache.frame_id != platform->frame.id) {
-        bool shader_ok = false;
-        shader_cache.id = gpu_shader_id(platform, &composite_shader_source, &shader_ok);
-        ensure(shader_ok);
-        shader_cache.frame_id = platform->frame.id;
+    GPU_Texture description = { .key = 0x6261736575696700ull + depth };
+    GPU_Texture_Id texture = gpu_texture_id(platform, &description);
+    bool must_create = texture == 0;
+    if (must_create) {
+        enum { SIZE_BEFORE_FIT = 64 };
+        description.width = SIZE_BEFORE_FIT;
+        description.height = SIZE_BEFORE_FIT;
+        description.format = GPU_Texture_Format_RGBA8;
+        description.flags = GPU_Texture_Flag_RENDER_TARGET;
+        texture = gpu_texture_id(platform, &description);
     }
-    GPU_Shader_Id shader = shader_cache.id;
-
-    calc_V2 window_size = platform->frame.window_size;
-    calc_V4 opacity_and_lowest_alpha = { .x = opacity, .y = is_opaque ? 1.f : 0 };
-    GPU_Draw draw = {
-        .target = target,
-        .clip = clip,
-        .shader = shader,
-        .rectangle = { .x = offset.x, .y = offset.y, .z = window_size.x + offset.x, .w = window_size.y + offset.y },
-        .textures = { texture },
-        .arguments = gpu_arguments(opacity_and_lowest_alpha),
-        .blend_mode = GPU_Blend_Mode_PREMULTIPLIED_ALPHA,
-    };
-    gpu_draw(platform, &draw);
+    return texture;
 }
 
-static void base_ui__render_box(Platform *platform, ui_Box *box, Base_UI_Box_Blur blur, f32 scale) {
-    u32 fade_index = base_ui__look_fade_index(box);
-    bool draws_both_looks = fade_index < base_ui__look_fades.count && base_ui__box_is_drawn(box);
-    if (draws_both_looks) {
-        const Base_UI_Look_Fade *fade = &base_ui__look_fades.fades[fade_index];
-        ui_Flags state_flags = ui_Flag_HELD_LEFT | ui_Flag_HELD_OVER | ui_Flag_DISABLED_BUT_SWALLOWS_INPUT;
-        ui_Box previous_box = *box;
-        previous_box.flags = (box->flags & ~state_flags) | (fade->previous_flags & state_flags);
-        previous_box.style = fade->previous_style;
-        previous_box.style.border_radius = box->style.border_radius;
-        previous_box.style.fg_color = (fade->previous_style.fg_color & 0xffffff00u) | (box->style.fg_color & 0xffu);
-        previous_box.user_data = (box->user_data & ~base_ui__material_part_mask) | (fade->previous_user_data & base_ui__material_part_mask);
+static void base_ui__composite_group(Platform *platform, GPU_Texture_Id texture, GPU_Texture_Id target, f32 opacity, bool is_opaque, GPU_Target_Area area, V2 offset) {
+    typedef struct {
+        V2 first_pixel;
+        GPU_Texture_Id group;
+        f32 opacity;
+        f32 lowest_alpha;
+        u32 padding_1;
+        u32 padding_2;
+        u32 padding_3;
+    } Composite_Arguments;
 
-        calc_V2 window_size = platform->frame.window_size;
-        f32 margin = ceilf(base_ui__material_margin(&base_ui_theme->materials.control_plain, scale) + base_ui_theme->metrics.focus_ring_width * scale);
-        calc_V4 area = base_ui__box_rectangle_in_pixels(box, scale);
-        area = (calc_V4){ .x = MAX(area.x - margin, 0), .y = MAX(area.y - margin, 0), .z = MIN(area.z + margin, window_size.x), .w = MIN(area.w + margin, window_size.y) };
+    META(shader_code
+        V4 composite_fragment(GPU_Shader_Input gpu, Composite_Arguments arguments) {
+            V2 pixel = arguments.first_pixel + gpu.uv * (gpu.rectangle.zw - gpu.rectangle.xy);
+            V4 color = texture(arguments.group, pixel / (V2)textureSize(arguments.group, 0));
+            color.a = max(color.a, arguments.lowest_alpha);
+            return color * arguments.opacity;
+        }
+    )
+    META(fragment_shader = composite_fragment)
+    extern const GPU_Shader shader_composite;
 
-        GPU_Texture_Id target = platform->gpu_draw_target;
-        GPU_Texture_Id texture = base_ui__group_texture(platform, BASE_UI__GROUP_TEXTURE_LOOK_FADE);
-        gpu_copy(platform, target, texture, area);
-        base_ui__render_box_look(platform, &previous_box, (Base_UI_Box_Blur){0}, scale);
-        platform->gpu_draw_target = texture;
-        base_ui__render_box_look(platform, box, blur, scale);
-        platform->gpu_draw_target = target;
-        f32 opacity = CLAMP(animate_get(&base_ui__animations, base_ui__look_fade_animation_id(box->key_hash), 1.f), 0, 1.f);
-        base_ui__composite_group(platform, texture, target, opacity, true, (calc_V2){0}, area);
-    } else base_ui__render_box_look(platform, box, blur, scale);
+    bool has_area = area.drawn.x < area.drawn.z;
+    if (has_area) {
+        Composite_Arguments arguments = {
+            .first_pixel = { .x = area.drawn.x - area.origin.x, .y = area.drawn.y - area.origin.y },
+            .group = texture,
+            .opacity = opacity,
+            .lowest_alpha = is_opaque ? 1.f : 0,
+        };
+
+        GPU_Draw draw = {
+            .target = target,
+            .shader = &shader_composite,
+            .rectangle = { .x = area.drawn.x + offset.x, .y = area.drawn.y + offset.y, .z = area.drawn.z + offset.x, .w = area.drawn.w + offset.y },
+            .arguments = gpu_arguments(arguments),
+            .blend_mode = GPU_Blend_Mode_PREMULTIPLIED_ALPHA,
+        };
+
+        gpu_draw(platform, &draw);
+    }
 }
 
 static void base_ui_render(ui_State *ui) {
@@ -9608,13 +9944,15 @@ static void base_ui_render(ui_State *ui) {
         ui_Box *line = base_ui__title_bar.line;
         line->rectangle.position[ui_Y] = bar->rectangle.position[ui_Y] + bar->rectangle.size[ui_Y] - line->rectangle.size[ui_Y];
 
-        for (ui_Box *box = bar->first_child; box != 0;) {
+        int box_number = 0;
+        for (ui_Box *box = bar->first_child; box != 0 && box_number < UI_MAX_BOX_SLOTS;) {
+            box_number += 1;
             bool is_window_button = box == base_ui__title_bar.button_close || box == base_ui__title_bar.button_maximise || box == base_ui__title_bar.button_minimise;
             bool is_interactable = !!(box->flags & UI_FLAG_ANY_INTERACTABLE);
             bool is_client = is_interactable && !is_window_button && title_bar.client_rectangle_count < WINDOW_TITLE_BAR_CLIENT_RECTANGLE_CAPACITY;
             if (is_client) {
                 ui_Rectangle rectangle = box->rectangle;
-                title_bar.client_rectangles[title_bar.client_rectangle_count] = (calc_V4){
+                title_bar.client_rectangles[title_bar.client_rectangle_count] = (V4){
                     .x = roundf(ui->scale * rectangle.position[ui_X]),
                     .y = roundf(ui->scale * rectangle.position[ui_Y]),
                     .z = roundf(ui->scale * (rectangle.position[ui_X] + rectangle.size[ui_X])),
@@ -9623,17 +9961,23 @@ static void base_ui_render(ui_State *ui) {
                 title_bar.client_rectangle_count += 1;
             }
             ui_Box *next = !is_interactable ? box->first_child : 0;
-            for (ui_Box *climber = box; next == 0 && climber != bar; climber = climber->parent) next = climber->next_sibling;
+            int climber_number = 0;
+            for (ui_Box *climber = box; next == 0 && climber != bar && climber_number < UI_MAX_BOX_SLOTS; climber = climber->parent) {
+                climber_number += 1;
+                next = climber->next_sibling;
+            }
+            assert(climber_number < UI_MAX_BOX_SLOTS);
             box = next;
         }
+        assert(box_number < UI_MAX_BOX_SLOTS);
     }
     bool title_bar_is_built = bar_is_built && base_ui__title_bar.button_close != 0 && base_ui__title_bar.button_close->frame_id == ui->frame_id;
     if (title_bar_is_built) {
-        ui_Box *boxes[] = { base_ui__title_bar.bar, base_ui__title_bar.button_close, base_ui__title_bar.button_maximise, base_ui__title_bar.button_minimise };
-        calc_V4 *rectangles[] = { &title_bar.rectangle, &title_bar.button_close, &title_bar.button_maximise, &title_bar.button_minimise };
+        ui_Box *boxes[] = { base_ui__title_bar.bar, base_ui__title_bar.icon, base_ui__title_bar.button_close, base_ui__title_bar.button_maximise, base_ui__title_bar.button_minimise };
+        V4 *rectangles[] = { &title_bar.rectangle, &title_bar.icon, &title_bar.button_close, &title_bar.button_maximise, &title_bar.button_minimise };
         for (u32 box_index = 0; box_index < COUNT_OF(boxes); box_index += 1) {
-            ui_Rectangle rectangle = boxes[box_index]->rectangle;
-            *rectangles[box_index] = (calc_V4){
+            ui_Rectangle rectangle = boxes[box_index] != 0 ? boxes[box_index]->rectangle : (ui_Rectangle){0};
+            *rectangles[box_index] = (V4){
                 .x = roundf(ui->scale * rectangle.position[ui_X]),
                 .y = roundf(ui->scale * rectangle.position[ui_Y]),
                 .z = roundf(ui->scale * (rectangle.position[ui_X] + rectangle.size[ui_X])),
@@ -9647,7 +9991,9 @@ static void base_ui_render(ui_State *ui) {
     Base_UI_Type_Select_List *type_select_list = &base_ui__type_select_list;
     bool list_takes_type_select = type_select_list->frame_id == ui->frame_id && type_select_list->rows != 0;
     u32 row_index = list_takes_type_select ? type_select_list->first_row : 0;
-    for (ui_Box *row = list_takes_type_select ? type_select_list->rows->first_child : 0; row != 0; row = row->next_sibling) {
+    int row_number = 0;
+    for (ui_Box *row = list_takes_type_select ? type_select_list->rows->first_child : 0; row != 0 && row_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
+        row_number += 1;
         bool is_row = !!(row->flags & ui_Flag_DOUBLE_CLICKABLE);
         if (is_row && base_ui__type_select_matches(ui->frame_id, base_ui__first_text(row))) {
             type_select_list->state->has_type_selected_row = true;
@@ -9655,10 +10001,12 @@ static void base_ui_render(ui_State *ui) {
         }
         if (is_row) row_index += 1;
     }
+    assert(row_number < UI_MAX_BOX_SLOTS);
 
-    for (u32 i = 0; i < base_ui__thumb_to_place_count; i += 1) {
+    u32 thumb_count = base_ui__thumb_to_place_count;
+    for (u32 i = 0; i < thumb_count; i += 1) {
         Base_UI_Thumb_To_Place *to_place = &base_ui__thumbs_to_place[i];
-        int axis = to_place->axis;
+        ui_Axis axis = to_place->axis;
         ui_Box *view = to_place->source.view;
         f32 content_length = view->content_size[axis];
         f32 offset = view->scroll_offset[axis];
@@ -9666,13 +10014,16 @@ static void base_ui_render(ui_State *ui) {
         if (is_virtual) {
             f32 built_rows_length = 0;
             u32 built_row_count = 0;
-            for (ui_Box *row = view->first_child; row != 0; row = row->next_sibling) {
+            int built_row_number = 0;
+            for (ui_Box *row = view->first_child; row != 0 && built_row_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
+                built_row_number += 1;
                 bool is_row = !(row->flags & ui_Flag_FLOATING);
                 if (is_row) {
                     built_rows_length += row->rectangle.size[axis];
                     built_row_count += 1;
                 }
             }
+            assert(built_row_number < UI_MAX_BOX_SLOTS);
             f32 average_row_length = built_row_count > 0 ? built_rows_length / (f32)built_row_count : 0;
             content_length = (f32)to_place->source.virtual_row_count * average_row_length;
             offset = (f32)to_place->source.list_state->first_row * average_row_length + view->scroll_offset[axis];
@@ -9684,13 +10035,17 @@ static void base_ui_render(ui_State *ui) {
     }
     base_ui__thumb_to_place_count = 0;
 
-    calc_V4 whole_window = { .z = platform->frame.window_size.x, .w = platform->frame.window_size.y };
-    typedef struct { ui_Box *box; GPU_Texture_Id texture; f32 opacity; } Render_Group;
-    Render_Group groups[BASE_UI__GROUP_CAPACITY] = {0};
-    u32 group_count = 0;
+    typedef struct {
+        ui_Box *box;
+        u64 first_command_index;
+        GPU_Texture_Id texture;
+        f32 opacity;
+    } Render_Group;
+    V4 whole_window = { .z = platform->frame.window_size.x, .w = platform->frame.window_size.y };
     platform->gpu_draw_target = 0;
 
-    for (u32 z = 0; z < base_ui__zoomed_box_count; z += 1) {
+    u32 zoomed_box_count = base_ui__zoomed_box_count;
+    for (u32 z = 0; z < zoomed_box_count; z += 1) {
         ui_Box *zoomed = base_ui__zoomed_boxes[z].box;
         f32 zoom = base_ui__zoomed_boxes[z].zoom;
         base_ui__zoomed_boxes[z].laid_out_rectangle = zoomed->rectangle;
@@ -9699,7 +10054,7 @@ static void base_ui_render(ui_State *ui) {
             zoomed->rectangle.position[ui_X] + 0.5f * zoomed->rectangle.size[ui_X],
             zoomed->rectangle.position[ui_Y] + 0.5f * zoomed->rectangle.size[ui_Y],
         };
-        for (int axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
             zoomed->rectangle.position[axis] = centre[axis] + zoom * (zoomed->rectangle.position[axis] - centre[axis]);
             zoomed->rectangle.size[axis] *= zoom;
         }
@@ -9715,58 +10070,182 @@ static void base_ui_render(ui_State *ui) {
     if (base_ui__look_fades.count > 0) base_platform_request_frame_at(platform, platform->frame.timestamp_at_frame_start);
 
     Base_UI_Box_Blur *box_blurs = arena_make(platform->frame_arena, (size_t)ui->draw_order_count + 1, Base_UI_Box_Blur);
-    base_ui__share_blurs(ui, platform->frame.window_size, box_blurs);
-    for (int draw_index = 0; draw_index <= ui->draw_order_count; draw_index += 1) {
+    int *shared_blurs = arena_make(platform->frame_arena, (size_t)ui->draw_order_count + 1, int);
+    int blurring_box = -1;
+    ui_Box *blurring_box_group = 0;
+    int draw_order_count = ui->draw_order_count;
+    for (int box_index = 0; box_index < draw_order_count; box_index += 1) {
+        enum { BOX_LOOK_COUNT = 4 };
+        static const u64 box_is_keyed_bit = 1ull << 63;
+        ui_Box *box = ui->draw_order[box_index];
+        Base_UI_Material_Kind material_kind = base_ui__box_material_kind(box);
+        const Base_UI_Material *material = &base_ui_theme->materials[material_kind];
+        bool blurs_background = material_kind != Base_UI_Material_Kind_NONE && material->transparency > 0 && material->background_blur > 0 && base_ui__box_is_drawn(box);
+        bool has_textured_bezel = !!((box->user_data >> 63) & 1);
+        bool bezel_draws_below = has_textured_bezel && (base_ui_theme->colors[Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] & 0xff) != 0;
+        bool draws_below_itself = !!(box->flags & ui_Flag_DRAW_SHADOW) || bezel_draws_below;
+        bool box_is_keyed = box->hash_string[0] != 0;
+        V4 rectangle = base_ui__box_rectangle_in_pixels(box, ui->scale);
+        ui_Rectangle box_clip = box->clip_rectangle;
+        V4 clip = {
+            .x = roundf(ui->scale * box_clip.position[ui_X]),
+            .y = roundf(ui->scale * box_clip.position[ui_Y]),
+            .z = roundf(ui->scale * (box_clip.position[ui_X] + box_clip.size[ui_X])),
+            .w = roundf(ui->scale * (box_clip.position[ui_Y] + box_clip.size[ui_Y])),
+        };
+        V4 blurred = base_ui__blurred_area(rectangle, clip, platform->frame.window_size);
+        box_blurs[box_index].box_key = box_is_keyed ? box_is_keyed_bit | (u64)(size_t)box : BOX_LOOK_COUNT * ((u64)box_index + 1);
+
+        bool mixes_sharp_background = blurs_background && ui->scale * material->background_blur < base_ui__blur_radius_mixed_with_sharp_background_max;
+        bool is_on_screen = blurred.x < blurred.z && blurred.y < blurred.w;
+        bool can_share = blurs_background && is_on_screen && !draws_below_itself && !mixes_sharp_background;
+        if (can_share) {
+            ui_Box *group = 0;
+            int ancestor_number = 0;
+            for (ui_Box *ancestor = box; ancestor != 0 && group == 0 && ancestor_number < UI_MAX_BOX_SLOTS; ancestor = ancestor->parent) {
+                ancestor_number += 1;
+                if (ancestor->style.transparency > 0) group = ancestor;
+            }
+            assert(ancestor_number < UI_MAX_BOX_SLOTS);
+
+            V2 centre = { .x = 0.5f * (rectangle.x + rectangle.z), .y = 0.5f * (rectangle.y + rectangle.w) };
+            f32 border_shared_with_neighbour = ceilf(ui->scale);
+            V4 inside = {
+                .x = MIN(rectangle.x + border_shared_with_neighbour, centre.x - 1.f),
+                .y = MIN(rectangle.y + border_shared_with_neighbour, centre.y - 1.f),
+                .z = MAX(rectangle.z - border_shared_with_neighbour, centre.x + 1.f),
+                .w = MAX(rectangle.w - border_shared_with_neighbour, centre.y + 1.f),
+            };
+            bool reuses_blur = blurring_box >= 0 && group == blurring_box_group;
+            for (int i = blurring_box; reuses_blur && i < box_index; i += 1) {
+                const ui_Box *between = ui->draw_order[i];
+                V4 covered = base_ui__box_rectangle_in_pixels(between, ui->scale);
+                if (between->flags & ui_Flag_DRAW_SHADOW) {
+                    f32 shadow_reach_x = ui->scale * (between->style.shadow_spread + 1.5f * between->style.shadow_blur_radius + fabsf(between->style.shadow_offset[ui_X]));
+                    f32 shadow_reach_y = ui->scale * (between->style.shadow_spread + 1.5f * between->style.shadow_blur_radius + fabsf(between->style.shadow_offset[ui_Y]));
+                    covered = (V4){ .x = covered.x - shadow_reach_x, .y = covered.y - shadow_reach_y, .z = covered.z + shadow_reach_x, .w = covered.w + shadow_reach_y };
+                }
+                f32 clip_top = ui->scale * between->clip_rectangle.position[ui_Y];
+                f32 clip_bottom = clip_top + ui->scale * between->clip_rectangle.size[ui_Y];
+                f32 clip_left = ui->scale * between->clip_rectangle.position[ui_X];
+                f32 clip_right = clip_left + ui->scale * between->clip_rectangle.size[ui_X];
+                bool overlaps = MAX(covered.x, clip_left) < inside.z && inside.x < MIN(covered.z, clip_right);
+                overlaps = overlaps && MAX(covered.y, clip_top) < inside.w && inside.y < MIN(covered.w, clip_bottom);
+                bool backdrop_has_changed = overlaps && base_ui__box_is_drawn(between);
+                reuses_blur = !backdrop_has_changed;
+            }
+
+            if (reuses_blur) {
+                V4 *area = &box_blurs[blurring_box].blur_area;
+                *area = (V4){ .x = MIN(area->x, blurred.x), .y = MIN(area->y, blurred.y), .z = MAX(area->z, blurred.z), .w = MAX(area->w, blurred.w) };
+                box_blurs[blurring_box].blur_radius = MAX(box_blurs[blurring_box].blur_radius, material->background_blur);
+                shared_blurs[box_index] = blurring_box;
+                box_blurs[box_index].blur_is_drawn = true;
+            } else {
+                box_blurs[box_index].blur_area = blurred;
+                box_blurs[box_index].blur_radius = material->background_blur;
+                box_blurs[box_index].blur_key = box_blurs[box_index].box_key;
+                blurring_box = box_index;
+                blurring_box_group = group;
+            }
+        }
+    }
+    for (int box_index = 0; box_index < draw_order_count; box_index += 1) if (box_blurs[box_index].blur_is_drawn) {
+        const Base_UI_Box_Blur *shared = &box_blurs[shared_blurs[box_index]];
+        box_blurs[box_index].blur_area = shared->blur_area;
+        box_blurs[box_index].blur_radius = shared->blur_radius;
+        box_blurs[box_index].blur_key = shared->blur_key;
+    }
+
+    Render_Group groups[BASE_UI__GROUP_CAPACITY] = {0};
+    u32 group_count = 0;
+    for (int draw_index = 0; draw_index <= draw_order_count; draw_index += 1) {
         ui_Box *box = draw_index < ui->draw_order_count ? ui->draw_order[draw_index] : 0;
-        while (group_count > 0 && (box == 0 || !base_ui__box_is_inside(box, groups[group_count - 1].box))) {
-            group_count -= 1;
-            GPU_Texture_Id outer_target = group_count > 0 ? groups[group_count - 1].texture : 0;
-            base_ui__composite_group(platform, groups[group_count].texture, outer_target, groups[group_count].opacity, true, (calc_V2){0}, whole_window);
-            platform->gpu_draw_target = outer_target;
+        bool ends_group = true;
+        for (u32 i = group_count; i > 0 && ends_group; i -= 1) {
+            Render_Group group = groups[i - 1];
+            ends_group = box == 0 || !base_ui__box_is_inside(box, group.box);
+            if (ends_group) {
+                group_count -= 1;
+                GPU_Texture_Id outer_target = group_count > 0 ? groups[group_count - 1].texture : 0;
+                GPU_Target_Area area = gpu_target_fit_to_commands(platform, group.texture, group.first_command_index);
+                base_ui__composite_group(platform, group.texture, outer_target, group.opacity, true, area, (V2){0});
+                platform->gpu_draw_target = outer_target;
+            }
         }
         if (box != 0) {
             bool starts_group = box->style.transparency > 0 && group_count < BASE_UI__GROUP_CAPACITY;
             if (starts_group) {
                 GPU_Texture_Id texture = base_ui__group_texture(platform, group_count);
-                gpu_copy(platform, platform->gpu_draw_target, texture, whole_window);
-                Render_Group group = { .box = box, .texture = texture, .opacity = 1.f - MIN(box->style.transparency, 1.f) };
+                Render_Group group = { .box = box, .first_command_index = platform->gpu.command_count, .texture = texture, .opacity = 1.f - MIN(box->style.transparency, 1.f) };
+                gpu_copy(platform, platform->gpu_draw_target, texture, whole_window, (V2){0});
                 groups[group_count] = group;
                 group_count += 1;
                 platform->gpu_draw_target = texture;
             }
-            base_ui__render_box(platform, box, box_blurs[draw_index], ui->scale);
+
+            Base_UI_Box_Blur blur = box_blurs[draw_index];
+            u32 fade_index = base_ui__look_fade_index(box);
+            bool draws_both_looks = fade_index < base_ui__look_fades.count && base_ui__box_is_drawn(box);
+            if (draws_both_looks) {
+                const Base_UI_Look_Fade *fade = &base_ui__look_fades.fades[fade_index];
+                ui_Flags state_flags = ui_Flag_HELD_LEFT | ui_Flag_HELD_OVER | ui_Flag_DISABLED_BUT_SWALLOWS_INPUT;
+                ui_Box previous_box = *box;
+                previous_box.flags = (box->flags & ~state_flags) | (fade->previous_flags & state_flags);
+                previous_box.style = fade->previous_style;
+                previous_box.style.border_radius = box->style.border_radius;
+                previous_box.style.fg_color = (fade->previous_style.fg_color & 0xffffff00u) | (box->style.fg_color & 0xffu);
+                previous_box.user_data = (box->user_data & ~base_ui__material_part_mask) | (fade->previous_user_data & base_ui__material_part_mask);
+
+                u64 first_command_index = platform->gpu.command_count;
+                GPU_Texture_Id target = platform->gpu_draw_target;
+                GPU_Texture_Id texture = base_ui__group_texture(platform, BASE_UI__GROUP_TEXTURE_LOOK_FADE);
+                gpu_copy(platform, target, texture, whole_window, (V2){0});
+                base_ui__render_box_look(platform, &previous_box, (Base_UI_Box_Blur){ .box_key = blur.box_key + 1 }, ui->scale);
+                platform->gpu_draw_target = texture;
+                base_ui__render_box_look(platform, box, blur, ui->scale);
+                platform->gpu_draw_target = target;
+                f32 look_fade = animate_get(&base_ui__animations, base_ui__look_fade_animation_id(box->key_hash), 1.f);
+                f32 opacity = CLAMP(look_fade, 0, 1.f);
+                GPU_Target_Area area = gpu_target_fit_to_commands(platform, texture, first_command_index);
+                base_ui__composite_group(platform, texture, target, opacity, true, area, (V2){0});
+            } else base_ui__render_box_look(platform, box, blur, ui->scale);
         }
     }
 
-    for (u32 z = 0; z < base_ui__zoomed_box_count; z += 1) {
+    for (u32 z = 0; z < zoomed_box_count; z += 1) {
         ui_Box *zoomed = base_ui__zoomed_boxes[z].box;
         zoomed->rectangle = base_ui__zoomed_boxes[z].laid_out_rectangle;
         zoomed->style.border_radius = base_ui__zoomed_boxes[z].laid_out_border_radius;
     }
 
+    GPU_Texture_Id snapshot = 0;
     Base_UI_Drag_Image *image = &base_ui__drag_image;
-    GPU_Texture_Id snapshot = base_ui__group_texture(platform, BASE_UI__GROUP_TEXTURE_DRAG_IMAGE);
+    bool snapshot_is_used = image->box_to_snapshot != 0 || image->is_shown;
+    if (snapshot_is_used) snapshot = base_ui__group_texture(platform, BASE_UI__GROUP_TEXTURE_DRAG_IMAGE);
     if (image->box_to_snapshot != 0) {
         ui_Box *snapshot_box = image->box_to_snapshot;
         int image_index = ui->draw_order_count;
         for (int i = ui->draw_order_count - 1; i >= 0; i -= 1) if (ui->draw_order[i] == snapshot_box) image_index = i;
+        u64 first_command_index = platform->gpu.command_count;
         gpu_clear(platform, snapshot, 0);
         platform->gpu_draw_target = snapshot;
-        for (int i = image_index; i < ui->draw_order_count && base_ui__box_is_inside(ui->draw_order[i], snapshot_box); i += 1) base_ui__render_box_look(platform, ui->draw_order[i], (Base_UI_Box_Blur){0}, ui->scale);
+        for (int i = image_index; i < draw_order_count && base_ui__box_is_inside(ui->draw_order[i], snapshot_box); i += 1) base_ui__render_box_look(platform, ui->draw_order[i], (Base_UI_Box_Blur){ .box_key = box_blurs[i].box_key + 2 }, ui->scale);
         platform->gpu_draw_target = 0;
+        image->snapshot_area = gpu_target_fit_to_commands(platform, snapshot, first_command_index);
         image->snapshot_position = snapshot_box->rectangle.position[image->axis];
         image->box_to_snapshot = 0;
     }
     if (image->is_shown) {
         f32 offset_along_axis = roundf((image->position - image->snapshot_position) * ui->scale);
-        calc_V2 offset = image->axis == ui_X ? (calc_V2){ .x = offset_along_axis } : (calc_V2){ .y = offset_along_axis };
+        V2 offset = image->axis == ui_X ? (V2){ .x = offset_along_axis } : (V2){ .y = offset_along_axis };
         f32 image_opacity = 0.7f;
-        base_ui__composite_group(platform, snapshot, 0, image_opacity, false, offset, whole_window);
+        base_ui__composite_group(platform, snapshot, 0, image_opacity, false, image->snapshot_area, offset);
     }
 
     ui_Rectangle rest = ui_rest_rectangle_after_drawing(ui);
     if (platform->mouse_position_is_read) rest = (ui_Rectangle){0};
-    platform->mouse_rest_rectangle = (calc_V4){
+    platform->mouse_rest_rectangle = (V4){
         .x = ui->scale * rest.position[ui_X],
         .y = ui->scale * rest.position[ui_Y],
         .z = ui->scale * (rest.position[ui_X] + rest.size[ui_X]),
@@ -9777,7 +10256,7 @@ static void base_ui_render(ui_State *ui) {
     if (ui->frame_requested_seconds != 0.0) base_platform_request_frame_at(platform, platform->frame.timestamp_at_frame_start + (ui->frame_requested_seconds - ui->seconds));
 }
 
-static u64 base_ui_gradient_user_data(int axis, u32 end_color) {
+static u64 base_ui_gradient_user_data(ui_Axis axis, u32 end_color) {
     return (u64)Base_UI_Draw_GRADIENT | ((u64)axis << 8) | ((u64)end_color << 32);
 }
 
@@ -9799,10 +10278,10 @@ static u64 base_ui_icon_user_data(Icon_Id icon, f32 turns, bool embossed) {
 
 static ui_Text_Measurement base_ui_measure_text(ui_State *ui, const char *string, ui_Style style, f32 wrap_width) {
     String text = { .data = string, .count = cstring_length(string) };
-    Platform *platform = ui->user_data;
     f32 scale = ui->scale;
+    Platform *platform = ui->user_data;
     String font_file = style.font_italic ? platform->font_file_italic : platform->font_file;
-    Text_Measurement measurement = base_gpu_draw_or_measure_text(platform, font_file, text, (calc_V2){0}, style.font_size * scale, style.font_weight, style.font_size, (Text_Flags)style.text_flags, wrap_width * scale, 0, (Rectangle_Clip){0});
+    Text_Measurement measurement = base_gpu_draw_or_measure_text(platform, font_file, text, (V2){0}, style.font_size * scale, style.font_weight, style.font_size, (Text_Flags)style.text_flags, wrap_width * scale, 0, (Rectangle_Clip){0});
     ui_Text_Measurement result = {
         .size = { [ui_X] = measurement.size.x / scale, [ui_Y] = measurement.size.y / scale },
         .ascent = measurement.ascent / scale,

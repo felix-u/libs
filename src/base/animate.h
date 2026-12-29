@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-23
+// https://github.com/felix-u 2026-12-27
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(ANIMATE_H)
@@ -127,7 +127,6 @@ ANIMATE_FUNCTION void animate_update_all(animate_State *state, float delta_time_
         animate_Animation *animation = &state->animations[i];
         animate_Curve curve = animation->curve;
         float displacement = animation->value - animation->target;
-        float velocity = animation->velocity;
         float next_displacement = 0;
         float next_velocity = 0;
         float response_seconds = 0;
@@ -143,25 +142,25 @@ ANIMATE_FUNCTION void animate_update_all(animate_State *state, float delta_time_
                 ANIMATE_ASSERT(curve.spring_duration_seconds > 0);
                 ANIMATE_ASSERT(-1.f < curve.spring_bounce && curve.spring_bounce < 1.f);
                 float natural_frequency = 2.f * ANIMATE__PI / curve.spring_duration_seconds;
-                float damping_ratio = curve.spring_bounce >= 0 ? 1.f - curve.spring_bounce : 1.f / (1.f + curve.spring_bounce);
-                float decay_rate = damping_ratio * natural_frequency;
                 response_seconds = 1.f / natural_frequency;
 
+                float damping_ratio = curve.spring_bounce >= 0 ? 1.f - curve.spring_bounce : 1.f / (1.f + curve.spring_bounce);
+                float decay_rate = damping_ratio * natural_frequency;
                 float critical_damping_tolerance = 1e-4f;
                 _Bool is_underdamped = damping_ratio < 1.f - critical_damping_tolerance;
-                _Bool is_overdamped = damping_ratio > 1.f + critical_damping_tolerance;
-                _Bool is_critically_damped = !is_underdamped && !is_overdamped;
-
+                float velocity = animation->velocity;
                 if (is_underdamped) {
-                    float damped_frequency = natural_frequency * ANIMATE_SQRTF(1.f - damping_ratio * damping_ratio);
                     float decay = ANIMATE_EXPF(-decay_rate * t);
+                    float damped_frequency = natural_frequency * ANIMATE_SQRTF(1.f - damping_ratio * damping_ratio);
                     float cosine = ANIMATE_COSF(damped_frequency * t);
                     float sine = ANIMATE_SINF(damped_frequency * t);
                     float displacement_sine_amount = (velocity + decay_rate * displacement) / damped_frequency;
-                    float velocity_sine_amount = (natural_frequency * natural_frequency * displacement + decay_rate * velocity) / damped_frequency;
                     next_displacement = decay * (displacement * cosine + displacement_sine_amount * sine);
+                    float velocity_sine_amount = (natural_frequency * natural_frequency * displacement + decay_rate * velocity) / damped_frequency;
                     next_velocity = decay * (velocity * cosine - velocity_sine_amount * sine);
                 }
+                _Bool is_overdamped = damping_ratio > 1.f + critical_damping_tolerance;
+                _Bool is_critically_damped = !is_underdamped && !is_overdamped;
                 if (is_critically_damped) {
                     float decay = ANIMATE_EXPF(-natural_frequency * t);
                     float slope = velocity + natural_frequency * displacement;
@@ -180,14 +179,14 @@ ANIMATE_FUNCTION void animate_update_all(animate_State *state, float delta_time_
                     next_velocity = slow_rate * slow_amount * slow_decay + fast_rate * fast_amount * fast_decay;
                 }
             } break;
-            default: ANIMATE_ASSERT(0 && "unknown animate_Kind"); break;
+            default: ANIMATE_ASSERT(0 && "unreachable"); break;
         }
 
         animation->value = animation->target + next_displacement;
         animation->velocity = next_velocity;
 
-        float distance = next_displacement < 0 ? -next_displacement : next_displacement;
         float speed = next_velocity < 0 ? -next_velocity : next_velocity;
+        float distance = next_displacement < 0 ? -next_displacement : next_displacement;
         _Bool is_settled = distance <= curve.settle_distance;
         is_settled = is_settled && (speed * response_seconds <= curve.settle_distance);
         if (is_settled) {

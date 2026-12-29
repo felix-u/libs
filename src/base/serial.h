@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-04-21
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(SERIAL_H)
@@ -71,7 +71,6 @@ SERIAL_FUNCTION serial_Value serial_read(serial_Reader *r) {
     if (r->cursor < r->data_size) {
         v.type = (serial_Type)r->data[r->cursor++];
         switch (v.type) {
-            case serial_Type_ERROR: break;
             case serial_Type_END: {
                 r->depth -= 1;
                 ok = r->depth >= 0;
@@ -145,16 +144,17 @@ SERIAL_FUNCTION void serial_write(serial_Writer *w, serial_Value v) {
             serial__write(w, "", 1);
         } break;
         case serial_Type_OBJECT: case serial_Type_ARRAY: case serial_Type_END: break;
-        default: SERIAL_ASSERT(0 && "unreachable");
+        case serial_Type_ERROR: default: SERIAL_ASSERT(0 && "unreachable");
     }
 }
 
 SERIAL_FUNCTION void serial_write_cstring(serial_Writer *w, const char *cstring) {
+    enum { STRING_LENGTH_MAX = 0x7fffffff };
     serial_Value v = {
         .type = serial_Type_STRING,
         .string = cstring,
     };
-    while (cstring[v.string_length] != 0) v.string_length += 1;
+    while (v.string_length < STRING_LENGTH_MAX && cstring[v.string_length] != 0) v.string_length += 1;
     serial_write(w, v);
 }
 

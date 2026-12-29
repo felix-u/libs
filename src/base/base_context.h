@@ -111,6 +111,9 @@
 #ifndef BUILD_DEBUG
     #define BUILD_DEBUG 0
 #endif
+#ifndef BUILD_HAS_METAPROGRAM
+    #define BUILD_HAS_METAPROGRAM 0
+#endif
 
 #define WINDOWS_SUBSYSTEM_WINDOWS (1 << 0)
 #define WINDOWS_SUBSYSTEM_CONSOLE (1 << 1)

@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-23
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(CALC_H)
@@ -270,14 +270,14 @@ CALC_FUNCTION float calc_atanf(float x) {
 CALC_FUNCTION double calc_ceil(double x) {
     CALC_ASSERT((double)CALC__I64_MIN <= x && x <= (double)CALC__I64_MAX);
     long long as_i64 = (long long)x;
-    double result = (double)((double)as_i64 + (double)(x > (double)as_i64));
+    double result = (double)as_i64 + (double)(x > (double)as_i64);
     return result;
 }
 
 CALC_FUNCTION float calc_ceilf(float x) {
     CALC_ASSERT((float)CALC__I64_MIN <= x && x <= (float)CALC__I64_MAX);
     long long as_i64 = (long long)x;
-    float result = (float)((float)as_i64 + (float)(x > (float)as_i64));
+    float result = (float)as_i64 + (float)(x > (float)as_i64);
     return result;
 }
 
@@ -328,15 +328,16 @@ CALC_FUNCTION float calc_expf(float x) {
 CALC_FUNCTION unsigned short calc_f16_bits_from_f32(float value) {
     union { float floating; unsigned bits; } value_bits = { .floating = value };
     unsigned bits = value_bits.bits;
-    unsigned sign = (bits >> 16) & 0x8000;
     int exponent = (int)((bits >> 23) & 0xff) - 127 + 15;
-    unsigned mantissa = bits & 0x7fffff;
+    unsigned sign = (bits >> 16) & 0x8000;
     unsigned short half = (unsigned short)sign;
     if (exponent > 0) {
         CALC_ASSERT(exponent < 31);
+        unsigned mantissa = bits & 0x7fffff;
         unsigned half_mantissa = mantissa >> 13;
         unsigned remainder = mantissa & 0x1fff;
-        _Bool rounds_up = remainder > 0x1000 || (remainder == 0x1000 && (half_mantissa & 1));
+        _Bool is_tie_above_odd = remainder == 0x1000 && (half_mantissa & 1);
+        _Bool rounds_up = remainder > 0x1000 || is_tie_above_odd;
         unsigned rounded = (((unsigned)exponent << 10) | half_mantissa) + rounds_up;
         CALC_ASSERT(rounded < 0x7c00);
         half = (unsigned short)(sign | rounded);
@@ -350,11 +351,13 @@ CALC_FUNCTION _Bool calc_f32_difference_within_margin(float a, float b, float ma
 }
 
 CALC_FUNCTION float calc_f32_from_f16_bits(unsigned short half) {
-    unsigned sign = (unsigned)(half & 0x8000) << 16;
     unsigned exponent = ((unsigned)half >> 10) & 0x1f;
-    unsigned mantissa = (unsigned)half & 0x3ff;
+    unsigned sign = (unsigned)(half & 0x8000) << 16;
     union { unsigned bits; float floating; } value = { .bits = sign };
-    if (exponent != 0) value.bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+    if (exponent != 0) {
+        unsigned mantissa = (unsigned)half & 0x3ff;
+        value.bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+    }
     return value.floating;
 }
 
@@ -371,14 +374,14 @@ CALC_FUNCTION float calc_f32_stable_lerp(float a, float b, float k, float delta_
 CALC_FUNCTION double calc_floor(double x) {
     CALC_ASSERT((double)CALC__I64_MIN <= x && x <= (double)CALC__I64_MAX);
     long long as_i64 = (long long)x;
-    double result = (double)((double)as_i64 - (double)(x < (double)as_i64));
+    double result = (double)as_i64 - (double)(x < (double)as_i64);
     return result;
 }
 
 CALC_FUNCTION float calc_floorf(float x) {
     CALC_ASSERT((float)CALC__I64_MIN <= x && x <= (float)CALC__I64_MAX);
     long long as_i64 = (long long)x;
-    float result = (float)((float)as_i64 - (float)(x < (float)as_i64));
+    float result = (float)as_i64 - (float)(x < (float)as_i64);
     return result;
 }
 
@@ -462,9 +465,8 @@ CALC_FUNCTION calc_M3 calc_m3_inverse(calc_M3 m) {
 
 CALC_FUNCTION calc_M3 calc_m3_model_column_major(calc_V2 scale, float radians, calc_V2 pivot, calc_V2 post_translation) {
     float cos_value = CALC_COSF(radians);
-    float sin_value = CALC_SINF(radians);
-
     float a = cos_value * scale.x;
+    float sin_value = CALC_SINF(radians);
     float b = sin_value * scale.x;
     float c = -sin_value * scale.y;
     float d = cos_value * scale.y;
@@ -693,16 +695,19 @@ CALC_FUNCTION calc_M4 calc_m4_transpose(calc_M4 m) {
 }
 
 CALC_FUNCTION double calc_pow(double x, double e) {
-    union { unsigned long long bits; double floating; } infinity = { .bits = 0x7ff0000000000000 }, not_a_number = { .bits = 0x7ff8000000000000 };
+    typedef union {
+        unsigned long long bits;
+        double floating;
+    } Double_Bits;
+
+    if (e == 0.0) return 1;
+    Double_Bits infinity = { .bits = 0x7ff0000000000000 };
+    if (x == 0.0) return e > 0 ? 0 : infinity.floating;
     double two_to_53 = 9007199254740992.0;
     double e_magnitude = e < 0 ? -e : e;
     _Bool e_is_exact_in_i64 = e_magnitude < two_to_53;
     _Bool e_is_integer = !e_is_exact_in_i64 || e - (double)(long long)e == 0.0;
-    _Bool e_is_odd = e_is_exact_in_i64 && ((long long)e & 1);
-
-    if (e == 0.0) return 1;
-    if (x == 0.0) return e > 0 ? 0 : infinity.floating;
-    if (x < 0 && !e_is_integer) return not_a_number.floating;
+    if (x < 0 && !e_is_integer) return (Double_Bits){ .bits = 0x7ff8000000000000 }.floating;
 
     double result = 0;
     _Bool result_is_known = 0;
@@ -713,8 +718,8 @@ CALC_FUNCTION double calc_pow(double x, double e) {
             base *= base;
         }
         if (e < 0) power = 1 / power;
-        _Bool power_is_finite = power - power == 0.0;
         result = power;
+        _Bool power_is_finite = power - power == 0.0;
         result_is_known = power_is_finite && power != 0.0;
     }
 
@@ -746,21 +751,22 @@ CALC_FUNCTION double calc_pow(double x, double e) {
         atanh_series = atanh_series * s2 + 1.0/5;
         atanh_series = atanh_series * s2 + 1.0/3;
         atanh_series = atanh_series * s2 + 1;
-        double ln2_high = 6.93147180369123816490e-01, ln2_low = 1.90821492927058770002e-10;
+        double ln2_high = 6.93147180369123816490e-01;
         double ln_x_high = (double)exponent * ln2_high;
-        double ln_x_low = 2 * s * atanh_series + (double)exponent * ln2_low;
         double y_high = e * ln_x_high;
+        double ln2_low = 1.90821492927058770002e-10;
+        double ln_x_low = 2 * s * atanh_series + (double)exponent * ln2_low;
         double y_low = e * ln_x_low;
         if (exponent != 0 && e_magnitude < 1e300) {
             double veltkamp_split = 134217729.0;
-            double e_scaled = e * veltkamp_split;
-            double e_part_high = e_scaled - (e_scaled - e);
-            double e_part_low = e - e_part_high;
             double ln_x_scaled = ln_x_high * veltkamp_split;
             double ln_x_part_high = ln_x_scaled - (ln_x_scaled - ln_x_high);
             double ln_x_part_low = ln_x_high - ln_x_part_high;
+            double e_scaled = e * veltkamp_split;
+            double e_part_high = e_scaled - (e_scaled - e);
             double y_high_error = e_part_high * ln_x_part_high - y_high;
             y_high_error += e_part_high * ln_x_part_low;
+            double e_part_low = e - e_part_high;
             y_high_error += e_part_low * ln_x_part_high;
             y_high_error += e_part_low * ln_x_part_low;
             y_low += y_high_error;
@@ -794,6 +800,7 @@ CALC_FUNCTION double calc_pow(double x, double e) {
             result = exp_r * scale_first.floating * scale_second.floating;
         }
 
+        _Bool e_is_odd = e_is_exact_in_i64 && ((long long)e & 1);
         if (x < 0 && e_is_odd) result = -result;
     }
     return result;

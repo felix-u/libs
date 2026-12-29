@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-15
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(UTF_H)
@@ -35,11 +35,10 @@ UTF_FUNCTION utf_Conversion utf16_from_utf8(unsigned short *destination, size_t 
     utf_Conversion conversion = {0};
 
     _Bool destination_has_room = 1;
-    while (destination_has_room && conversion.source_units_converted < source_count) {
+    for (size_t round = 0; round < source_count && destination_has_room && conversion.source_units_converted < source_count; round += 1) {
+        size_t sequence_length = 1;
         size_t start = conversion.source_units_converted;
         unsigned char leading = bytes[start];
-
-        size_t sequence_length = 1;
         unsigned codepoint = leading;
         unsigned char second_min = 0x80, second_max = 0xbf;
         if (0xc2 <= leading && leading <= 0xdf) {
@@ -58,10 +57,10 @@ UTF_FUNCTION utf_Conversion utf16_from_utf8(unsigned short *destination, size_t 
 
         _Bool is_valid = leading < 0x80 || sequence_length > 1;
         size_t valid_length = 1;
-        while (is_valid && valid_length < sequence_length) {
-            size_t index = start + valid_length;
-            unsigned char min = valid_length == 1 ? second_min : 0x80;
-            unsigned char max = valid_length == 1 ? second_max : 0xbf;
+        for (size_t i = 1; is_valid && i < sequence_length; i += 1) {
+            size_t index = start + i;
+            unsigned char min = i == 1 ? second_min : 0x80;
+            unsigned char max = i == 1 ? second_max : 0xbf;
             is_valid = index < source_count && min <= bytes[index] && bytes[index] <= max;
             if (is_valid) {
                 codepoint = (codepoint << 6) | (bytes[index] & 0x3f);
@@ -92,11 +91,11 @@ UTF_FUNCTION utf_Conversion utf8_from_utf16(char *destination, size_t destinatio
     utf_Conversion conversion = {0};
 
     _Bool destination_has_room = 1;
-    while (destination_has_room && conversion.source_units_converted < source_count) {
-        size_t start = conversion.source_units_converted;
-        unsigned codepoint = source[start];
+    for (size_t round = 0; round < source_count && destination_has_room && conversion.source_units_converted < source_count; round += 1) {
         size_t unit_count = 1;
 
+        size_t start = conversion.source_units_converted;
+        unsigned codepoint = source[start];
         _Bool is_high_surrogate = 0xd800 <= codepoint && codepoint <= 0xdbff;
         _Bool has_low_surrogate = start + 1 < source_count && 0xdc00 <= source[start + 1] && source[start + 1] <= 0xdfff;
         if (is_high_surrogate && has_low_surrogate) {

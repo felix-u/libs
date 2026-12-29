@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-22
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(FS_H)
@@ -6,22 +6,28 @@
 
 
 #if defined(__wasm__) || defined(__wasm32__)
-    #define FS_OS_WASM
+    #define FS_OS_POSIX   0
+    #define FS_OS_WASM    1
+    #define FS_OS_WINDOWS 0
 #elif defined(_WIN32)
-    #define FS_OS_WINDOWS
+    #define FS_OS_POSIX   0
+    #define FS_OS_WASM    0
+    #define FS_OS_WINDOWS 1
 #else
     // NOTE(felix): it may be good to distinguish between non-Windows OSes
-    #define FS_OS_POSIX
+    #define FS_OS_POSIX   1
+    #define FS_OS_WASM    0
+    #define FS_OS_WINDOWS 0
 #endif
 
-#if !defined(FS_NO_SYSTEM_INCLUDE) && defined(FS_OS_POSIX)
+#if !defined(FS_NO_SYSTEM_INCLUDE) && FS_OS_POSIX
     #include <stdio.h>
 #endif
 
 typedef struct {
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
         void *handle;
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
         FILE *handle;
     #else
         void *handle;
@@ -56,7 +62,7 @@ typedef struct {
     fs_Folder_Iterator_Flags flags;
     _Bool had_error;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
         void *handles[FS_FOLDER_ITERATOR_MAX_DEPTH];
         unsigned path_lengths[FS_FOLDER_ITERATOR_MAX_DEPTH];
         unsigned open_folder_count;
@@ -106,19 +112,19 @@ FS_FUNCTION _Bool              fs_rename(const char *old_path, const char *new_p
 #endif
 
 #if !defined(FS_NO_SYSTEM_INCLUDE)
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
         #if defined(_MSC_VER)
             #pragma comment(lib, "Ntdll.lib")
         #endif
         #include <windows.h>
         #include <winternl.h>
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
         #include <stdio.h>
         #include <stdlib.h>
     #endif
 #endif
 
-#if defined(FS_OS_WINDOWS)
+#if FS_OS_WINDOWS
     typedef struct {
         long long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
         unsigned long FileAttributes;
@@ -159,25 +165,25 @@ FS_FUNCTION _Bool              fs_rename(const char *old_path, const char *new_p
     unsigned long RtlGetFullPathName_U(const unsigned short *FileName, unsigned long BufferLength, unsigned short *Buffer, unsigned short **FilePart);
 #endif
 
-#if defined(FS_OS_WINDOWS)
+#if FS_OS_WINDOWS
     #define FS_PATH_SEPARATOR '\\'
 #else
     #define FS_PATH_SEPARATOR '/'
 #endif
 
 typedef enum {
-    fs__Nt_Access_FILE_LIST_DIRECTORY  = 0x00000001,
-    fs__Nt_Access_SYMBOLIC_LINK_QUERY  = 0x00000001,
-    fs__Nt_Access_DELETE               = 0x00010000,
-    fs__Nt_Access_SYNCHRONIZE          = 0x00100000,
-    fs__Nt_Access_FILE_GENERIC_READ    = 0x00120089,
-    fs__Nt_Access_FILE_GENERIC_WRITE   = 0x00120116,
+    fs__Nt_Access_FILE_LIST_DIRECTORY  = 1 <<  0,
+    fs__Nt_Access_SYMBOLIC_LINK_QUERY  = 1 <<  0,
+    fs__Nt_Access_DELETE               = 1 << 16,
+    fs__Nt_Access_SYNCHRONIZE          = 1 << 20,
+    fs__Nt_Access_FILE_GENERIC_READ    = 1 << 0 | 1 << 3 | 1 << 7 | 1 << 17 | fs__Nt_Access_SYNCHRONIZE,
+    fs__Nt_Access_FILE_GENERIC_WRITE   = 1 << 1 | 1 << 2 | 1 << 4 | 1 << 8 | 1 << 17 | fs__Nt_Access_SYNCHRONIZE,
 } fs__Nt_Access;
 
 typedef enum {
-    fs__Nt_Share_READ   = 0x1,
-    fs__Nt_Share_WRITE  = 0x2,
-    fs__Nt_Share_DELETE = 0x4,
+    fs__Nt_Share_READ   = 1 <<  0,
+    fs__Nt_Share_WRITE  = 1 <<  1,
+    fs__Nt_Share_DELETE = 1 <<  2,
 } fs__Nt_Share;
 
 typedef enum {
@@ -187,10 +193,10 @@ typedef enum {
 } fs__Nt_Disposition;
 
 typedef enum {
-    fs__Nt_Create_Option_DIRECTORY_FILE           = 0x0001,
-    fs__Nt_Create_Option_SYNCHRONOUS_IO_NONALERT  = 0x0020,
-    fs__Nt_Create_Option_NON_DIRECTORY_FILE       = 0x0040,
-    fs__Nt_Create_Option_DELETE_ON_CLOSE          = 0x1000,
+    fs__Nt_Create_Option_DIRECTORY_FILE           = 1 <<  0,
+    fs__Nt_Create_Option_SYNCHRONOUS_IO_NONALERT  = 1 <<  5,
+    fs__Nt_Create_Option_NON_DIRECTORY_FILE       = 1 <<  6,
+    fs__Nt_Create_Option_DELETE_ON_CLOSE          = 1 << 12,
 } fs__Nt_Create_Option;
 
 typedef enum {
@@ -203,8 +209,9 @@ typedef enum {
 } fs__Nt_Information_Class;
 
 #define FS__NT_PATH_CAPACITY 32768 // UTF16 units
+#define FS__PATH_SIZE_MAX (FS__NT_PATH_CAPACITY * 4)
 
-#if defined(FS_OS_WINDOWS)
+#if FS_OS_WINDOWS
     typedef union {
         FILE_NAME_INFORMATION file_name;
         OBJECT_NAME_INFORMATION object_name;
@@ -223,16 +230,20 @@ typedef enum {
     } fs__Path_Storage;
 #endif
 
-// NOTE(felix): WTF8 conversions: an unpaired UTF16 surrogate, which Windows allows in file names, becomes the corresponding 3-byte sequence and converts back.
-static _Bool fs__utf16_from_utf8(unsigned short *destination, unsigned destination_capacity, unsigned *destination_count, const char *source, unsigned source_count) {
-    _Bool ok = 1;
-    const unsigned char *bytes = (const unsigned char *)source;
-    unsigned read = 0;
-    unsigned written = 0;
+static _Bool fs__nt_path_from_path(fs__Path_Storage *path_storage, const char *path, UNICODE_STRING *result) {
+    unsigned path_size = 0;
+    while (path_size < FS__PATH_SIZE_MAX && path[path_size] != 0) path_size += 1;
 
-    while (ok && read < source_count) {
-        unsigned char leading = bytes[read];
+    // NOTE(felix): WTF8 conversions: an unpaired UTF16 surrogate, which Windows allows in file names, becomes the corresponding 3-byte sequence and converts back.
+    _Bool converted = 1;
+    const unsigned char *bytes = (const unsigned char *)path;
+    unsigned read = 0;
+    unsigned wide_path_count = 0;
+
+    unsigned short *wide_path = path_storage->paths.wide_path;
+    for (unsigned character_number = 0; character_number < path_size && converted && read < path_size; character_number += 1) {
         unsigned sequence_length = 1;
+        unsigned char leading = bytes[read];
         unsigned codepoint = leading;
         unsigned char second_min = 0x80;
         unsigned char second_max = 0xbf;
@@ -251,50 +262,35 @@ static _Bool fs__utf16_from_utf8(unsigned short *destination, unsigned destinati
             if (leading == 0xf4) second_max = 0x8f;
         }
 
-        ok = leading < 0x80 || sequence_length > 1;
-        ok = ok && read + sequence_length <= source_count;
+        converted = leading < 0x80 || sequence_length > 1;
+        converted = converted && read + sequence_length <= path_size;
 
-        for (unsigned i = 1; ok && i < sequence_length; i += 1) {
+        for (unsigned i = 1; converted && i < sequence_length; i += 1) {
             unsigned char min = i == 1 ? second_min : 0x80;
             unsigned char max = i == 1 ? second_max : 0xbf;
             unsigned char continuation = bytes[read + i];
 
-            ok = min <= continuation && continuation <= max;
+            converted = min <= continuation && continuation <= max;
             codepoint = (codepoint << 6) | (continuation & 0x3f);
         }
 
         unsigned unit_count = codepoint >= 0x10000 ? 2 : 1;
-        ok = ok && written + unit_count <= destination_capacity;
-        if (ok) {
+        converted = converted && wide_path_count + unit_count <= FS__NT_PATH_CAPACITY - 1;
+        if (converted) {
             if (unit_count == 2) {
                 unsigned offset = codepoint - 0x10000;
-                destination[written] = (unsigned short)(0xd800 | (offset >> 10));
-                destination[written + 1] = (unsigned short)(0xdc00 | (offset & 0x3ff));
-            } else destination[written] = (unsigned short)codepoint;
+                wide_path[wide_path_count] = (unsigned short)(0xd800 | (offset >> 10));
+                wide_path[wide_path_count + 1] = (unsigned short)(0xdc00 | (offset & 0x3ff));
+            } else wide_path[wide_path_count] = (unsigned short)codepoint;
 
-            written += unit_count;
+            wide_path_count += unit_count;
             read += sequence_length;
         }
     }
-
-    *destination_count = written;
-    return ok;
-}
-
-// Converts a UTF8 path, whether absolute or relative, to an NT path such as \??\C:\folder.
-static _Bool fs__nt_path_from_path(fs__Path_Storage *path_storage, const char *path, UNICODE_STRING *result) {
-    _Bool ok = 0;
-    unsigned short *wide_path = path_storage->paths.wide_path;
-    unsigned short *nt_path = path_storage->paths.nt_path;
-
-    unsigned path_size = 0;
-    while (path[path_size] != 0) path_size += 1;
-
-    unsigned wide_path_count = 0;
-    _Bool converted = fs__utf16_from_utf8(wide_path, FS__NT_PATH_CAPACITY - 1, &wide_path_count, path, path_size);
     wide_path[wide_path_count] = 0;
 
     unsigned full_path_index = 6;
+    unsigned short *nt_path = path_storage->paths.nt_path;
     unsigned short *full_path = nt_path + full_path_index;
     unsigned full_path_capacity = (FS__NT_PATH_CAPACITY - full_path_index) * 2;
     unsigned full_path_size = converted ? RtlGetFullPathName_U(wide_path, full_path_capacity, full_path, 0) : 0;
@@ -304,7 +300,8 @@ static _Bool fs__nt_path_from_path(fs__Path_Storage *path_storage, const char *p
     unsigned short *start = 0;
     unsigned long long nt_path_size = 0;
     if (full_path_fits) {
-        _Bool is_device_path = full_path[0] == '\\' && full_path[1] == '\\' && (full_path[2] == '?' || full_path[2] == '.') && full_path[3] == '\\';
+        _Bool has_device_mark = full_path[2] == '?' || full_path[2] == '.';
+        _Bool is_device_path = full_path[0] == '\\' && full_path[1] == '\\' && has_device_mark && full_path[3] == '\\';
         _Bool is_unc_path = !is_device_path && full_path[0] == '\\' && full_path[1] == '\\';
 
         if (is_device_path) {
@@ -325,6 +322,7 @@ static _Bool fs__nt_path_from_path(fs__Path_Storage *path_storage, const char *p
         fits_unicode_string = nt_path_size <= 0xfffe;
     }
 
+    _Bool ok = 0;
     if (fits_unicode_string) {
         result->Buffer = start;
         result->Length = (unsigned short)nt_path_size;
@@ -345,15 +343,15 @@ static OBJECT_ATTRIBUTES fs__object_attributes(UNICODE_STRING *name) {
     return attributes;
 }
 
-static void *fs__nt_create_file(fs__Path_Storage *path_storage, const char *path, unsigned desired_access, unsigned share_access, unsigned create_disposition, unsigned create_options) {
+static void *fs__nt_create_file(fs__Path_Storage *path_storage, const char *path, fs__Nt_Access desired_access, fs__Nt_Share share_access, fs__Nt_Disposition create_disposition, fs__Nt_Create_Option create_options) {
     void *handle = 0;
     UNICODE_STRING name = {0};
 
     if (fs__nt_path_from_path(path_storage, path, &name)) {
         OBJECT_ATTRIBUTES attributes = fs__object_attributes(&name);
-        IO_STATUS_BLOCK status_block = {0};
         enum { FS__FILE_ATTRIBUTE_NORMAL = 0x80 };
-        int status = NtCreateFile(&handle, desired_access, &attributes, &status_block, 0, FS__FILE_ATTRIBUTE_NORMAL, share_access, create_disposition, create_options | fs__Nt_Create_Option_SYNCHRONOUS_IO_NONALERT, 0, 0);
+        IO_STATUS_BLOCK status_block = {0};
+        int status = NtCreateFile(&handle, (unsigned)desired_access, &attributes, &status_block, 0, FS__FILE_ATTRIBUTE_NORMAL, (unsigned)share_access, (unsigned)create_disposition, (unsigned)(create_options | fs__Nt_Create_Option_SYNCHRONOUS_IO_NONALERT), 0, 0);
         if (status < 0) handle = 0;
     }
 
@@ -363,9 +361,9 @@ static void *fs__nt_create_file(fs__Path_Storage *path_storage, const char *path
 static void *fs__nt_open(fs__Path_Storage *path_storage, const char *path, fs_File_Flags flags) {
     _Bool read = !!(flags & fs_File_Flag_READ);
     _Bool write = !!(flags & fs_File_Flag_WRITE);
-    unsigned desired_access = (read ? fs__Nt_Access_FILE_GENERIC_READ : 0) | (write ? fs__Nt_Access_FILE_GENERIC_WRITE : 0);
-    unsigned create_disposition = read ? fs__Nt_Disposition_OPEN : fs__Nt_Disposition_OVERWRITE_IF;
-    unsigned create_options = write * fs__Nt_Create_Option_NON_DIRECTORY_FILE;
+    fs__Nt_Access desired_access = (read ? fs__Nt_Access_FILE_GENERIC_READ : 0) | (write ? fs__Nt_Access_FILE_GENERIC_WRITE : 0);
+    fs__Nt_Disposition create_disposition = read ? fs__Nt_Disposition_OPEN : fs__Nt_Disposition_OVERWRITE_IF;
+    fs__Nt_Create_Option create_options = write ? fs__Nt_Create_Option_NON_DIRECTORY_FILE : 0;
     return fs__nt_create_file(path_storage, path, desired_access, fs__Nt_Share_READ | fs__Nt_Share_DELETE, create_disposition, create_options);
 }
 
@@ -375,9 +373,9 @@ static _Bool fs__utf8_from_utf16(char *destination, unsigned long long destinati
     unsigned read = 0;
     unsigned long long written = 0;
 
-    while (ok && read < source_count) {
-        unsigned codepoint = source[read];
+    for (unsigned character_number = 0; character_number < source_count && ok && read < source_count; character_number += 1) {
         unsigned unit_count = 1;
+        unsigned codepoint = source[read];
         _Bool is_high_surrogate = 0xd800 <= codepoint && codepoint <= 0xdbff;
         _Bool has_low_surrogate = read + 1 < source_count && 0xdc00 <= source[read + 1] && source[read + 1] <= 0xdfff;
         if (is_high_surrogate && has_low_surrogate) {
@@ -421,7 +419,7 @@ FS_FUNCTION _Bool fs_absolute_path(const char *path, char *buffer, unsigned long
     FS_ASSERT(buffer_size > 0);
     _Bool ok = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
         void *file = fs__nt_open(&path_storage, path, fs_File_Flag_READ);
@@ -430,11 +428,11 @@ FS_FUNCTION _Bool fs_absolute_path(const char *path, char *buffer, unsigned long
             IO_STATUS_BLOCK status_block = {0};
 
             FILE_NAME_INFORMATION *normalised_name = &path_storage.names.normalised_name.file_name;
-            int normalised_status = NtQueryInformationFile(file, &status_block, normalised_name, name_storage_size, fs__Nt_Information_Class_FILE_NORMALIZED_NAME);
-            if (normalised_status < 0) normalised_status = NtQueryInformationFile(file, &status_block, normalised_name, name_storage_size, fs__Nt_Information_Class_FILE_NAME);
+            int normalised_status = NtQueryInformationFile(file, &status_block, normalised_name, name_storage_size, (int)fs__Nt_Information_Class_FILE_NORMALIZED_NAME);
+            if (normalised_status < 0) normalised_status = NtQueryInformationFile(file, &status_block, normalised_name, name_storage_size, (int)fs__Nt_Information_Class_FILE_NAME);
 
             FILE_NAME_INFORMATION *opened_name = &path_storage.names.object_name.file_name;
-            int opened_status = NtQueryInformationFile(file, &status_block, opened_name, name_storage_size, fs__Nt_Information_Class_FILE_NAME);
+            int opened_status = NtQueryInformationFile(file, &status_block, opened_name, name_storage_size, (int)fs__Nt_Information_Class_FILE_NAME);
             unsigned opened_name_size = opened_name->FileNameLength;
 
             OBJECT_NAME_INFORMATION *object_name = &path_storage.names.object_name.object_name;
@@ -442,26 +440,24 @@ FS_FUNCTION _Bool fs_absolute_path(const char *path, char *buffer, unsigned long
 
             _Bool have_names = normalised_status >= 0 && object_status >= 0 && object_name->Name.Length >= opened_name_size;
             if (have_names) {
-                unsigned short *device = object_name->Name.Buffer;
+                const char network_device[] = "\\Device\\Mup";
                 unsigned device_size = object_name->Name.Length - opened_name_size;
+                _Bool is_network_device = device_size == (sizeof network_device - 1) * 2;
+                unsigned short *device = object_name->Name.Buffer;
+                for (unsigned i = 0; is_network_device && i < sizeof network_device - 1; i += 1) is_network_device = device[i] == (unsigned short)network_device[i];
 
                 char prefix[2] = {0};
                 unsigned prefix_size = 0;
-
-                const char network_device[] = "\\Device\\Mup";
-                _Bool is_network_device = device_size == (sizeof network_device - 1) * 2;
-                for (unsigned i = 0; is_network_device && i < sizeof network_device - 1; i += 1) is_network_device = device[i] == (unsigned short)network_device[i];
-
                 if (is_network_device) {
                     prefix[0] = '\\';
                     prefix_size = 1;
-                } else for (char letter = 'A'; letter <= 'Z' && prefix_size == 0; letter += 1) {
-                    unsigned short link_path[] = { '\\', '?', '?', '\\', (unsigned short)letter, ':' };
+                } else for (unsigned short letter = 'A'; letter <= 'Z' && prefix_size == 0; letter += 1) {
+                    unsigned short link_path[] = { '\\', '?', '?', '\\', letter, ':' };
                     UNICODE_STRING link_name = { .Length = sizeof link_path, .MaximumLength = sizeof link_path, .Buffer = link_path };
                     OBJECT_ATTRIBUTES link_attributes = fs__object_attributes(&link_name);
 
                     void *link = 0;
-                    if (NtOpenSymbolicLinkObject(&link, fs__Nt_Access_SYMBOLIC_LINK_QUERY, &link_attributes) >= 0) {
+                    if (NtOpenSymbolicLinkObject(&link, (unsigned)fs__Nt_Access_SYMBOLIC_LINK_QUERY, &link_attributes) >= 0) {
                         unsigned short target_buffer[256] = {0};
                         UNICODE_STRING target = { .Length = 0, .MaximumLength = sizeof target_buffer, .Buffer = target_buffer };
                         _Bool is_device_of_letter = NtQuerySymbolicLinkObject(link, &target, 0) >= 0 && target.Length == device_size;
@@ -469,7 +465,7 @@ FS_FUNCTION _Bool fs_absolute_path(const char *path, char *buffer, unsigned long
                         NtClose(link);
 
                         if (is_device_of_letter) {
-                            prefix[0] = letter;
+                            prefix[0] = (char)letter;
                             prefix[1] = ':';
                             prefix_size = 2;
                         }
@@ -490,7 +486,7 @@ FS_FUNCTION _Bool fs_absolute_path(const char *path, char *buffer, unsigned long
             NtClose(file);
         }
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         FS_ASSERT(buffer_size >= 4096);
         ok = realpath(path, buffer) != 0;
@@ -507,11 +503,11 @@ FS_FUNCTION _Bool fs_close(fs_File file) {
     _Bool ok = 0;
     if (file.handle == 0) return ok;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         ok = NtClose(file.handle) >= 0;
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         fclose(file.handle);
         ok = 1;
@@ -527,7 +523,7 @@ FS_FUNCTION _Bool fs_executable_path(char *buffer, unsigned long long buffer_siz
     FS_ASSERT(buffer_size > 0);
     _Bool ok = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         enum { PROCESS_IMAGE_FILE_NAME_WIN32 = 43 };
         void *current_process = (void *)-1;
@@ -553,7 +549,7 @@ FS_FUNCTION _Bool fs_executable_path(char *buffer, unsigned long long buffer_siz
 FS_FUNCTION _Bool fs_exists(const char *path) {
     _Bool exists = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
         UNICODE_STRING name = {0};
@@ -563,7 +559,7 @@ FS_FUNCTION _Bool fs_exists(const char *path) {
             exists = NtQueryAttributesFile(&attributes, &information) >= 0;
         }
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         struct stat status = {0};
         exists = stat(path, &status) == 0;
@@ -576,14 +572,14 @@ FS_FUNCTION _Bool fs_exists(const char *path) {
 }
 
 FS_FUNCTION _Bool fs_file_info(const char *path, fs_File_Info *info) {
-    _Bool ok = 0;
     *info = (fs_File_Info){ .path = path, .name = path };
-    for (const char *c = path; *c != 0; c += 1) {
-        _Bool is_separator = *c == '/' || *c == '\\';
-        if (is_separator) info->name = c + 1;
+    for (unsigned i = 0; i < FS__PATH_SIZE_MAX && path[i] != 0; i += 1) {
+        _Bool is_separator = path[i] == '/' || path[i] == '\\';
+        if (is_separator) info->name = &path[i + 1];
     }
 
-    #if defined(FS_OS_WINDOWS)
+    _Bool ok = 0;
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
         UNICODE_STRING name = {0};
@@ -612,14 +608,14 @@ FS_FUNCTION fs_File fs_file_open_and_get_size(const char *path, fs_File_Flags fl
     fs_File file = fs_open(path, flags);
     *size = 0;
     if (file.handle != 0) {
-        #if defined(FS_OS_WINDOWS)
+        #if FS_OS_WINDOWS
         {
             IO_STATUS_BLOCK status_block = {0};
             FILE_STANDARD_INFORMATION information = {0};
-            int status = NtQueryInformationFile(file.handle, &status_block, &information, sizeof information, fs__Nt_Information_Class_FILE_STANDARD);
+            int status = NtQueryInformationFile(file.handle, &status_block, &information, sizeof information, (int)fs__Nt_Information_Class_FILE_STANDARD);
             if (status >= 0) *size = (unsigned long long)information.EndOfFile;
         }
-        #elif defined(FS_OS_POSIX)
+        #elif FS_OS_POSIX
         {
             *size = fs_file_size(path);
         }
@@ -633,7 +629,7 @@ FS_FUNCTION fs_File fs_file_open_and_get_size(const char *path, fs_File_Flags fl
 FS_FUNCTION unsigned long long fs_file_size(const char *path) {
     unsigned long long result = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
         UNICODE_STRING name = {0};
@@ -643,7 +639,7 @@ FS_FUNCTION unsigned long long fs_file_size(const char *path) {
             if (NtQueryFullAttributesFile(&attributes, &information) >= 0) result = (unsigned long long)information.EndOfFile;
         }
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         struct stat status = {0};
         if (lstat(path, &status) == 0) {
@@ -661,10 +657,10 @@ FS_FUNCTION _Bool fs_file_write(fs_File file, const void *bytes, unsigned long l
     _Bool ok = 0;
     if (file.handle == 0) return ok;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         ok = 1;
-        for (unsigned long long total_written = 0; ok && total_written < size;) {
+        for (unsigned long long write_number = 0, total_written = 0; write_number < size && ok && total_written < size; write_number += 1) {
             unsigned long long remaining = size - total_written;
             unsigned count_to_write = remaining > 0xffffffff ? 0xffffffff : (unsigned)remaining;
             IO_STATUS_BLOCK status_block = {0};
@@ -673,16 +669,13 @@ FS_FUNCTION _Bool fs_file_write(fs_File file, const void *bytes, unsigned long l
             total_written += status_block.Information;
         }
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         enum { FS__SEEK_CUR = 1 };
         ok = fseek(file.handle, 0, FS__SEEK_CUR) == 0;
-        for (unsigned long long total_written = 0; ok && total_written < size;) {
+        for (unsigned long long write_number = 0, total_written = 0; write_number < size && ok && total_written < size; write_number += 1) {
             unsigned long long written = fwrite((char *)bytes + total_written, 1, size - total_written, file.handle);
-            if (written == 0) {
-                ok = 0;
-                break;
-            }
+            ok = written > 0;
             total_written += written;
         }
     }
@@ -693,10 +686,10 @@ FS_FUNCTION _Bool fs_file_write(fs_File file, const void *bytes, unsigned long l
     return ok;
 }
 
-#if defined(FS_OS_WINDOWS)
+#if FS_OS_WINDOWS
     static void *fs__nt_open_folder(const char *path) {
         fs__Path_Storage path_storage = {0};
-        unsigned share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE | fs__Nt_Share_DELETE;
+        fs__Nt_Share share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE | fs__Nt_Share_DELETE;
         void *handle = fs__nt_create_file(&path_storage, path, fs__Nt_Access_FILE_LIST_DIRECTORY | fs__Nt_Access_SYNCHRONIZE, share_access, fs__Nt_Disposition_OPEN, fs__Nt_Create_Option_DIRECTORY_FILE);
         return handle;
     }
@@ -705,15 +698,15 @@ FS_FUNCTION _Bool fs_file_write(fs_File file, const void *bytes, unsigned long l
 FS_FUNCTION _Bool fs_folder_iterate(fs_Folder_Iterator *it) {
     _Bool found = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
-        enum { FS__FILE_ATTRIBUTE_DIRECTORY = 0x10, FS__FILE_ATTRIBUTE_REPARSE_POINT = 0x400 };
+        enum { FS__FILE_ATTRIBUTE_DIRECTORY = 0x10, FS__FILE_ATTRIBUTE_REPARSE_POINT = 0x400, ENTRY_SKIPPED_COUNT_MAX = 1 << 20 };
         unsigned char return_single_entry = 1;
 
-        while (!found && it->open_folder_count > 0) {
+        for (unsigned entry_number = 0; entry_number < ENTRY_SKIPPED_COUNT_MAX && !found && it->open_folder_count > 0; entry_number += 1) {
             unsigned level = it->open_folder_count - 1;
             IO_STATUS_BLOCK status_block = {0};
-            int status = NtQueryDirectoryFile(it->handles[level], 0, 0, 0, &status_block, it->entry, sizeof it->entry, fs__Nt_Information_Class_FILE_DIRECTORY, return_single_entry, 0, 0);
+            int status = NtQueryDirectoryFile(it->handles[level], 0, 0, 0, &status_block, it->entry, sizeof it->entry, (int)fs__Nt_Information_Class_FILE_DIRECTORY, return_single_entry, 0, 0);
             _Bool folder_has_entry = status == 0;
 
             if (!folder_has_entry) {
@@ -727,12 +720,14 @@ FS_FUNCTION _Bool fs_folder_iterate(fs_Folder_Iterator *it) {
                 if (!name_converted) name_size = 0;
                 it->name[name_size] = 0;
 
-                _Bool is_self_or_parent = it->name[0] == '.' && (name_size == 1 || (name_size == 2 && it->name[1] == '.'));
+                _Bool is_self = name_size == 1 && it->name[0] == '.';
+                _Bool is_parent = name_size == 2 && it->name[0] == '.' && it->name[1] == '.';
                 unsigned folder_path_length = it->path_lengths[level];
                 _Bool path_fits = folder_path_length + 1 + name_size < sizeof it->path;
                 _Bool entry_usable = name_converted && path_fits;
                 if (!entry_usable) it->had_error = 1;
 
+                _Bool is_self_or_parent = is_self || is_parent;
                 if (entry_usable && !is_self_or_parent) {
                     it->path[folder_path_length] = FS_PATH_SEPARATOR;
                     for (unsigned long long i = 0; i < name_size; i += 1) it->path[folder_path_length + 1 + i] = it->name[i];
@@ -763,6 +758,7 @@ FS_FUNCTION _Bool fs_folder_iterate(fs_Folder_Iterator *it) {
                 }
             }
         }
+        if (!found && it->open_folder_count > 0) it->had_error = 1;
     }
     #else
     {
@@ -777,10 +773,10 @@ FS_FUNCTION _Bool fs_folder_iterate(fs_Folder_Iterator *it) {
 FS_FUNCTION fs_Folder_Iterator fs_folder_iterator(const char *relative_path, fs_Folder_Iterator_Flags flags) {
     fs_Folder_Iterator it = { .flags = flags };
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         unsigned path_length = 0;
-        while (relative_path[path_length] != 0) path_length += 1;
+        while (path_length < sizeof it.path && relative_path[path_length] != 0) path_length += 1;
 
         _Bool path_fits = path_length < sizeof it.path;
         void *handle = path_fits ? fs__nt_open_folder(relative_path) : 0;
@@ -802,9 +798,13 @@ FS_FUNCTION fs_Folder_Iterator fs_folder_iterator(const char *relative_path, fs_
 }
 
 FS_FUNCTION void fs_folder_iterator_end(fs_Folder_Iterator *it) {
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
-        for (unsigned level = 0; level < it->open_folder_count; level += 1) NtClose(it->handles[level]);
+        unsigned open_folder_count = it->open_folder_count;
+        for (unsigned level = 0; level < open_folder_count; level += 1) {
+            NtClose(it->handles[level]);
+            it->handles[level] = 0;
+        }
         it->open_folder_count = 0;
     }
     #else
@@ -818,15 +818,15 @@ FS_FUNCTION void fs_folder_iterator_end(fs_Folder_Iterator *it) {
 FS_FUNCTION _Bool fs_make_folder(const char *relative_path) {
     _Bool ok = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
-        unsigned share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE;
+        fs__Nt_Share share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE;
         void *handle = fs__nt_create_file(&path_storage, relative_path, fs__Nt_Access_FILE_LIST_DIRECTORY | fs__Nt_Access_SYNCHRONIZE, share_access, fs__Nt_Disposition_CREATE, fs__Nt_Create_Option_DIRECTORY_FILE);
         ok = handle != 0;
         if (ok) NtClose(handle);
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         mode_t mode = 0755;
         int result = mkdir(relative_path, mode);
@@ -841,18 +841,18 @@ FS_FUNCTION _Bool fs_make_folder(const char *relative_path) {
 
 FS_FUNCTION fs_File fs_open(const char *path, fs_File_Flags flags) {
     FS_ASSERT(flags != 0);
-    fs_File result = {0};
 
     _Bool read = !!(flags & fs_File_Flag_READ);
     _Bool write = !!(flags & fs_File_Flag_WRITE);
     FS_ASSERT(read || write);
 
-    #if defined(FS_OS_WINDOWS)
+    fs_File result = {0};
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
         result.handle = fs__nt_open(&path_storage, path, flags);
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         const char *mode = 0;
         if (read) mode = "rb";
@@ -873,10 +873,10 @@ FS_FUNCTION unsigned long long fs_read_entire_file(fs_File file, char *buffer, u
     if (file.handle == 0) return read;
     FS_ASSERT(buffer != 0);
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         _Bool ok = 1;
-        while (ok && read < size) {
+        for (unsigned long long read_number = 0; read_number < size && ok && read < size; read_number += 1) {
             unsigned long long remaining = size - read;
             unsigned count_to_read = remaining > 0xffffffff ? 0xffffffff : (unsigned)remaining;
             long long byte_offset = (long long)read;
@@ -889,7 +889,7 @@ FS_FUNCTION unsigned long long fs_read_entire_file(fs_File file, char *buffer, u
 
         if (!ok) read = 0;
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         rewind(file.handle);
         unsigned long long bytes_read = fread(buffer, 1, size, file.handle);
@@ -906,15 +906,15 @@ FS_FUNCTION unsigned long long fs_read_entire_file(fs_File file, char *buffer, u
 FS_FUNCTION _Bool fs_remove_file(const char *relative_path) {
     _Bool ok = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
-        unsigned share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE | fs__Nt_Share_DELETE;
-        unsigned create_options = fs__Nt_Create_Option_NON_DIRECTORY_FILE | fs__Nt_Create_Option_DELETE_ON_CLOSE;
+        fs__Nt_Share share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE | fs__Nt_Share_DELETE;
+        fs__Nt_Create_Option create_options = fs__Nt_Create_Option_NON_DIRECTORY_FILE | fs__Nt_Create_Option_DELETE_ON_CLOSE;
         void *handle = fs__nt_create_file(&path_storage, relative_path, fs__Nt_Access_DELETE | fs__Nt_Access_SYNCHRONIZE, share_access, fs__Nt_Disposition_OPEN, create_options);
         ok = handle != 0 && NtClose(handle) >= 0;
     }
-    #elif defined(FS_OS_POSIX)
+    #elif FS_OS_POSIX
     {
         int result = remove(relative_path);
         ok = result == 0;
@@ -929,10 +929,10 @@ FS_FUNCTION _Bool fs_remove_file(const char *relative_path) {
 FS_FUNCTION _Bool fs_rename(const char *old_path, const char *new_path) {
     _Bool ok = 0;
 
-    #if defined(FS_OS_WINDOWS)
+    #if FS_OS_WINDOWS
     {
         fs__Path_Storage path_storage = {0};
-        unsigned share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE | fs__Nt_Share_DELETE;
+        fs__Nt_Share share_access = fs__Nt_Share_READ | fs__Nt_Share_WRITE | fs__Nt_Share_DELETE;
         void *handle = fs__nt_create_file(&path_storage, old_path, fs__Nt_Access_DELETE | fs__Nt_Access_SYNCHRONIZE, share_access, fs__Nt_Disposition_OPEN, 0);
 
         UNICODE_STRING new_name = {0};
@@ -948,7 +948,7 @@ FS_FUNCTION _Bool fs_rename(const char *old_path, const char *new_path) {
             for (unsigned i = 0; i < new_name.Length / 2u; i += 1) rename_information.FileName[i] = new_name.Buffer[i];
 
             IO_STATUS_BLOCK status_block = {0};
-            ok = NtSetInformationFile(handle, &status_block, &rename_information, sizeof rename_information, fs__Nt_Information_Class_FILE_RENAME) >= 0;
+            ok = NtSetInformationFile(handle, &status_block, &rename_information, sizeof rename_information, (int)fs__Nt_Information_Class_FILE_RENAME) >= 0;
         }
 
         if (handle != 0) NtClose(handle);

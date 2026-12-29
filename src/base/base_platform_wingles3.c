@@ -39,7 +39,7 @@ enum {
     PFD_TYPE_RGBA = 0,
 };
 
-META(link "Gdi32")
+META(link = "Gdi32")
 int ChoosePixelFormat(void *hdc, const PIXELFORMATDESCRIPTOR *);
 int DescribePixelFormat(void *hdc, int pixel_format, unsigned bytes, PIXELFORMATDESCRIPTOR *);
 int SetPixelFormat(void *hdc, int format, const PIXELFORMATDESCRIPTOR *);
@@ -54,15 +54,14 @@ int SwapBuffers(void *hdc);
 #define WGL_CONTEXT_FLAGS_ARB           0x2094
 #define WGL_CONTEXT_PROFILE_MASK_ARB    0x9126
 
-META(link "Opengl32")
-typedef int (* PROC)(void);
+META(link = "Opengl32")
 void * wglCreateContext(void *hdc);
 int wglDeleteContext(void *hglrc);
 PROC   wglGetProcAddress(const char *name);
 int    wglMakeCurrent(void *hdc, void *hglrc);
 
+META(link = "Kernel32")
 void *GetModuleHandleA(const char *module_name);
-PROC  GetProcAddress(void *module, const char *procedure_name);
 
 
 static void gles3_debug_message_callback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar *message, const void *user_parameter) {
@@ -82,7 +81,7 @@ static void gles3_debug_message_callback(GLenum source, GLenum type, GLuint id, 
 
 struct Platform_Implementation {
     Platform base;
-    GLES3_GPU gpu;
+    GLES3_GPU gles3;
     void *device_context;
 };
 
@@ -91,81 +90,13 @@ static bool gles3__context_is_lost(void) {
 }
 
 static GLES3_GPU *gles3__gpu_from_platform(Platform *platform) {
-    return &((Platform_Implementation *)platform)->gpu;
+    return &((Platform_Implementation *)platform)->gles3;
 }
 
-static bool wingles3_update_and_render(Platform *base) {
-    Platform_Implementation *platform = (Platform_Implementation *)base;
-    App_Frame_Info *frame = &platform->base.frame;
-
-    bool frame_is_drawn = false;
-    bool window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
-    if (window_has_area) {
-        Scratch frame_scratch = scratch_begin(platform->base.frame_arena);
-        gles3__begin_frame(&platform->base);
-        base_platform_begin_frame(&platform->base);
-        win32_camera_update(&platform->base);
-
-        app_update_and_render(&platform->base);
-        bool camera_needs_update = base_platform_camera_should_be_on(&platform->base) != platform->base.camera_is_turned_on;
-        if (camera_needs_update) base_platform_request_frame(&platform->base);
-        win32_cursor_update(&platform->base, false);
-        win32_text_input_update(&platform->base, (calc_V2){ .x = 1.f, .y = 1.f });
-        frame_is_drawn = gles3__end_frame(&platform->base);
-        if (frame_is_drawn) {
-            int ok = SwapBuffers(platform->device_context);
-            ensure(ok);
-        }
-        win32_title_bar_update(&platform->base, (calc_V2){ .x = 1.f, .y = 1.f });
-
-        app_frame_info_reset_end_of_frame(frame);
-        scratch_end(frame_scratch);
-    }
-    return frame_is_drawn;
-}
-
-
-
-static Platform_Implementation *window_procedure__platform;
-static i64 window_procedure__(void *window, u32 message, u64 w, i64 l) {
-    Platform_Implementation *platform = window_procedure__platform;
-    i64 result = win32_window_procedure(window, message, w, l, &platform->base, &platform->base.frame.window_size.x, &platform->base.frame.mouse_position_read_without_redraw_on_move.x);
-
-    // TODO(felix): Live resize is 30-50 fps for me. Frames are ~1.2 ms, but SwapBuffers is 15-45 ms and grows with window area. vsync off with glFinish and DwmFlush didn't help. Nor did a pixel format without depth and stencil. Investigate once base supports profiling. We could try DirectComposition with a flip-model swap chain that presents the new size from WM_NCCALCSIZE.
-    enum { WM_SIZE = 0x0005, WM_TIMER = 0x0113, WM_ENTERSIZEMOVE = 0x0231, WM_EXITSIZEMOVE = 0x0232 };
-    enum { MOVE_OR_RESIZE_TIMER_ID = 1, USER_TIMER_MINIMUM = 0x0000000A };
-    if (message == WM_ENTERSIZEMOVE) SetTimer(window, MOVE_OR_RESIZE_TIMER_ID, USER_TIMER_MINIMUM, 0);
-    if (message == WM_EXITSIZEMOVE) KillTimer(window, MOVE_OR_RESIZE_TIMER_ID);
-    bool is_move_or_resize_timer = message == WM_TIMER && w == MOVE_OR_RESIZE_TIMER_ID;
-    bool frames_are_blocked_by_move_or_resize = message == WM_SIZE || message == WM_ENTERSIZEMOVE || is_move_or_resize_timer;
-    bool should_render = frames_are_blocked_by_move_or_resize && platform->gpu.is_ready;
-    if (should_render) wingles3_update_and_render(&platform->base);
-
-    return result;
-}
-
-static void program(void) {
-    static Arena persistent_arena;
-    static Arena frame_arena;
-
-    static Platform_Implementation platform = { .base = {
-        .window_name = BASE_APP_NAME,
-        .persistent_arena = &persistent_arena,
-        .frame_arena = &frame_arena,
-    } };
-    App_Frame_Info *frame = &platform.base.frame;
-
-    app_start(&platform.base);
-    base_platform_reserve_frame_arena(&platform.base);
-    base_platform_start_lanes(&platform.base);
-
-    window_procedure__platform = &platform;
-    void *window = win32_create_window(platform.base.window_name, window_procedure__);
-    ensure(window != 0);
-
-    platform.device_context = GetDC(window);
-    ensure(platform.device_context != 0);
-    void *device_context = platform.device_context;
+static void win32_gpu_init(Platform *platform, void *window) {
+    void *device_context = GetDC(window);
+    ensure(device_context != 0);
+    ((Platform_Implementation *)platform)->device_context = device_context;
 
     {
         PIXELFORMATDESCRIPTOR descriptor = {
@@ -188,7 +119,6 @@ static void program(void) {
     }
 
     typedef void *WGLCREATECONTEXTATTRIBSARBPROC(void *hdc, void *hglrc_share_context, const int *attribute_list);
-    WGLCREATECONTEXTATTRIBSARBPROC *wglCreateContextAttribsARB = 0;
     typedef int WGLSWAPINTERVALEXTPROC(int interval);
     WGLSWAPINTERVALEXTPROC *wglSwapIntervalEXT = 0;
 
@@ -203,12 +133,14 @@ static void program(void) {
         WGLGETEXTENSIONSSTRINGARBPROC *wglGetExtensionsStringARB = (WGLGETEXTENSIONSSTRINGARBPROC *)wglGetProcAddress("wglGetExtensionsStringARB");
         ensure(wglGetExtensionsStringARB != 0);
 
-        bool es_profile_supported = false;
         const char *extensions = wglGetExtensionsStringARB(device_context);
         ensure(extensions != 0);
-        for (const char *start = extensions; *start != 0;) {
+        const char *extensions_end = extensions + cstring_length(extensions);
+        WGLCREATECONTEXTATTRIBSARBPROC *wglCreateContextAttribsARB = 0;
+        bool es_profile_supported = false;
+        for (const char *start = extensions; start < extensions_end;) {
             const char *end = start;
-            while (*end != 0 && *end != ' ') end += 1;
+            while (end < extensions_end && *end != ' ') end += 1;
             String extension = string_from_pointers(start, end);
 
             if (string_equals(extension, S("WGL_ARB_create_context"))) {
@@ -219,7 +151,8 @@ static void program(void) {
                 es_profile_supported = true;
             }
 
-            start = end + (*end == ' ');
+            start += 1;
+            start += extension.count;
         }
         ensure(es_profile_supported);
         ensure(wglCreateContextAttribsARB != 0);
@@ -229,11 +162,7 @@ static void program(void) {
             WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
             WGL_CONTEXT_MINOR_VERSION_ARB, 0,
             WGL_CONTEXT_PROFILE_MASK_ARB,  WGL_CONTEXT_ES2_PROFILE_BIT_EXT,
-
-            #if BUILD_DEBUG
-                WGL_CONTEXT_FLAGS_ARB, WGL_CONTEXT_DEBUG_BIT_ARB,
-            #endif
-
+            WGL_CONTEXT_FLAGS_ARB,         BUILD_DEBUG ? WGL_CONTEXT_DEBUG_BIT_ARB : 0,
             0,
         };
 
@@ -242,21 +171,27 @@ static void program(void) {
 
         ok = wglMakeCurrent(device_context, render_context);
         ensure(ok);
-        wglDeleteContext(legacy_context);
+        (void)wglDeleteContext(legacy_context);
 
         void *opengl32 = GetModuleHandleA("opengl32.dll");
         ensure(opengl32 != 0);
 
-        #define X(type, name) { \
-            PROC procedure = wglGetProcAddress(#name); \
-            i64 procedure_value = (i64)procedure; \
-            bool is_not_from_driver = -1 <= procedure_value && procedure_value <= 3; \
-            if (is_not_from_driver) procedure = GetProcAddress(opengl32, #name); \
-            ensure(procedure != 0); \
-            name = (type)procedure; \
-        }
-        GLES3_FUNCTIONS
+        typedef struct {
+            const char *name;
+            PROC *procedure;
+        } GLES3_Function;
+        #define X(type, name) { #name, (PROC *)&name },
+        static const GLES3_Function functions[] = { GLES3_FUNCTIONS };
         #undef X
+        for (u64 function_index = 0; function_index < COUNT_OF(functions); function_index += 1) {
+            const char *name = functions[function_index].name;
+            PROC procedure = wglGetProcAddress(name);
+            i64 procedure_value = (i64)procedure;
+            bool is_not_from_driver = -1 <= procedure_value && procedure_value <= 3;
+            if (is_not_from_driver) procedure = GetProcAddress(opengl32, name);
+            ensure(procedure != 0);
+            *functions[function_index].procedure = procedure;
+        }
 
         // NOTE(felix): ChoosePixelFormat can't ask for a non-sRGB framebuffer. The driver can pick sRGB and then brighten every colour. This turns that off, so colours reach the window as written, as in WebGL2. The alternative is a dummy window for wglChoosePixelFormatARB, which costs about 30 ms at startup.
         glDisable(GL_FRAMEBUFFER_SRGB_EXT);
@@ -269,61 +204,27 @@ static void program(void) {
     }
 
     bool vsync = true;
-    wglSwapIntervalEXT(vsync ? 1 : 0);
+    (void)wglSwapIntervalEXT(vsync ? 1 : 0);
 
-    gles3__init(&platform.base);
-    frame->dpi_scale = (f32)GetDpiForWindow(window) / 96.f;
-    win32_preferences_read(frame);
+    gles3__init(platform);
+}
 
-    ShowWindow(window, SW_SHOWDEFAULT);
-    wingles3_update_and_render(&platform.base);
-    win32_window_uncloak(window);
+static void win32_gpu_present(Platform *platform) {
+    int ok = SwapBuffers(((Platform_Implementation *)platform)->device_context);
+    ensure(ok);
+}
 
-    Platform *base = &platform.base;
-    atomic_store_u32(&base->frame_is_requested, 1);
+static void win32_gpu_prepare_frame(Platform *platform) {
+    (void)platform;
+}
 
-    enum { QS_ALLINPUT = 0x04ff, MWMO_INPUTAVAILABLE = 0x0004 };
-    enum { CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x00000002, TIMER_ALL_ACCESS = 0x001f0003 };
-    enum { HUNDRED_NANOSECONDS_PER_SECOND = 10000000 };
-    static const u32 INFINITE = UINT32_MAX;
+static void win32_gpu_wait_for_present(Platform *platform) {
+    (void)platform;
+    META(link = "Dwmapi") long DwmFlush(void);
+    (void)DwmFlush();
+}
 
-    void *timer = CreateWaitableTimerExW(0, 0, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    if (timer == 0) timer = CreateWaitableTimerExW(0, 0, 0, TIMER_ALL_ACCESS);
-    ensure(timer != 0);
-
-    while (!base->should_quit) {
-        f64 requested_timestamp = base->frame_requested_timestamp;
-        bool window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
-        bool waits_for_timestamp = requested_timestamp != 0.0 && window_has_area && !frame->window_is_hidden;
-        if (waits_for_timestamp) {
-            f64 seconds_left = MAX(requested_timestamp - time_relative_timestamp(), 0);
-            long long relative_due_time = -(long long)(seconds_left * (f64)HUNDRED_NANOSECONDS_PER_SECOND) - 1;
-            int timer_ok = SetWaitableTimer(timer, &relative_due_time, 0, 0, 0, 0);
-            ensure(timer_ok);
-        }
-        bool frame_is_requested = atomic_load_u32(&base->frame_is_requested) != 0;
-        if (!frame_is_requested) MsgWaitForMultipleObjectsEx(waits_for_timestamp ? 1 : 0, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-
-        Win32_Messages messages = win32_process_messages(&base->should_quit);
-        bool mouse_moves_matter = messages.had_mouse_moves && !base_platform_mouse_is_resting(base);
-
-        frame_is_requested = atomic_exchange_u32(&base->frame_is_requested, 0) != 0;
-        requested_timestamp = base->frame_requested_timestamp;
-        bool timed_frame_is_due = requested_timestamp != 0.0 && !frame->window_is_hidden && time_relative_timestamp() >= requested_timestamp;
-        window_has_area = frame->window_size.x > 0 && frame->window_size.y > 0;
-        bool renders = !base->should_quit && window_has_area && (messages.had_other_messages || mouse_moves_matter || frame_is_requested || timed_frame_is_due);
-        if (renders) wingles3_update_and_render(base);
-
-        if (BUILD_DEBUG) {
-            requested_timestamp = base->frame_requested_timestamp;
-            bool follow_up_is_requested = atomic_load_u32(&base->frame_is_requested) != 0 || (requested_timestamp != 0.0 && time_relative_timestamp() >= requested_timestamp);
-            bool verifies = renders && !follow_up_is_requested;
-            if (verifies) {
-                f64 timestamp_before_verification = base->frame_requested_timestamp;
-                bool picture_changed = wingles3_update_and_render(base);
-                bool request_arrived = atomic_load_u32(&base->frame_is_requested) != 0 || (timestamp_before_verification != 0.0 && time_relative_timestamp() >= timestamp_before_verification);
-                assert((!picture_changed || request_arrived) && "a frame changed the picture without requesting a follow-up frame");
-            }
-        }
-    }
+static void program(void) {
+    static Platform_Implementation platform;
+    win32_program(&platform.base);
 }

@@ -1,7 +1,7 @@
 // NOTE(felix): Must match -Wl,--initial-memory in base.h.
 const WASM_MEMORY_INITIAL_PAGES = 1024;
 const WASM_MEMORY_MAXIMUM_PAGES_TO_TRY = [65536, 32768, 16384];
-const WEBGL2_ATTRIBUTES = { alpha: false, antialias: false, depth: true, stencil: true };
+const WEBGL2_ATTRIBUTES = { alpha: false, antialias: false, depth: true, stencil: true, preserveDrawingBuffer: true };
 
 const memory_is_shared = memory => typeof SharedArrayBuffer !== "undefined" && memory.buffer instanceof SharedArrayBuffer;
 
@@ -36,19 +36,19 @@ const imports_for_every_thread = (memory, main_time_origin, frame_request, conso
     os_write_console_js: (pointer, count) => console_write(string_from_memory(memory, pointer, count)),
 });
 
-const lane_thread_run = ({ module, memory, main_time_origin, thread, tls, stack_top }) => {
+const lane_thread_run = ({ module, memory, main_time_origin, entry, thread, stack_top }) => {
     const frame_request = () => postMessage({ kind: "frame_request" });
     const console_write = text => postMessage({ kind: "console", text });
     const available = imports_for_every_thread(memory, main_time_origin, frame_request, console_write);
     const env = { memory };
-    for (const entry of WebAssembly.Module.imports(module)) {
-        if (entry.kind === "function") env[entry.name] = available[entry.name] ?? (() => { throw new Error(`${entry.name} is only available on the render thread`); });
+    for (const { kind, name } of WebAssembly.Module.imports(module)) {
+        if (kind === "function") env[name] = available[name] ?? (() => { throw new Error(`${name} is only available on the render thread`); });
     }
     try {
         const instance = new WebAssembly.Instance(module, { env });
         instance.exports.__stack_pointer.value = stack_top;
         postMessage({ kind: "lane_ready" });
-        instance.exports.thread_wasm_entry(thread, tls);
+        instance.exports.__indirect_function_table.get(entry)(thread);
     } catch (error) {
         postMessage({ kind: "error", text: `${self.name}: ${error}\n${error.stack ?? ""}` });
     }
@@ -344,9 +344,9 @@ const render_side_start = async ({ canvas, main_time_origin, viewport, preferenc
         memory,
         ...gl_imports,
         ...imports_for_every_thread(memory, main_time_origin, frame_request, console_write),
-        js_thread_start: (thread, tls, stack_top) => {
+        js_thread_start: (entry, thread, stack_top) => {
             lane_started_count += 1;
-            post({ kind: "lane_start", lane: { kind: "lane", module: wasm.module, memory, main_time_origin, thread, tls, stack_top } });
+            post({ kind: "lane_start", lane: { kind: "lane", module: wasm.module, memory, main_time_origin, entry, thread, stack_top } });
             return true;
         },
         js_page_background_set: color => page_call("page_background_set", color),
@@ -477,7 +477,7 @@ const render_side_start = async ({ canvas, main_time_origin, viewport, preferenc
             canvas.height = viewport.height;
         }
         const inset = viewport.safe_area_insets;
-        const milliseconds_until_requested_frame = exports.platform__update_and_render(viewport.width, viewport.height, viewport.dpi_scale, inset[0], inset[1], inset[2], inset[3], viewport.hover_is_supported ? 1 : 0);
+        const milliseconds_until_requested_frame = exports.platform__update_and_render(viewport.width, viewport.height, viewport.dpi_scale, inset[0], inset[1], inset[2], inset[3], viewport.hover_is_supported ? 1 : 0, viewport.wants_mobile_layout ? 1 : 0);
         clearTimeout(frame_timer);
         if (milliseconds_until_requested_frame >= 0) frame_timer = setTimeout(frame_request, milliseconds_until_requested_frame);
     };
@@ -603,7 +603,7 @@ const render_side_start = async ({ canvas, main_time_origin, viewport, preferenc
                 case "camera_frame": {
                     const { width, height, is_still, is_front_facing } = message;
                     const pointer = exports.platform__camera_buffer(width, height, is_still);
-                    memory_u8().set(new Uint8Array(message.pixels), pointer);
+                    if (pointer !== 0) memory_u8().set(new Uint8Array(message.pixels), pointer);
                     exports.platform__camera_written(width, height, is_still, is_front_facing);
                     if (is_still) post({ kind: "camera_frame_used", pixels: null });
                     else post({ kind: "camera_frame_used", pixels: message.pixels }, [message.pixels]);
@@ -730,6 +730,9 @@ export async function start(container) {
     const preferences_read = () => preference_queries.reduce((flags, entry) => entry.query.matches ? flags | entry.flag : flags, 0);
 
     let hover_is_supported = matchMedia("(hover: hover)").matches;
+    const touch_is_available = navigator.maxTouchPoints > 0;
+    const browser_says_mobile_os = /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+    const wants_mobile_layout = touch_is_available && browser_says_mobile_os;
     const viewport_read = () => {
         const safe_area = getComputedStyle(safe_area_probe);
         const safe_area_inset = side => (parseFloat(safe_area[`padding${side}`]) || 0) * devicePixelRatio;
@@ -739,6 +742,7 @@ export async function start(container) {
             dpi_scale: devicePixelRatio,
             safe_area_insets: [safe_area_inset("Left"), safe_area_inset("Top"), safe_area_inset("Right"), safe_area_inset("Bottom")],
             hover_is_supported,
+            wants_mobile_layout,
         };
     };
 

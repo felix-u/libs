@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-22
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(THREAD_H)
@@ -6,11 +6,23 @@
 
 
 #if defined(_WIN32)
-    #define THREAD_OS_WINDOWS
+    #define THREAD_OS_UNIMPLEMENTED 0
+    #define THREAD_OS_WASM          0
+    #define THREAD_OS_WINDOWS       1
 #elif defined(__wasm__) && defined(__wasm_atomics__)
-    #define THREAD_OS_WASM
+    #define THREAD_OS_UNIMPLEMENTED 0
+    #define THREAD_OS_WASM          1
+    #define THREAD_OS_WINDOWS       0
 #else
-    #define THREAD_OS_UNIMPLEMENTED
+    #define THREAD_OS_UNIMPLEMENTED 1
+    #define THREAD_OS_WASM          0
+    #define THREAD_OS_WINDOWS       0
+#endif
+
+#if defined(__wasm__) && !defined(__wasm_atomics__)
+    #define THREAD_WASM_HAS_ONE_THREAD 1
+#else
+    #define THREAD_WASM_HAS_ONE_THREAD 0
 #endif
 
 #if !defined(THREAD_NO_SYSTEM_INCLUDE)
@@ -34,14 +46,19 @@
     #endif
 #endif
 
-typedef void Thread_Procedure(void *data);
-
 typedef struct {
-    Thread_Procedure *procedure;
     void *data;
     void *handle;
     volatile unsigned is_finished;
 } Thread;
+
+#if THREAD_OS_WINDOWS
+    typedef unsigned long Thread_Result;
+#else
+    typedef void *Thread_Result;
+#endif
+
+typedef Thread_Result Thread_Entry(void *thread);
 
 typedef struct {
     unsigned thread_count;
@@ -69,6 +86,8 @@ THREAD_FUNCTION void              thread_address_wait_while_equal(volatile unsig
 THREAD_FUNCTION void              thread_address_wake_all(volatile unsigned *address);
 THREAD_FUNCTION void              thread_address_wake_one(volatile unsigned *address);
 THREAD_FUNCTION _Bool             thread_barrier_wait(Thread_Barrier *barrier);
+THREAD_FUNCTION Thread_Result     thread_entry_finish(void *thread);
+THREAD_FUNCTION void             *thread_entry_start(void *thread);
 THREAD_FUNCTION void              thread_join(Thread *thread);
 THREAD_FUNCTION void              thread_lane_broadcast_u64(unsigned long long *value, unsigned source_lane_index);
 THREAD_FUNCTION unsigned          thread_lane_count(void);
@@ -78,7 +97,7 @@ THREAD_FUNCTION Thread_Lane_Range thread_lane_range(unsigned long long count);
 THREAD_FUNCTION Thread_Lane       thread_lane_set(Thread_Lane lane);
 THREAD_FUNCTION void              thread_lane_sync(void);
 THREAD_FUNCTION unsigned          thread_processor_count(void);
-THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure *procedure, void *data);
+THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Entry *entry, void *data);
 
 
 #endif // THREAD_H
@@ -88,20 +107,22 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure 
 
 
 #if defined(_MSC_VER) && !defined(__clang__)
-    #define THREAD_COMPILER_MSVC
+    #define THREAD_COMPILER_GCC_OR_CLANG 0
+    #define THREAD_COMPILER_MSVC         1
 #elif defined(__GNUC__) || defined(__clang__)
-    #define THREAD_COMPILER_GCC_OR_CLANG
+    #define THREAD_COMPILER_GCC_OR_CLANG 1
+    #define THREAD_COMPILER_MSVC         0
 #endif
 
-#if defined(THREAD_COMPILER_MSVC) && !defined(_M_X64)
+#if THREAD_COMPILER_MSVC && !defined(_M_X64)
     #error "UNIMPLEMENTED: MSVC atomics outside x64"
 #endif
 
 #if !defined(THREAD_NO_SYSTEM_INCLUDE)
-    #if defined(THREAD_COMPILER_MSVC)
+    #if THREAD_COMPILER_MSVC
         #include <intrin.h>
     #endif
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
         #include <windows.h>
     #endif
 #endif
@@ -121,23 +142,23 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure 
     #endif
 #endif
 
-#if !defined(THREAD_COMPILER_MSVC)
+#if !THREAD_COMPILER_MSVC
     #if !defined(THREAD_ATOMIC_ADD_U32)
-        #if defined(THREAD_COMPILER_GCC_OR_CLANG)
+        #if THREAD_COMPILER_GCC_OR_CLANG
             #define THREAD_ATOMIC_ADD_U32(target, value) __atomic_fetch_add((target), (value), __ATOMIC_SEQ_CST)
         #else
             #error "define `unsigned THREAD_ATOMIC_ADD_U32(volatile unsigned *target, unsigned value)` to add atomically and return the previous value"
         #endif
     #endif
     #if !defined(THREAD_ATOMIC_LOAD_U32)
-        #if defined(THREAD_COMPILER_GCC_OR_CLANG)
+        #if THREAD_COMPILER_GCC_OR_CLANG
             #define THREAD_ATOMIC_LOAD_U32(target) __atomic_load_n((target), __ATOMIC_SEQ_CST)
         #else
             #error "define `unsigned THREAD_ATOMIC_LOAD_U32(volatile unsigned *target)` to load atomically"
         #endif
     #endif
     #if !defined(THREAD_ATOMIC_STORE_U32)
-        #if defined(THREAD_COMPILER_GCC_OR_CLANG)
+        #if THREAD_COMPILER_GCC_OR_CLANG
             #define THREAD_ATOMIC_STORE_U32(target, value) __atomic_store_n((target), (value), __ATOMIC_SEQ_CST)
         #else
             #error "define `void THREAD_ATOMIC_STORE_U32(volatile unsigned *target, unsigned value)` to store atomically"
@@ -145,7 +166,7 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure 
     #endif
 #endif
 
-#if defined(THREAD_OS_WASM)
+#if THREAD_OS_WASM
     #if !defined(THREAD_JS_CROSS_ORIGIN_ISOLATED)
         #error "define `_Bool THREAD_JS_CROSS_ORIGIN_ISOLATED(void)` (intended to be used with crossOriginIsolated from JS)"
     #endif
@@ -153,7 +174,7 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure 
         #error "define `unsigned THREAD_JS_NAVIGATOR_HARDWARE_CONCURRENCY(void)` (intended to be used with navigator.hardwareConcurrency from JS)"
     #endif
     #if !defined(THREAD_JS_THREAD_START)
-        #error "define `_Bool THREAD_JS_THREAD_START(Thread *thread, void *tls, void *stack_top)` to start a worker that instantiates the same module on the same shared memory, sets its __stack_pointer global to stack_top, then calls thread_wasm_entry(thread, tls), which the linker must export. It returns 0 when it cannot start a worker."
+        #error "define `_Bool THREAD_JS_THREAD_START(Thread_Entry *entry, Thread *thread, void *stack_top)` to start a worker that instantiates the same module on the same shared memory, sets its __stack_pointer global to stack_top, then calls entry(thread), where entry is an index into __indirect_function_table, which the linker must export (--export-table). It returns 0 when it cannot start a worker."
     #endif
     #if !defined(THREAD_WASM_ALLOCATE)
         #error "define THREAD_WASM_ALLOCATE(byte_count) to return zeroed memory, aligned to 16 bytes, that lives as long as the thread"
@@ -202,7 +223,7 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure 
 #endif
 
 #if defined(THREAD_DEFINES_TLS_DIRECTORY)
-    #if !defined(THREAD_OS_WINDOWS) || !defined(_MSC_VER) || !defined(_M_X64)
+    #if !THREAD_OS_WINDOWS || !defined(_MSC_VER) || !defined(_M_X64)
         #error "UNIMPLEMENTED: TLS directory outside Windows x64 with MSVC or clang"
     #endif
 
@@ -232,14 +253,14 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Procedure 
 
 static thread_local Thread_Lane thread__lane;
 
-#if defined(THREAD_OS_WASM)
+#if THREAD_OS_WASM
     static thread_local _Bool thread__can_block;
 #endif
 
 static unsigned thread__atomic_add_u32(volatile unsigned *target, unsigned value) {
     unsigned previous = 0;
 
-    #if defined(THREAD_COMPILER_MSVC)
+    #if THREAD_COMPILER_MSVC
     {
         previous = (unsigned)_InterlockedExchangeAdd((volatile long *)target, (long)value);
     }
@@ -255,7 +276,7 @@ static unsigned thread__atomic_add_u32(volatile unsigned *target, unsigned value
 static unsigned thread__atomic_load_u32(volatile unsigned *target) {
     unsigned value = 0;
 
-    #if defined(THREAD_COMPILER_MSVC)
+    #if THREAD_COMPILER_MSVC
     {
         value = *target;
         _ReadWriteBarrier();
@@ -270,7 +291,7 @@ static unsigned thread__atomic_load_u32(volatile unsigned *target) {
 }
 
 static void thread__atomic_store_u32(volatile unsigned *target, unsigned value) {
-    #if defined(THREAD_COMPILER_MSVC)
+    #if THREAD_COMPILER_MSVC
     {
         _InterlockedExchange((volatile long *)target, (long)value);
     }
@@ -282,20 +303,20 @@ static void thread__atomic_store_u32(volatile unsigned *target, unsigned value) 
 }
 
 THREAD_FUNCTION void thread_address_wait_while_equal(volatile unsigned *address, unsigned value) {
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
     {
         while (thread__atomic_load_u32(address) == value) {
             const unsigned long THREAD__INFINITE = 0xffffffff;
-            WaitOnAddress(address, &value, sizeof value, THREAD__INFINITE);
+            (void)WaitOnAddress(address, &value, sizeof value, THREAD__INFINITE);
         }
     }
-    #elif defined(THREAD_OS_WASM)
+    #elif THREAD_OS_WASM
     {
         while (thread__atomic_load_u32(address) == value) {
             if (thread__can_block) THREAD_WASM_ATOMIC_WAIT_U32(address, value);
         }
     }
-    #elif defined(THREAD_OS_UNIMPLEMENTED)
+    #elif THREAD_OS_UNIMPLEMENTED
     {
         (void)address;
         (void)value;
@@ -305,15 +326,15 @@ THREAD_FUNCTION void thread_address_wait_while_equal(volatile unsigned *address,
 }
 
 THREAD_FUNCTION void thread_address_wake_all(volatile unsigned *address) {
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
     {
         WakeByAddressAll((void *)address);
     }
-    #elif defined(THREAD_OS_WASM)
+    #elif THREAD_OS_WASM
     {
         THREAD_WASM_ATOMIC_NOTIFY(address, 0xffffffffu);
     }
-    #elif defined(THREAD_OS_UNIMPLEMENTED)
+    #elif THREAD_OS_UNIMPLEMENTED
     {
         (void)address;
         THREAD_ASSERT(0 && "unimplemented");
@@ -322,15 +343,15 @@ THREAD_FUNCTION void thread_address_wake_all(volatile unsigned *address) {
 }
 
 THREAD_FUNCTION void thread_address_wake_one(volatile unsigned *address) {
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
     {
         WakeByAddressSingle((void *)address);
     }
-    #elif defined(THREAD_OS_WASM)
+    #elif THREAD_OS_WASM
     {
         THREAD_WASM_ATOMIC_NOTIFY(address, 1);
     }
-    #elif defined(THREAD_OS_UNIMPLEMENTED)
+    #elif THREAD_OS_UNIMPLEMENTED
     {
         (void)address;
         THREAD_ASSERT(0 && "unimplemented");
@@ -344,7 +365,7 @@ THREAD_FUNCTION _Bool thread_barrier_wait(Thread_Barrier *barrier) {
     _Bool is_last = arrived_thread_count == barrier->thread_count;
     if (is_last) {
         thread__atomic_store_u32(&barrier->arrived_thread_count, 0);
-        thread__atomic_add_u32(&barrier->opened_count, 1);
+        (void)thread__atomic_add_u32(&barrier->opened_count, 1);
         thread_address_wake_all(&barrier->opened_count);
     } else {
         thread_address_wait_while_equal(&barrier->opened_count, opened_count);
@@ -352,18 +373,44 @@ THREAD_FUNCTION _Bool thread_barrier_wait(Thread_Barrier *barrier) {
     return is_last;
 }
 
+THREAD_FUNCTION Thread_Result thread_entry_finish(void *thread) {
+    if (THREAD_OS_WASM) {
+        Thread *finished = thread;
+        thread__atomic_store_u32(&finished->is_finished, 1);
+        thread_address_wake_all(&finished->is_finished);
+    }
+
+    return 0;
+}
+
+THREAD_FUNCTION void *thread_entry_start(void *thread) {
+    Thread *started = thread;
+
+    #if THREAD_OS_WASM
+    {
+        unsigned tls_alignment = (unsigned)THREAD_WASM_TLS_ALIGNMENT();
+        unsigned tls = ((unsigned)started->handle + tls_alignment - 1) & ~(tls_alignment - 1);
+        THREAD_WASM_TLS_INIT((void *)tls);
+        thread__can_block = 1;
+    }
+    #endif
+
+    return started->data;
+}
+
 THREAD_FUNCTION void thread_join(Thread *thread) {
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
     {
         const unsigned long THREAD__INFINITE = 0xffffffff;
-        WaitForSingleObject(thread->handle, THREAD__INFINITE);
+        (void)WaitForSingleObject(thread->handle, THREAD__INFINITE);
         CloseHandle(thread->handle);
+        thread->handle = 0;
     }
-    #elif defined(THREAD_OS_WASM)
+    #elif THREAD_OS_WASM
     {
         thread_address_wait_while_equal(&thread->is_finished, 0);
     }
-    #elif defined(THREAD_OS_UNIMPLEMENTED)
+    #elif THREAD_OS_UNIMPLEMENTED
     {
         THREAD_ASSERT(0 && "unimplemented");
     }
@@ -397,9 +444,9 @@ THREAD_FUNCTION unsigned thread_lane_index(void) {
 
 THREAD_FUNCTION Thread_Lane_Range thread_lane_range(unsigned long long count) {
     unsigned long long lane_count = thread_lane_count();
-    unsigned long long lane_index = thread__lane.index;
     unsigned long long base_size = count / lane_count;
     unsigned long long remainder = count % lane_count;
+    unsigned long long lane_index = thread__lane.index;
     _Bool takes_remainder = lane_index < remainder;
     unsigned long long start = lane_index * base_size + (takes_remainder ? lane_index : remainder);
     Thread_Lane_Range range = { .start = start, .end = start + base_size + (takes_remainder ? 1 : 0) };
@@ -419,21 +466,21 @@ THREAD_FUNCTION void thread_lane_sync(void) {
 THREAD_FUNCTION unsigned thread_processor_count(void) {
     unsigned count = 0;
 
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
     {
         enum { THREAD__ALL_PROCESSOR_GROUPS = 0xffff };
         count = (unsigned)GetActiveProcessorCount(THREAD__ALL_PROCESSOR_GROUPS);
     }
-    #elif defined(THREAD_OS_WASM)
+    #elif THREAD_OS_WASM
     {
         _Bool memory_can_be_shared = THREAD_JS_CROSS_ORIGIN_ISOLATED();
         if (memory_can_be_shared) count = THREAD_JS_NAVIGATOR_HARDWARE_CONCURRENCY();
     }
-    #elif defined(__wasm__)
+    #elif THREAD_WASM_HAS_ONE_THREAD
     {
         count = 1;
     }
-    #elif defined(THREAD_OS_UNIMPLEMENTED)
+    #elif THREAD_OS_UNIMPLEMENTED
     {
         THREAD_ASSERT(0 && "unimplemented");
     }
@@ -442,32 +489,14 @@ THREAD_FUNCTION unsigned thread_processor_count(void) {
     return count > 0 ? count : 1;
 }
 
-#if defined(THREAD_OS_WINDOWS)
-    static unsigned long thread__procedure_from_os(void *parameter) {
-        Thread *thread = parameter;
-        thread->procedure(thread->data);
-        return 0;
-    }
-#endif
+THREAD_FUNCTION _Bool thread_start(Thread *thread, Thread_Entry *entry, void *data) {
+    *thread = (Thread){ .data = data };
 
-#if defined(THREAD_OS_WASM)
-    void thread_wasm_entry(Thread *thread, void *tls) {
-        THREAD_WASM_TLS_INIT(tls);
-        thread__can_block = 1;
-        thread->procedure(thread->data);
-        thread__atomic_store_u32(&thread->is_finished, 1);
-        thread_address_wake_all(&thread->is_finished);
-    }
-#endif
-
-THREAD_FUNCTION _Bool thread_start(Thread *thread, Thread_Procedure *procedure, void *data) {
-    *thread = (Thread){ .procedure = procedure, .data = data };
-
-    #if defined(THREAD_OS_WINDOWS)
+    #if THREAD_OS_WINDOWS
     {
-        thread->handle = CreateThread(0, 0, thread__procedure_from_os, thread, 0, 0);
+        thread->handle = CreateThread(0, 0, entry, thread, 0, 0);
     }
-    #elif defined(THREAD_OS_WASM)
+    #elif THREAD_OS_WASM
     {
         enum { STACK_ALIGNMENT = 16 };
         unsigned tls_size = (unsigned)THREAD_WASM_TLS_SIZE();
@@ -479,12 +508,14 @@ THREAD_FUNCTION _Bool thread_start(Thread *thread, Thread_Procedure *procedure, 
             unsigned tls = (memory_start + tls_alignment - 1) & ~(tls_alignment - 1);
             unsigned stack_top = (memory_start + byte_count) & ~(unsigned)(STACK_ALIGNMENT - 1);
             THREAD_ASSERT(stack_top - (tls + tls_size) >= THREAD_WASM_STACK_SIZE);
-            _Bool started = THREAD_JS_THREAD_START(thread, (void *)tls, (void *)stack_top);
-            if (started) thread->handle = memory;
+            thread->handle = memory;
+            _Bool started = THREAD_JS_THREAD_START(entry, thread, (void *)stack_top);
+            if (!started) thread->handle = 0;
         }
     }
-    #elif defined(THREAD_OS_UNIMPLEMENTED)
+    #elif THREAD_OS_UNIMPLEMENTED
     {
+        (void)entry;
         THREAD_ASSERT(0 && "unimplemented");
     }
     #endif

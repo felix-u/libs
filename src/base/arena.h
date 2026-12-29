@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-22
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(ARENA_H)
@@ -19,6 +19,11 @@ typedef struct {
 
 typedef struct {
     Arena *arena;
+    unsigned long long byte_count;
+} arena_Need;
+
+typedef struct {
+    Arena *arena;
     size_t offset;
 } arena_Scratch;
 
@@ -28,10 +33,12 @@ typedef struct {
 
 #define arena_make(arena, item_count, T) (T *)arena_make_((arena), (item_count), sizeof(T), 1)
 
+ARENA_FUNCTION void          arena_clear(Arena *arena);
 ARENA_FUNCTION void          arena_free(Arena *arena);
 ARENA_FUNCTION void         *arena_make_(Arena *arena, size_t item_count, size_t item_size, _Bool should_zero);
 ARENA_FUNCTION void         *arena_push(Arena *arena, const void *data, size_t byte_count);
-ARENA_FUNCTION Arena         arena_reserve(size_t byte_count);
+ARENA_FUNCTION size_t        arena_room(const Arena *arena);
+ARENA_FUNCTION _Bool         arenas_grow(const arena_Need *needs, unsigned need_count);
 ARENA_FUNCTION arena_Scratch scratch_begin(Arena *arena);
 ARENA_FUNCTION void          scratch_end(arena_Scratch scratch);
 
@@ -43,9 +50,11 @@ ARENA_FUNCTION void          scratch_end(arena_Scratch scratch);
 
 
 #if defined(_WIN32)
-    #define ARENA_OS_WINDOWS
+    #define ARENA_OS_WASM    0
+    #define ARENA_OS_WINDOWS 1
 #elif defined(__wasm__)
-    #define ARENA_OS_WASM
+    #define ARENA_OS_WASM    1
+    #define ARENA_OS_WINDOWS 0
 #else
     #error "UNIMPLEMENTED"
 #endif
@@ -56,9 +65,9 @@ ARENA_FUNCTION void          scratch_end(arena_Scratch scratch);
     #endif
 #endif
 
-#if defined(ARENA_OS_WINDOWS)
-    long NtAllocateVirtualMemory(void *ProcessHandle, void **BaseAddress, unsigned long long ZeroBits, unsigned long long *RegionSize, unsigned long AllocationType, unsigned long Protect);
-    long NtFreeVirtualMemory(void *ProcessHandle, void **BaseAddress, unsigned long long *RegionSize, unsigned long FreeType);
+#if ARENA_OS_WINDOWS
+    long NtAllocateVirtualMemory(void *ProcessHandle, unsigned long long *BaseAddress, unsigned long long ZeroBits, unsigned long long *RegionSize, unsigned long AllocationType, unsigned long Protect);
+    long NtFreeVirtualMemory(void *ProcessHandle, unsigned long long *BaseAddress, unsigned long long *RegionSize, unsigned long FreeType);
 #endif
 
 #if !defined(ARENA_ASSERT)
@@ -128,7 +137,7 @@ enum {
 
 #define ARENA__CURRENT_PROCESS ((void *)-1)
 
-#if defined(ARENA_OS_WASM)
+#if ARENA_OS_WASM
     #if defined(__clang__)
         #if !defined(ARENA_WASM_HEAP_BASE)
             extern unsigned char __heap_base;
@@ -147,76 +156,64 @@ enum {
     #endif
 
     static unsigned char *arena__wasm_highest_reservation_end;
-    static volatile unsigned arena__wasm_reservation_lock;
 
     enum { ARENA__WASM_FREE_RANGE_CAPACITY = 1024 };
     static struct { unsigned char *memory; size_t capacity; } arena__wasm_free_ranges[ARENA__WASM_FREE_RANGE_CAPACITY];
     static unsigned arena__wasm_free_range_count;
 
-    static void arena__wasm_reservation_lock_take(void) {
-        #if defined(__wasm_atomics__)
-        {
-            while (__atomic_exchange_n(&arena__wasm_reservation_lock, 1u, __ATOMIC_ACQUIRE) != 0) {}
-        }
-        #endif
-    }
-
-    static void arena__wasm_reservation_lock_release(void) {
-        #if defined(__wasm_atomics__)
-        {
-            __atomic_store_n(&arena__wasm_reservation_lock, 0u, __ATOMIC_RELEASE);
-        }
-        #endif
-    }
+    static __thread unsigned char arena__wasm_thread_marker;
+    static unsigned char *arena__wasm_only_thread;
 
     #define ARENA__WASM_PAGE_SIZE 65536ull
     #define ARENA__WASM_ADDRESS_LIMIT (65536ull * ARENA__WASM_PAGE_SIZE)
 #endif
 
-static _Bool arena__commit(unsigned char *address, size_t byte_count) {
-    _Bool ok = 0;
+#if defined(ARENA_POISON_BYTE)
+    #define ARENA__HAS_POISON_BYTE 1
+#else
+    #define ARENA__HAS_POISON_BYTE 0
+    #define ARENA_POISON_BYTE 0
+#endif
+#define ARENA__FILL_INACCESSIBLE (ARENA__HAS_POISON_BYTE && !ARENA_ASAN)
 
-    #if defined(ARENA_OS_WINDOWS)
-    {
-        void *commit_address = address;
-        unsigned long long commit_size = byte_count;
-        ok = NtAllocateVirtualMemory(ARENA__CURRENT_PROCESS, &commit_address, 0, &commit_size, Arena_NT_Memory_COMMIT, Arena_NT_Protection_READ_WRITE) >= 0;
-    }
-    #elif defined(ARENA_OS_WASM)
-    {
-        unsigned long long required_size = (unsigned long long)(size_t)address + byte_count;
-        unsigned long long current_size = (unsigned long long)ARENA_WASM_MEMORY_PAGE_COUNT() * ARENA__WASM_PAGE_SIZE;
-        ok = required_size <= current_size;
-        if (!ok) {
-            unsigned long long page_count = (required_size - current_size + ARENA__WASM_PAGE_SIZE - 1) / ARENA__WASM_PAGE_SIZE;
-            ok = ARENA_WASM_MEMORY_GROW((size_t)page_count) != (size_t)-1;
+static void arena__shrink(Arena *arena, size_t offset) {
+    if (offset < arena->offset) {
+        if (ARENA__FILL_INACCESSIBLE) {
+            ARENA_ASAN_UNPOISON(arena->memory + offset, arena->offset - offset);
+            ARENA_MEMSET(arena->memory + offset, ARENA_POISON_BYTE, arena->offset - offset);
         }
-    }
-    #endif
+        ARENA_ASAN_POISON(arena->memory + offset, arena->offset - offset);
 
-    return ok;
+        arena->offset = offset;
+        if (arena->last_offset > offset) arena->last_offset = offset;
+    }
+}
+
+ARENA_FUNCTION void arena_clear(Arena *arena) {
+    arena__shrink(arena, 0);
 }
 
 ARENA_FUNCTION void arena_free(Arena *arena) {
     if (arena->memory != 0) {
         ARENA_ASAN_UNPOISON(arena->memory, arena->committed);
 
-        #if defined(ARENA_OS_WINDOWS)
+        #if ARENA_OS_WINDOWS
         {
-            void *base_address = arena->memory;
+            unsigned long long base_address = (unsigned long long)arena->memory;
             unsigned long long whole_reservation = 0;
-            NtFreeVirtualMemory(ARENA__CURRENT_PROCESS, &base_address, &whole_reservation, Arena_NT_Memory_RELEASE);
+            (void)NtFreeVirtualMemory(ARENA__CURRENT_PROCESS, &base_address, &whole_reservation, Arena_NT_Memory_RELEASE);
         }
-        #elif defined(ARENA_OS_WASM)
+        #elif ARENA_OS_WASM
         {
-            arena__wasm_reservation_lock_take();
+            ARENA_ASSERT(arena__wasm_only_thread == &arena__wasm_thread_marker);
             _Bool is_highest_reservation = arena->memory + arena->capacity == arena__wasm_highest_reservation_end;
             if (is_highest_reservation) {
                 arena__wasm_highest_reservation_end = arena->memory;
                 _Bool merges_below = 1;
-                while (merges_below) {
+                for (int round = 0; merges_below && round < ARENA__WASM_FREE_RANGE_CAPACITY; round += 1) {
                     merges_below = 0;
-                    for (unsigned i = 0; i < arena__wasm_free_range_count && !merges_below; i += 1) {
+                    unsigned free_range_count = arena__wasm_free_range_count;
+                    for (unsigned i = 0; i < free_range_count && !merges_below; i += 1) {
                         merges_below = arena__wasm_free_ranges[i].memory + arena__wasm_free_ranges[i].capacity == arena__wasm_highest_reservation_end;
                         if (merges_below) {
                             arena__wasm_highest_reservation_end = arena__wasm_free_ranges[i].memory;
@@ -230,18 +227,11 @@ ARENA_FUNCTION void arena_free(Arena *arena) {
                 arena__wasm_free_ranges[arena__wasm_free_range_count].capacity = arena->capacity;
                 arena__wasm_free_range_count += 1;
             }
-            arena__wasm_reservation_lock_release();
         }
         #endif
     }
     *arena = (Arena){0};
 }
-
-#if defined(ARENA_POISON_BYTE) && !ARENA_ASAN
-    #define ARENA__FILL_INACCESSIBLE 1
-#else
-    #define ARENA__FILL_INACCESSIBLE 0
-#endif
 
 #define ARENA__ALIGNMENT (2 * sizeof(void *))
 
@@ -249,56 +239,22 @@ ARENA_FUNCTION void *arena_make_(Arena *arena, size_t item_count, size_t item_si
     ARENA_ASSERT(arena != 0);
     ARENA_ASSERT(item_size > 0);
     if (item_count == 0) return 0;
-    unsigned char *result = 0;
 
     _Bool size_fits = item_count <= (size_t)-1 / item_size;
     if (!size_fits) ARENA_PANIC("arena_make_: size overflow");
+
     size_t byte_count = item_count * item_size;
+    _Bool fits = size_fits && byte_count <= arena_room(arena);
+    if (!fits) ARENA_PANIC("arena_make_: the arena has too little memory; ask for more with arenas_grow");
 
-    if (size_fits && arena->memory == 0) *arena = arena_reserve(ARENA_DEFAULT_RESERVE_SIZE);
-    _Bool have_memory = size_fits && arena->memory != 0;
-
-    size_t pad = (ARENA__ALIGNMENT - (arena->offset & (ARENA__ALIGNMENT - 1))) & (ARENA__ALIGNMENT - 1);
-
-    #if defined(ARENA_OS_WASM)
-    {
-        arena__wasm_reservation_lock_take();
-        _Bool is_highest_reservation = arena->memory + arena->capacity == arena__wasm_highest_reservation_end;
-        unsigned long long commit_mask = ARENA_COMMIT_SIZE - 1;
-        unsigned long long required_capacity = ((unsigned long long)arena->offset + pad + byte_count + commit_mask) & ~commit_mask;
-        _Bool can_grow = have_memory && is_highest_reservation && required_capacity > arena->capacity;
-        can_grow = can_grow && (unsigned long long)(size_t)arena->memory + required_capacity <= ARENA__WASM_ADDRESS_LIMIT;
-        if (can_grow) {
-            arena->capacity = (size_t)required_capacity;
-            arena__wasm_highest_reservation_end = arena->memory + arena->capacity;
-        }
-        arena__wasm_reservation_lock_release();
-    }
-    #endif
-
-    size_t available = arena->capacity - arena->offset;
-    _Bool fits_reserve = have_memory && pad <= available && byte_count <= available - pad;
-    if (have_memory && !fits_reserve) ARENA_PANIC("arena_make_: out of reserved memory");
-
-    _Bool fits_commit = fits_reserve;
-    size_t end = arena->offset + pad + byte_count;
-    if (fits_reserve && end > arena->committed) {
-        size_t new_committed = (end + ARENA_COMMIT_SIZE - 1) & ~(ARENA_COMMIT_SIZE - 1);
-        ARENA_ASSERT(new_committed <= arena->capacity);
-
-        fits_commit = arena__commit(arena->memory + arena->committed, new_committed - arena->committed);
-
-        if (fits_commit) {
-            ARENA_ASAN_POISON(arena->memory + arena->committed, new_committed - arena->committed);
-            arena->committed = new_committed;
-        } else ARENA_PANIC("arena_make_: commit failure");
-    }
-
-    if (fits_commit) {
-        #if ARENA__FILL_INACCESSIBLE
+    unsigned char *result = 0;
+    if (fits) {
+        size_t pad = (ARENA__ALIGNMENT - (arena->offset & (ARENA__ALIGNMENT - 1))) & (ARENA__ALIGNMENT - 1);
+        if (ARENA__FILL_INACCESSIBLE) {
             ARENA_ASAN_UNPOISON(arena->memory + arena->offset, pad);
             ARENA_MEMSET(arena->memory + arena->offset, ARENA_POISON_BYTE, pad);
-        #endif
+        }
+
         ARENA_ASAN_POISON(arena->memory + arena->offset, pad);
         arena->offset += pad;
 
@@ -310,9 +266,7 @@ ARENA_FUNCTION void *arena_make_(Arena *arena, size_t item_count, size_t item_si
         ARENA_ASAN_POISON(arena->memory + arena->offset, arena->committed - arena->offset);
 
         if (should_zero) ARENA_MEMSET(result, 0, byte_count);
-        #if defined(ARENA_POISON_BYTE)
-            else ARENA_MEMSET(result, ARENA_POISON_BYTE, byte_count);
-        #endif
+        if (ARENA__HAS_POISON_BYTE && !should_zero) ARENA_MEMSET(result, ARENA_POISON_BYTE, byte_count);
     }
 
     return result;
@@ -324,62 +278,143 @@ ARENA_FUNCTION void *arena_push(Arena *arena, const void *data, size_t byte_coun
     return result;
 }
 
-ARENA_FUNCTION Arena arena_reserve(size_t byte_count) {
-    Arena arena = {0};
+ARENA_FUNCTION size_t arena_room(const Arena *arena) {
+    size_t alignment_mask = ARENA__ALIGNMENT - 1;
+    size_t aligned_offset = (arena->offset + alignment_mask) & ~alignment_mask;
+    return aligned_offset <= arena->committed ? arena->committed - aligned_offset : 0;
+}
 
-    size_t commit_mask = ARENA_COMMIT_SIZE - 1;
-    _Bool size_can_round_up_to_commit_size = byte_count <= (size_t)-1 - commit_mask;
-    _Bool size_valid = byte_count != 0 && size_can_round_up_to_commit_size;
+ARENA_FUNCTION _Bool arenas_grow(const arena_Need *needs, unsigned need_count) {
+    enum { NEED_COUNT_MAX = 32 };
+    ARENA_ASSERT(need_count <= NEED_COUNT_MAX);
 
-    if (size_valid) {
-        size_t capacity = (byte_count + commit_mask) & ~commit_mask;
-        void *memory = 0;
-        _Bool reserved = 0;
-
-        #if defined(ARENA_OS_WINDOWS)
-        {
-            unsigned long long reserved_size = capacity;
-            reserved = NtAllocateVirtualMemory(ARENA__CURRENT_PROCESS, &memory, 0, &reserved_size, Arena_NT_Memory_RESERVE, Arena_NT_Protection_READ_WRITE) >= 0;
+    _Bool ok = need_count <= NEED_COUNT_MAX;
+    size_t new_committed_sizes[NEED_COUNT_MAX] = {0};
+    for (unsigned need_index = 0; need_index < need_count && need_index < NEED_COUNT_MAX; need_index += 1) {
+        unsigned long long byte_count = needs[need_index].byte_count;
+        _Bool has_room = byte_count <= arena_room(needs[need_index].arena);
+        size_t offset = needs[need_index].arena->offset;
+        size_t rounding = ARENA_COMMIT_SIZE + ARENA__ALIGNMENT;
+        _Bool size_fits = offset <= (size_t)-1 - rounding && byte_count <= (size_t)-1 - rounding - offset;
+        _Bool is_possible = has_room || size_fits;
+        ok = ok && is_possible;
+        if (!has_room && size_fits) {
+            size_t aligned_offset = (offset + ARENA__ALIGNMENT - 1) & ~(size_t)(ARENA__ALIGNMENT - 1);
+            new_committed_sizes[need_index] = (aligned_offset + (size_t)byte_count + ARENA_COMMIT_SIZE - 1) & ~(ARENA_COMMIT_SIZE - 1);
         }
-        #elif defined(ARENA_OS_WASM)
-        {
-            arena__wasm_reservation_lock_take();
-            unsigned best_fit = ARENA__WASM_FREE_RANGE_CAPACITY;
-            for (unsigned i = 0; i < arena__wasm_free_range_count; i += 1) {
-                _Bool fits = arena__wasm_free_ranges[i].capacity >= capacity;
-                _Bool is_tighter = best_fit == ARENA__WASM_FREE_RANGE_CAPACITY || arena__wasm_free_ranges[i].capacity < arena__wasm_free_ranges[best_fit].capacity;
-                if (fits && is_tighter) best_fit = i;
-            }
-            _Bool reuses_free_range = best_fit < arena__wasm_free_range_count;
-            if (reuses_free_range) {
-                reserved = 1;
-                memory = arena__wasm_free_ranges[best_fit].memory;
-                arena__wasm_free_ranges[best_fit].memory += capacity;
-                arena__wasm_free_ranges[best_fit].capacity -= capacity;
-                _Bool range_is_used_up = arena__wasm_free_ranges[best_fit].capacity == 0;
-                if (range_is_used_up) {
-                    arena__wasm_free_range_count -= 1;
-                    arena__wasm_free_ranges[best_fit] = arena__wasm_free_ranges[arena__wasm_free_range_count];
+    }
+
+    Arena grown_arenas[NEED_COUNT_MAX] = {0};
+    #if ARENA_OS_WINDOWS
+    {
+        for (unsigned need_index = 0; need_index < need_count && need_index < NEED_COUNT_MAX; need_index += 1) {
+            size_t new_committed = new_committed_sizes[need_index];
+            if (new_committed != 0) {
+                Arena arena = *needs[need_index].arena;
+                _Bool is_reserved = new_committed <= arena.capacity;
+                _Bool moves = !is_reserved && arena.offset == 0;
+                if (moves) {
+                    unsigned long long memory = 0;
+                    unsigned long long capacity = new_committed > ARENA_DEFAULT_RESERVE_SIZE ? new_committed : ARENA_DEFAULT_RESERVE_SIZE;
+                    is_reserved = NtAllocateVirtualMemory(ARENA__CURRENT_PROCESS, &memory, 0, &capacity, Arena_NT_Memory_RESERVE, Arena_NT_Protection_READ_WRITE) >= 0;
+                    arena = (Arena){ .memory = (unsigned char *)memory, .capacity = (size_t)capacity };
                 }
-            } else {
-                if (arena__wasm_highest_reservation_end == 0) arena__wasm_highest_reservation_end = ARENA_WASM_HEAP_BASE;
-                reserved = (unsigned long long)(size_t)arena__wasm_highest_reservation_end + capacity <= ARENA__WASM_ADDRESS_LIMIT;
-                if (reserved) {
-                    memory = arena__wasm_highest_reservation_end;
-                    arena__wasm_highest_reservation_end += capacity;
+
+                _Bool is_committed = 0;
+                if (is_reserved) {
+                    unsigned long long address = (unsigned long long)arena.memory + arena.committed;
+                    unsigned long long size = new_committed - arena.committed;
+                    is_committed = NtAllocateVirtualMemory(ARENA__CURRENT_PROCESS, &address, 0, &size, Arena_NT_Memory_COMMIT, Arena_NT_Protection_READ_WRITE) >= 0;
+                }
+                if (is_committed) {
+                    arena.committed = new_committed;
+                    grown_arenas[need_index] = arena;
+                }
+                _Bool drops_reservation = moves && is_reserved && !is_committed;
+                if (drops_reservation) {
+                    unsigned long long memory = (unsigned long long)arena.memory;
+                    unsigned long long whole_reservation = 0;
+                    (void)NtFreeVirtualMemory(ARENA__CURRENT_PROCESS, &memory, &whole_reservation, Arena_NT_Memory_RELEASE);
                 }
             }
-            arena__wasm_reservation_lock_release();
         }
-        #endif
+    }
+    #elif ARENA_OS_WASM
+    {
+        unsigned char *highest_reservation_end = arena__wasm_highest_reservation_end;
+        if (highest_reservation_end == 0) highest_reservation_end = ARENA_WASM_HEAP_BASE;
+        _Bool range_is_taken[ARENA__WASM_FREE_RANGE_CAPACITY] = {0};
+        for (unsigned need_index = 0; need_index < need_count && need_index < NEED_COUNT_MAX; need_index += 1) {
+            size_t new_committed = new_committed_sizes[need_index];
+            if (new_committed != 0) {
+                Arena arena = *needs[need_index].arena;
+                _Bool is_highest_reservation = arena.memory != 0 && arena.memory + arena.capacity == highest_reservation_end;
+                _Bool is_committed = new_committed <= arena.capacity;
+                _Bool moves = !is_committed && !is_highest_reservation && arena.offset == 0;
+                if (moves) {
+                    unsigned best_fit = ARENA__WASM_FREE_RANGE_CAPACITY;
+                    unsigned free_range_count = arena__wasm_free_range_count;
+                    for (unsigned i = 0; i < free_range_count; i += 1) {
+                        _Bool fits = !range_is_taken[i] && arena__wasm_free_ranges[i].capacity >= new_committed;
+                        _Bool is_first = best_fit == ARENA__WASM_FREE_RANGE_CAPACITY;
+                        _Bool is_tighter = is_first || arena__wasm_free_ranges[i].capacity < arena__wasm_free_ranges[best_fit].capacity;
+                        if (fits && is_tighter) best_fit = i;
+                    }
+                    if (best_fit < free_range_count) {
+                        range_is_taken[best_fit] = 1;
+                        arena = (Arena){ .memory = arena__wasm_free_ranges[best_fit].memory, .capacity = arena__wasm_free_ranges[best_fit].capacity };
+                        is_committed = 1;
+                    } else arena = (Arena){ .memory = highest_reservation_end };
+                }
 
-        if (reserved) {
-            arena.memory = memory;
-            arena.capacity = capacity;
-        } else ARENA_PANIC("arena_reserve: reservation failure");
-    } else ARENA_PANIC("arena_reserve: invalid size");
+                _Bool ends_at_highest = moves || is_highest_reservation;
+                _Bool extends_highest_reservation = !is_committed && ends_at_highest;
+                if (extends_highest_reservation) {
+                    unsigned long long required_size = (unsigned long long)(size_t)arena.memory + new_committed;
+                    unsigned long long current_size = (unsigned long long)ARENA_WASM_MEMORY_PAGE_COUNT() * ARENA__WASM_PAGE_SIZE;
+                    is_committed = required_size <= current_size;
+                    _Bool grows_memory = !is_committed && required_size <= ARENA__WASM_ADDRESS_LIMIT;
+                    if (grows_memory) {
+                        unsigned long long page_count = (required_size - current_size + ARENA__WASM_PAGE_SIZE - 1) / ARENA__WASM_PAGE_SIZE;
+                        is_committed = ARENA_WASM_MEMORY_GROW((size_t)page_count) != (size_t)-1;
+                    }
+                    if (is_committed) {
+                        arena.capacity = new_committed;
+                        highest_reservation_end = arena.memory + new_committed;
+                    }
+                }
+                if (is_committed) {
+                    arena.committed = new_committed;
+                    grown_arenas[need_index] = arena;
+                }
+            }
+        }
 
-    return arena;
+        if (arena__wasm_only_thread == 0) arena__wasm_only_thread = &arena__wasm_thread_marker;
+        ARENA_ASSERT(arena__wasm_only_thread == &arena__wasm_thread_marker);
+        arena__wasm_highest_reservation_end = highest_reservation_end;
+        for (unsigned range_end = arena__wasm_free_range_count; range_end > 0; range_end -= 1) {
+            if (range_is_taken[range_end - 1]) {
+                arena__wasm_free_range_count -= 1;
+                arena__wasm_free_ranges[range_end - 1] = arena__wasm_free_ranges[arena__wasm_free_range_count];
+            }
+        }
+    }
+    #endif
+
+    for (unsigned need_index = 0; need_index < need_count && need_index < NEED_COUNT_MAX; need_index += 1) {
+        Arena grown = grown_arenas[need_index];
+        _Bool has_grown = grown.memory != 0;
+        _Bool is_missing = !has_grown && new_committed_sizes[need_index] != 0;
+        ok = ok && !is_missing;
+        if (has_grown) {
+            Arena *arena = needs[need_index].arena;
+            if (arena->memory != grown.memory) arena_free(arena);
+            ARENA_ASAN_POISON(grown.memory + arena->committed, grown.committed - arena->committed);
+            *arena = grown;
+        }
+    }
+    return ok;
 }
 
 ARENA_FUNCTION arena_Scratch scratch_begin(Arena *arena) {
@@ -388,22 +423,9 @@ ARENA_FUNCTION arena_Scratch scratch_begin(Arena *arena) {
 }
 
 ARENA_FUNCTION void scratch_end(arena_Scratch scratch) {
-    Arena *arena = scratch.arena;
-    _Bool is_reverse_order = scratch.offset <= arena->offset;
+    _Bool is_reverse_order = scratch.offset <= scratch.arena->offset;
     ARENA_ASSERT(is_reverse_order);
-
-    if (scratch.offset < arena->offset) {
-        #if ARENA__FILL_INACCESSIBLE
-        {
-            ARENA_ASAN_UNPOISON(arena->memory + scratch.offset, arena->offset - scratch.offset);
-            ARENA_MEMSET(arena->memory + scratch.offset, ARENA_POISON_BYTE, arena->offset - scratch.offset);
-        }
-        #endif
-        ARENA_ASAN_POISON(arena->memory + scratch.offset, arena->offset - scratch.offset);
-
-        arena->offset = scratch.offset;
-        if (arena->last_offset > scratch.offset) arena->last_offset = scratch.offset;
-    }
+    arena__shrink(scratch.arena, scratch.offset);
 }
 
 

@@ -1,34 +1,34 @@
 #define BASE_PLATFORM_IOS
 
 #if BASE_OS == BASE_OS_IOS_DEVICE
-    META(compile_and_link_flag "-isysroot")
-    META(compile_and_link_flag "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk")
-    META(compile_and_link_flag "-target")
-    META(compile_and_link_flag "arm64-apple-ios")
+    META(compile_and_link_flag = "-isysroot")
+    META(compile_and_link_flag = "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk")
+    META(compile_and_link_flag = "-target")
+    META(compile_and_link_flag = "arm64-apple-ios")
 #elif BASE_OS == BASE_OS_IOS_SIMULATOR
-    META(compile_and_link_flag "-isysroot")
-    META(compile_and_link_flag "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk")
-    META(compile_and_link_flag "-target")
-    META(compile_and_link_flag "arm64-apple-ios-simulator")
+    META(compile_and_link_flag = "-isysroot")
+    META(compile_and_link_flag = "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk")
+    META(compile_and_link_flag = "-target")
+    META(compile_and_link_flag = "arm64-apple-ios-simulator")
 #else
     #error "base_platform_ios.c supports only iOS devices and the iOS simulator"
 #endif
 
-META(link_flag "-framework") META(link_flag "UIKit")
-META(link_flag "-framework") META(link_flag "Foundation")
-META(link_flag "-framework") META(link_flag "CoreGraphics")
-META(link_flag "-framework") META(link_flag "QuartzCore")
-META(link_flag "-framework") META(link_flag "Metal")
-META(link_flag "-framework") META(link_flag "CoreText")
+META(link_flag = "-framework") META(link_flag = "UIKit")
+META(link_flag = "-framework") META(link_flag = "Foundation")
+META(link_flag = "-framework") META(link_flag = "CoreGraphics")
+META(link_flag = "-framework") META(link_flag = "QuartzCore")
+META(link_flag = "-framework") META(link_flag = "Metal")
+META(link_flag = "-framework") META(link_flag = "CoreText")
 
 // https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html
 // https://developer.apple.com/documentation/objectivec/objective-c-runtime
 
-typedef unsigned char                Boolean;
+META(indistinct) typedef unsigned char                Boolean;
 typedef struct __CFAllocator        *CFAllocatorRef;
 typedef struct __CFAttributedString *CFAttributedStringRef;
 typedef struct __CFDictionary       *CFDictionaryRef;
-typedef long                         CFIndex;
+META(indistinct) typedef long                         CFIndex;
 typedef struct __CFString           *CFStringRef;
 typedef const void                  *CFTypeRef;
 typedef struct CGColor              *CGColorRef;
@@ -43,7 +43,8 @@ typedef struct objc_object          *id;
 typedef id                           Protocol;
 typedef struct objc_selector        *SEL;
 
-typedef id (*IMP)(id, SEL, ...);
+META(called_by_os)
+typedef void (*IMP)(void);
 
 typedef enum {
     kCFStringEncodingUTF8 = 0x08000100,
@@ -92,8 +93,8 @@ typedef enum {
     MTLStoreActionStore = 1,
 } MTLStoreAction;
 
-typedef double CFTimeInterval;
-typedef double CGFloat;
+META(indistinct) typedef double CFTimeInterval;
+META(indistinct) typedef double CGFloat;
 typedef struct { CGFloat a, b, c, d, tx, ty; } CGAffineTransform;
 typedef struct { CGFloat x, y; } CGPoint;
 typedef struct { CGFloat width, height; } CGSize;
@@ -236,6 +237,9 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
     {
         static Arena persistent_arena;
         static Arena frame_arena;
+        bool memory_ok = base_platform_memory_get(&platform__.base, &persistent_arena, &frame_arena, 0);
+        ensure(memory_ok);
+
         platform__.base = (Platform){
             .persistent_arena = &persistent_arena,
             .frame_arena = &frame_arena,
@@ -258,6 +262,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
     platform__.base.frame.caret_blink_seconds = 0.5f;
     platform__.base.frame.double_click_seconds = 0.35f;
     platform__.base.frame.hover_is_supported = false;
+    platform__.base.frame.wants_mobile_layout = true;
     platform__.base.frame.key_repeat_delay_seconds = 0.5f;
     platform__.base.frame.key_repeat_interval_seconds = 0.033f;
 
@@ -276,7 +281,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
 
     // TODO(felix): Remove.
     if (false) {
-        calc_V4 rgba = {0};
+        V4 rgba = {0};
         colour_float_from_packed(platform__.base.clear_color, &rgba.x);
         CGColorRef color = CGColorCreateSRGB(rgba.x, rgba.y, rgba.z, rgba.w);
 
@@ -458,6 +463,7 @@ static void platform__tick(id self, SEL command, id link) {
     (void)command;
     (void)link;
 
+    (void)base_platform_memory_get(&platform__.base, platform__.base.persistent_arena, platform__.base.frame_arena, 0);
     scratch_end(platform__.frame_scratch);
 
     App_Frame_Info *frame = &platform__.base.frame;
@@ -467,7 +473,7 @@ static void platform__tick(id self, SEL command, id link) {
     CGRect bounds = ((CGRect(*)(id, SEL))(void *)objc_msgSend)(platform__.view, sel_registerName("bounds"));
 
     assert(frame->dpi_scale > 0);
-    frame->window_size = calc_v2_scale((calc_V2){ .x = (f32)bounds.size.width, .y = (f32)bounds.size.height }, frame->dpi_scale);
+    frame->window_size = calc_v2_scale((V2){ .x = (f32)bounds.size.width, .y = (f32)bounds.size.height }, frame->dpi_scale);
 
     UIEdgeInsets insets = ((UIEdgeInsets(*)(id, SEL))(void *)objc_msgSend)(platform__.view, sel_registerName("safeAreaInsets"));
     frame->safe_area_inset_left   = frame->dpi_scale * (f32)insets.left;
@@ -493,50 +499,47 @@ static void platform__tick(id self, SEL command, id link) {
         void *pool = objc_autoreleasePoolPush();
 
         id drawable = ((id(*)(id, SEL))objc_msgSend)(platform__.metal_layer, sel_registerName("nextDrawable"));
-        if (drawable == 0) {
-            objc_autoreleasePoolPop(pool);
-            goto frame_end;
+        if (drawable != 0) {
+            id drawable_tex = ((id(*)(id, SEL))objc_msgSend)(drawable, sel_registerName("texture"));
+
+            Class MTLRenderPassDescriptor = objc__get_class("MTLRenderPassDescriptor");
+            id render_pass_descriptor = ((id(*)(Class, SEL))objc_msgSend)(MTLRenderPassDescriptor, sel_registerName("renderPassDescriptor"));
+            id color_attachments = ((id(*)(id, SEL))objc_msgSend)(render_pass_descriptor, sel_registerName("colorAttachments"));
+            id color_attachment_0 = ((id(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachments, sel_registerName("objectAtIndexedSubscript:"), 0UL);
+            ((void(*)(id, SEL, id))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setTexture:"), drawable_tex);
+            ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setLoadAction:"), MTLLoadActionClear);
+            ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setStoreAction:"), MTLStoreActionStore);
+            V4 clear_rgba = {0};
+            colour_float_from_packed(platform__.base.clear_color, &clear_rgba.x);
+            MTLClearColor clear = { .red = clear_rgba.x, .green = clear_rgba.y, .blue = clear_rgba.z, .alpha = clear_rgba.w };
+            ((void(*)(id, SEL, MTLClearColor))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setClearColor:"), clear);
+
+            id command_buffer = ((id(*)(id, SEL))objc_msgSend)(platform__.queue, sel_registerName("commandBuffer"));
+            id render_command_encoder = ((id(*)(id, SEL, id))objc_msgSend)(command_buffer, sel_registerName("renderCommandEncoderWithDescriptor:"), render_pass_descriptor);
+
+            ((void(*)(id, SEL, id))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setRenderPipelineState:"), platform__.pipeline);
+
+            // id vertex_buffer = ((id(*)(id, SEL, void *, unsigned long, unsigned long))(void *)objc_msgSend)(platform__.device, sel_registerName("newBufferWithBytes:length:options:"), vertices, vertex_count * sizeof *vertices, MTLResourceStorageModeShared);
+            // ((void(*)(id, SEL, id, unsigned long, unsigned long))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setVertexBuffer:offset:atIndex:"), vertex_buffer, 0UL, 0UL);
+
+            typedef struct {
+                f32 viewport_size[2];
+            } SDF_Uniforms;
+            SDF_Uniforms uniforms = { .viewport_size = { frame->window_size.x, frame->window_size.y } };
+            ((void(*)(id, SEL, void *, unsigned long, unsigned long))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setVertexBytes:length:atIndex:"), &uniforms, sizeof uniforms, 1UL);
+
+            // NOTE(felix): Binding dummy texture because shader signature apparently requires a valid texture.
+            ((void(*)(id, SEL, id, unsigned long))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setFragmentTexture:atIndex:"), platform__.dummy_texture, 0UL);
+
+            // TODO(felix): Support the new GPU API.
+
+            ((void(*)(id, SEL))(void *)objc_msgSend)(render_command_encoder, sel_registerName("endEncoding"));
+            ((void(*)(id, SEL, id))(void *)objc_msgSend)(command_buffer, sel_registerName("presentDrawable:"), drawable);
+            ((void(*)(id, SEL))(void *)objc_msgSend)(command_buffer, sel_registerName("commit"));
         }
-        id drawable_tex = ((id(*)(id, SEL))objc_msgSend)(drawable, sel_registerName("texture"));
-
-        Class MTLRenderPassDescriptor = objc__get_class("MTLRenderPassDescriptor");
-        id render_pass_descriptor = ((id(*)(Class, SEL))objc_msgSend)(MTLRenderPassDescriptor, sel_registerName("renderPassDescriptor"));
-        id color_attachments = ((id(*)(id, SEL))objc_msgSend)(render_pass_descriptor, sel_registerName("colorAttachments"));
-        id color_attachment_0 = ((id(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachments, sel_registerName("objectAtIndexedSubscript:"), 0UL);
-        ((void(*)(id, SEL, id))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setTexture:"), drawable_tex);
-        ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setLoadAction:"), MTLLoadActionClear);
-        ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setStoreAction:"), MTLStoreActionStore);
-        calc_V4 clear_rgba = {0};
-        colour_float_from_packed(platform__.base.clear_color, &clear_rgba.x);
-        MTLClearColor clear = { .red = clear_rgba.x, .green = clear_rgba.y, .blue = clear_rgba.z, .alpha = clear_rgba.w };
-        ((void(*)(id, SEL, MTLClearColor))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setClearColor:"), clear);
-
-        id command_buffer = ((id(*)(id, SEL))objc_msgSend)(platform__.queue, sel_registerName("commandBuffer"));
-        id render_command_encoder = ((id(*)(id, SEL, id))objc_msgSend)(command_buffer, sel_registerName("renderCommandEncoderWithDescriptor:"), render_pass_descriptor);
-
-        ((void(*)(id, SEL, id))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setRenderPipelineState:"), platform__.pipeline);
-
-        // id vertex_buffer = ((id(*)(id, SEL, void *, unsigned long, unsigned long))(void *)objc_msgSend)(platform__.device, sel_registerName("newBufferWithBytes:length:options:"), vertices, vertex_count * sizeof *vertices, MTLResourceStorageModeShared);
-        // ((void(*)(id, SEL, id, unsigned long, unsigned long))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setVertexBuffer:offset:atIndex:"), vertex_buffer, 0UL, 0UL);
-
-        typedef struct {
-            f32 viewport_size[2];
-        } SDF_Uniforms;
-        SDF_Uniforms uniforms = { .viewport_size = { frame->window_size.x, frame->window_size.y } };
-        ((void(*)(id, SEL, void *, unsigned long, unsigned long))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setVertexBytes:length:atIndex:"), &uniforms, sizeof uniforms, 1UL);
-
-        // NOTE(felix): Binding dummy texture because shader signature apparently requires a valid texture.
-        ((void(*)(id, SEL, id, unsigned long))(void *)objc_msgSend)(render_command_encoder, sel_registerName("setFragmentTexture:atIndex:"), platform__.dummy_texture, 0UL);
-
-        // TODO(felix): Support the new GPU API.
-
-        ((void(*)(id, SEL))(void *)objc_msgSend)(render_command_encoder, sel_registerName("endEncoding"));
-        ((void(*)(id, SEL, id))(void *)objc_msgSend)(command_buffer, sel_registerName("presentDrawable:"), drawable);
-        ((void(*)(id, SEL))(void *)objc_msgSend)(command_buffer, sel_registerName("commit"));
 
         objc_autoreleasePoolPop(pool);
     }
-    frame_end:;
 
     app_frame_info_reset_end_of_frame(frame);
 
@@ -555,7 +558,7 @@ static void platform__touches_began(id self, SEL command, id touches, id event) 
 
     App_Frame_Info *frame = &platform__.base.frame;
     assert(frame->dpi_scale > 0);
-    frame->mouse_position_read_without_redraw_on_move = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
+    frame->mouse_position_read_without_redraw_on_move = calc_v2_scale((V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
     frame->mouse_clicked[App_Mouse_Button_LEFT] = true;
     frame->mouse_down[App_Mouse_Button_LEFT] = true;
 }
@@ -570,7 +573,7 @@ static void platform__touches_moved(id self, SEL command, id touches, id event) 
 
     App_Frame_Info *frame = &platform__.base.frame;
     assert(frame->dpi_scale > 0);
-    frame->mouse_position_read_without_redraw_on_move = calc_v2_scale((calc_V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
+    frame->mouse_position_read_without_redraw_on_move = calc_v2_scale((V2){ .x = (f32)point.x, .y = (f32)point.y }, frame->dpi_scale);
 }
 
 static void platform__touches_ended(id self, SEL command, id touches, id event) {
@@ -591,24 +594,24 @@ static Class platform__layer_class(id self, SEL command) {
 static void program(void) {
     Class UIResponder = objc__get_class("UIResponder");
     platform__.AppDelegate_class = objc__allocate_class_pair(UIResponder, "AppDelegate", 0);
-    class_addMethod(platform__.AppDelegate_class, sel_registerName("application:didFinishLaunchingWithOptions:"), (IMP)(void *)platform__did_launch, ENC_DID_LAUNCH);
+    class_addMethod(platform__.AppDelegate_class, sel_registerName("application:didFinishLaunchingWithOptions:"), (IMP)platform__did_launch, ENC_DID_LAUNCH);
     objc_registerClassPair(platform__.AppDelegate_class);
 
     Class ViewBase = objc__get_class("UIView");
     Class ViewClass = objc__allocate_class_pair(ViewBase, platform_view_class_name, 0);
     // TODO(felix): Text input: UITextInput on the view, and show the on-screen keyboard while a text field has focus.
-    class_addMethod(ViewClass, sel_registerName("touchesBegan:withEvent:"),     (IMP)(void *)platform__touches_began, "v@:@@");
-    class_addMethod(ViewClass, sel_registerName("touchesMoved:withEvent:"),     (IMP)(void *)platform__touches_moved, "v@:@@");
-    class_addMethod(ViewClass, sel_registerName("touchesEnded:withEvent:"),     (IMP)(void *)platform__touches_ended, "v@:@@");
-    class_addMethod(ViewClass, sel_registerName("touchesCancelled:withEvent:"), (IMP)(void *)platform__touches_ended, "v@:@@");
+    class_addMethod(ViewClass, sel_registerName("touchesBegan:withEvent:"),     (IMP)platform__touches_began, "v@:@@");
+    class_addMethod(ViewClass, sel_registerName("touchesMoved:withEvent:"),     (IMP)platform__touches_moved, "v@:@@");
+    class_addMethod(ViewClass, sel_registerName("touchesEnded:withEvent:"),     (IMP)platform__touches_ended, "v@:@@");
+    class_addMethod(ViewClass, sel_registerName("touchesCancelled:withEvent:"), (IMP)platform__touches_ended, "v@:@@");
     objc_registerClassPair(ViewClass);
 
     Class view_meta = object__get_class((id)ViewClass);
-    class_addMethod(view_meta, sel_registerName("layerClass"), (IMP)(void *)platform__layer_class, "#@:");
+    class_addMethod(view_meta, sel_registerName("layerClass"), (IMP)platform__layer_class, "#@:");
 
     Class NSObject = objc__get_class("NSObject");
     platform__.TickDriver_class = objc__allocate_class_pair(NSObject, "TickDriver", 0);
-    class_addMethod(platform__.TickDriver_class, sel_registerName("tick:"), (IMP)(void*)platform__tick, ENC_TICK);
+    class_addMethod(platform__.TickDriver_class, sel_registerName("tick:"), (IMP)platform__tick, ENC_TICK);
     objc_registerClassPair(platform__.TickDriver_class);
 
     Class NSString = objc__get_class("NSString");
@@ -633,6 +636,13 @@ static String os_clipboard_text(Arena *arena) {
     String text = {0};
     panic("TODO(felix): Read UIPasteboard.generalPasteboard.string");
     return text;
+}
+
+static bool platform_app_icon_rgba8(u32 size, u32 *pixels) {
+    (void)size;
+    (void)pixels;
+    panic("TODO(felix): Read the app icon on iOS");
+    return false;
 }
 
 static void platform_window_dark_set(Platform *platform, bool is_dark) {

@@ -4,7 +4,23 @@
 
 #include "base/base_context.h"
 
-#define META(...)
+#if !defined(META)
+    #define META(...)
+#endif
+
+#if BASE_OS == BASE_OS_WINDOWS
+    META(applies_to = NtAllocateVirtualMemory: allocates)
+    META(applies_to = NtTerminateProcess: never_returns)
+    META(applies_to = RtlExitUserProcess: never_returns)
+#elif BASE_OS == BASE_OS_WASM
+    META(applies_to = __builtin_trap: never_returns)
+    META(applies_to = __builtin_wasm_memory_grow: allocates)
+    META(applies_to = os_exit_js: never_returns)
+#endif
+#if BASE_OS != BASE_OS_WASM
+    META(applies_to = memcpy: allow_ignored_result)
+    META(applies_to = memset: allow_ignored_result)
+#endif
 
 #if COMPILER_CLANG || COMPILER_GCC
     typedef __builtin_va_list va_list;
@@ -31,7 +47,7 @@
         #undef bool
     #endif
     #if BASE_C_VERSION < 2023
-        typedef _Bool bool;
+        META(indistinct) typedef _Bool bool;
     #endif
     #if !defined(true)
         #define true 1
@@ -49,16 +65,16 @@
     #define _Static_assert(expression, message) typedef char BASE__GLUE_GLUE(BASE__STATIC_ASSERT_LINE_, __LINE__)[(expression) ? 1 : -1]
 #endif
 
-typedef unsigned char       u8;
-typedef unsigned short     u16;
-typedef unsigned           u32;
-typedef unsigned long long u64;
-typedef signed char         i8;
-typedef short              i16;
-typedef int                i32;
-typedef long long          i64;
-typedef float              f32;
-typedef double             f64;
+META(indistinct) typedef unsigned char       u8;
+META(indistinct) typedef unsigned short     u16;
+META(indistinct) typedef unsigned           u32;
+META(indistinct) typedef unsigned long long u64;
+META(indistinct) typedef signed char         i8;
+META(indistinct) typedef short              i16;
+META(indistinct) typedef int                i32;
+META(indistinct) typedef long long          i64;
+META(indistinct) typedef float              f32;
+META(indistinct) typedef double             f64;
 _Static_assert(sizeof( u8) == 1, "");
 _Static_assert(sizeof(u16) == 2, "");
 _Static_assert(sizeof(u32) == 4, "");
@@ -96,16 +112,16 @@ _Static_assert(sizeof(f64) == 8, "");
 
     extern int errno;
 
-    typedef unsigned long uintptr_t;
+    META(indistinct) typedef unsigned long uintptr_t;
 
-    typedef i64 __darwin_blkcnt_t;
-    typedef i32 __darwin_blksize_t;
-    typedef i32 __darwin_dev_t;
-    typedef u32 __darwin_gid_t;
-    typedef u64 __darwin_ino_t; // assumes __DARWIN_64_BIT_INO_T
-    typedef u16 __darwin_mode_t;
-    typedef i64 __darwin_off_t;
-    typedef i32 __darwin_pid_t;
+    META(indistinct) typedef i64 __darwin_blkcnt_t;
+    META(indistinct) typedef i32 __darwin_blksize_t;
+    META(indistinct) typedef i32 __darwin_dev_t;
+    META(indistinct) typedef u32 __darwin_gid_t;
+    META(indistinct) typedef u64 __darwin_ino_t; // assumes __DARWIN_64_BIT_INO_T
+    META(indistinct) typedef u16 __darwin_mode_t;
+    META(indistinct) typedef i64 __darwin_off_t;
+    META(indistinct) typedef i32 __darwin_pid_t;
     #define __PTHREAD_ATTR_SIZE__ 56 // assumes __LP64__, meaning we're building for 64-bit
     typedef struct {
         long sig;
@@ -123,28 +139,28 @@ _Static_assert(sizeof(f64) == 8, "");
         char opaque[__PTHREAD_SIZE__];
     };
     typedef struct _opaque_pthread_t *__darwin_pthread_t;
-    typedef unsigned long __darwin_size_t; _Static_assert(sizeof(__darwin_size_t) == 8, "assumes 64-bit");
-    typedef long __darwin_ssize_t; _Static_assert(sizeof(__darwin_ssize_t) == 8, "assumes 64-bit");
-    typedef u32 __darwin_uid_t;
-    typedef long __darwin_time_t;
+    META(indistinct) typedef unsigned long __darwin_size_t; _Static_assert(sizeof(__darwin_size_t) == 8, "assumes 64-bit");
+    META(indistinct) typedef long __darwin_ssize_t; _Static_assert(sizeof(__darwin_ssize_t) == 8, "assumes 64-bit");
+    META(indistinct) typedef u32 __darwin_uid_t;
+    META(indistinct) typedef long __darwin_time_t;
 
     typedef void                    FILE;
-    typedef __darwin_blkcnt_t       blkcnt_t;
-    typedef __darwin_blksize_t      blksize_t;
-    typedef int                     clockid_t; // system enum
-    typedef __darwin_dev_t          dev_t;
-    typedef __darwin_gid_t          gid_t;
-    typedef __darwin_ino_t          ino_t;
-    typedef __darwin_mode_t         mode_t;
-    typedef u16                     nlink_t;
-    typedef __darwin_off_t          off_t;
-    typedef __darwin_pid_t          pid_t;
+    META(indistinct) typedef __darwin_blkcnt_t       blkcnt_t;
+    META(indistinct) typedef __darwin_blksize_t      blksize_t;
+    META(indistinct) typedef int                     clockid_t; // system enum
+    META(indistinct) typedef __darwin_dev_t          dev_t;
+    META(indistinct) typedef __darwin_gid_t          gid_t;
+    META(indistinct) typedef __darwin_ino_t          ino_t;
+    META(indistinct) typedef __darwin_mode_t         mode_t;
+    META(indistinct) typedef u16                     nlink_t;
+    META(indistinct) typedef __darwin_off_t          off_t;
+    META(indistinct) typedef __darwin_pid_t          pid_t;
     typedef __darwin_pthread_attr_t pthread_attr_t;
     typedef __darwin_pthread_t      pthread_t;
-    typedef __darwin_size_t         size_t;
-    typedef __darwin_ssize_t        ssize_t;
-    typedef __darwin_time_t         time_t;
-    typedef __darwin_uid_t          uid_t;
+    META(indistinct) typedef __darwin_size_t         size_t;
+    META(indistinct) typedef __darwin_ssize_t        ssize_t;
+    META(indistinct) typedef __darwin_time_t         time_t;
+    META(indistinct) typedef __darwin_uid_t          uid_t;
     struct timespec {
         __darwin_time_t tv_sec;
         long tv_nsec;
@@ -218,7 +234,7 @@ _Static_assert(sizeof(f64) == 8, "");
     #define os_exit(code) exit(code)
 #elif BASE_OS == BASE_OS_WINDOWS
     #if BASE_ARCH_BITS == 64
-        typedef u64 size_t;
+        META(indistinct) typedef u64 size_t;
     #else
         #error "UNIMPLEMENTED"
     #endif
@@ -226,7 +242,7 @@ _Static_assert(sizeof(f64) == 8, "");
     #define os_abort() NtTerminateProcess((void *)-1, 1)
     #define os_exit(code) RtlExitUserProcess((int)(code))
 
-    META(link "Kernel32")
+    META(link = "Kernel32")
 
     #if LINK_CRT
         void *memcpy(void *destination, const void *source, size_t number_of_bytes);
@@ -271,20 +287,27 @@ _Static_assert(sizeof(f64) == 8, "");
     void OutputDebugStringW(const unsigned short *output_string);
     int  WriteConsoleW(void *console_output, const void *buffer, unsigned long number_of_characters_to_write, unsigned long *number_of_characters_written, void *reserved);
 
-    int           CloseHandle(void *object);
-    void         *CreateThread(void *thread_attributes, size_t stack_size, unsigned long (*start_address)(void *parameter), void *parameter, unsigned long creation_flags, unsigned long *thread_id);
+    META(allow_ignored_result)
+    int           CloseHandle(META(invalidates) void *object);
+    META(called_by_os)
+    typedef unsigned long (*LPTHREAD_START_ROUTINE)(void *parameter);
+    void         *CreateThread(void *thread_attributes, size_t stack_size, LPTHREAD_START_ROUTINE start_address, void *parameter, unsigned long creation_flags, unsigned long *thread_id);
     unsigned long GetActiveProcessorCount(unsigned short group_number);
+    typedef int (*PROC)(void);
+    PROC          GetProcAddress(void *module, const char *procedure_name);
+    void         *LoadLibraryA(const char *library_name);
+    unsigned long GetEnvironmentVariableW(const unsigned short *name, unsigned short *value, unsigned long value_capacity);
     unsigned long WaitForSingleObject(void *object, unsigned long milliseconds);
 
-    META(link "Synchronization")
+    META(link = "Synchronization")
     int  WaitOnAddress(volatile void *address, void *compare_address, size_t address_size, unsigned long milliseconds);
     void WakeByAddressAll(void *address);
     void WakeByAddressSingle(void *address);
 
-    META(link "User32")
+    META(link = "User32")
     int MessageBoxW(void *window, const unsigned short *text, const unsigned short *caption, unsigned type);
 
-    META(link "Ntdll")
+    META(link = "Ntdll")
     typedef struct {
         unsigned short Length;
         unsigned short MaximumLength;
@@ -305,7 +328,8 @@ _Static_assert(sizeof(f64) == 8, "");
         };
         unsigned long long Information;
     } IO_STATUS_BLOCK;
-    long NtClose(void *Handle);
+    META(allow_ignored_result)
+    long NtClose(META(invalidates) void *Handle);
     long NtCreateFile(void **FileHandle, unsigned long DesiredAccess, OBJECT_ATTRIBUTES *ObjectAttributes, IO_STATUS_BLOCK *IoStatusBlock, long long *AllocationSize, unsigned long FileAttributes, unsigned long ShareAccess, unsigned long CreateDisposition, unsigned long CreateOptions, void *EaBuffer, unsigned long EaLength);
     long NtQueryObject(void *Handle, int ObjectInformationClass, void *ObjectInformation, unsigned long ObjectInformationLength, unsigned long *ReturnLength);
 
@@ -353,6 +377,7 @@ _Static_assert(sizeof(f64) == 8, "");
     long          NtQueryInformationProcess(void *ProcessHandle, int ProcessInformationClass, void *ProcessInformation, unsigned long ProcessInformationLength, unsigned long *ReturnLength);
     long          NtQueryVolumeInformationFile(void *FileHandle, IO_STATUS_BLOCK *IoStatusBlock, void *FsInformation, unsigned long Length, int FsInformationClass);
     long          NtReadFile(void *FileHandle, void *Event, void *ApcRoutine, void *ApcContext, IO_STATUS_BLOCK *, void *Buffer, unsigned long Length, long long *ByteOffset, unsigned long *Key);
+    META(allow_ignored_result)
     long          NtTerminateProcess(void *ProcessHandle, long ExitStatus);
     long          NtWaitForSingleObject(void *Handle, unsigned char Alertable, long long *Timeout);
     long          NtWriteFile(void *FileHandle, void *Event, void *ApcRoutine, void *ApcContext, IO_STATUS_BLOCK *IoStatusBlock, const void *Buffer, unsigned long Length, long long *ByteOffset, unsigned long *Key);
@@ -360,7 +385,7 @@ _Static_assert(sizeof(f64) == 8, "");
     PEB          *RtlGetCurrentPeb(void);
     unsigned long RtlGetLastWin32Error(void);
 #elif BASE_OS == BASE_OS_WASM
-    typedef __SIZE_TYPE__ size_t; _Static_assert(sizeof(size_t) == 4, "Assumes wasm32");
+    META(indistinct) typedef __SIZE_TYPE__ size_t; _Static_assert(sizeof(size_t) == 4, "Assumes wasm32");
     #define os_abort() __builtin_trap()
     _Noreturn void os_exit_js(int code);
     #define os_exit(code) os_exit_js((int)(code))
@@ -385,7 +410,9 @@ _Static_assert(sizeof(f64) == 8, "");
 
     long      _InterlockedCompareExchange(volatile long *target, long desired, long expected);
     long long _InterlockedCompareExchange64(volatile long long *target, long long desired, long long expected);
+    META(allow_ignored_result)
     long      _InterlockedExchange(volatile long *target, long value);
+    META(allow_ignored_result)
     long long _InterlockedExchange64(volatile long long *target, long long value);
     long      _InterlockedExchangeAdd(volatile long *target, long value);
     long long _InterlockedExchangeAdd64(volatile long long *target, long long value);
@@ -405,6 +432,7 @@ _Static_assert(sizeof(f64) == 8, "");
     #undef unreachable
 #endif
 
+// TODO(felix): Prove asserts at build time by tracking number ranges. Keep the unproven ones as real checks in release. Try counting how many we can prove first.
 #if BUILD_DEBUG
     #define assert(expr) do { if((expr) == 0) panic("failed assertion `%s`", #expr); } while (0)
     #define ensure(expression) assert(expression)
@@ -447,6 +475,11 @@ _Static_assert(sizeof(f64) == 8, "");
 #define ATOMIC_NO_SYSTEM_INCLUDE
 #include "base/atomic.h"
 
+META(applies_to = Thread_Entry: called_by_os)
+#if BASE_OS == BASE_OS_WINDOWS || defined(__wasm_atomics__)
+    META(applies_to = thread_address_wait_while_equal: may_never_end)
+#endif
+META(applies_to = thread_barrier_wait: allow_ignored_result)
 #define THREAD_FUNCTION static
 #define THREAD_NO_SYSTEM_INCLUDE
 #include "base/thread.h"
@@ -457,6 +490,11 @@ _Static_assert(sizeof(f64) == 8, "");
 #define ANIMATE_FUNCTION static
 #define ANIMATE_MAX_ACTIVE 128
 #include "base/animate.h"
+
+META(applies_to = scratch_begin: closed_by = scratch_end)
+META(applies_to = arena_clear: invalidates = arena)
+META(applies_to = arena_free: invalidates = arena)
+META(applies_to = scratch_end: invalidates = scratch)
 
 #define ARENA_FUNCTION static
 #define ARENA_NO_SYSTEM_INCLUDE
@@ -477,10 +515,8 @@ static void log_internal_with_location(const char *file, u64 line, const char *f
 static void log_internal_with_location_v(const char *file, u64 line, const char *func, const char *format, va_list arguments);
 static void os_show_fatal_error(const char *file, u64 line, const char *function, const char *format, ...);
 
-#define panic(...) panic_(__FILE__, __LINE__, __func__, __VA_ARGS__)
-#define panic_(file, line, function, ...) do { \
-    log_internal_with_location((file), (line), (function), "panic: " __VA_ARGS__); \
-    os_show_fatal_error((file), (line), (function), "panic: " __VA_ARGS__); \
+#define panic(...) do { \
+    os_show_fatal_error(__FILE__, __LINE__, __func__, "panic: " __VA_ARGS__); \
     breakpoint; os_abort(); \
 } while (0)
 
@@ -490,7 +526,7 @@ static inline size_t size_t_from_u64(u64 value) {
 }
 
 #define arena_array_reserve(arena, data, count, capacity, min) arena_array_reserve_((arena), (data), sizeof *(data), (count), (capacity), (min))
-static void *arena_array_reserve_(Arena *arena, void *data, size_t item_size, u64 count, u64 *capacity, u64 min);
+static void *arena_array_reserve_(Arena *arena, META(invalidates) void *data, size_t item_size, u64 count, u64 *capacity, u64 min);
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -505,11 +541,18 @@ static void *arena_array_reserve_(Arena *arena, void *data, size_t item_size, u6
 #endif
 
 static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
-    const u8 *a = a_, *b = b_;
-    for (u64 i = 0; i < byte_count; i += 1) {
-        if (a[i] != b[i]) return a[i] - b[i];
-    }
-    return 0;
+    #pragma pack(push, 1)
+    typedef struct { u64 bytes; } Eight_Bytes;
+    #pragma pack(pop)
+
+    u64 i = 0;
+    const u8 *a = a_;
+    const u8 *b = b_;
+    while (i + sizeof(Eight_Bytes) <= byte_count && ((const Eight_Bytes *)&a[i])->bytes == ((const Eight_Bytes *)&b[i])->bytes) i += sizeof(Eight_Bytes);
+
+    int result = 0;
+    for (; result == 0 && i < byte_count; i += 1) result = a[i] - b[i];
+    return result;
 }
 
 #if !LINK_CRT && BASE_OS != BASE_OS_WASM
@@ -531,17 +574,23 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
     #endif
 
     void *memcpy(void *destination, const void *source, u64 byte_count) {
-        assert(byte_count == 0 || (destination != 0 && source != 0));
+        if (byte_count != 0) assert(destination != 0 && source != 0);
 
         #if COMPILER_MSVC && BASE_ARCH == BASE_ARCH_X86_64
+        {
             __movsb(destination, source, size_t_from_u64(byte_count));
+        }
         #elif (COMPILER_CLANG || COMPILER_GCC) && BASE_ARCH == BASE_ARCH_X86_64
+        {
             void *destination_cursor = destination;
             __asm__ volatile("rep movsb" : "+D"(destination_cursor), "+S"(source), "+c"(byte_count) : : "memory");
+        }
         #else
+        {
             volatile u8 *destination_bytes = destination;
             const u8 *source_bytes = source;
             for (u64 i = 0; i < byte_count; i += 1) destination_bytes[i] = source_bytes[i];
+        }
         #endif
 
         return destination;
@@ -551,13 +600,19 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
         assert(byte_count == 0 || destination != 0);
 
         #if COMPILER_MSVC && BASE_ARCH == BASE_ARCH_X86_64
+        {
             __stosb(destination, (u8)byte, size_t_from_u64(byte_count));
+        }
         #elif (COMPILER_CLANG || COMPILER_GCC) && BASE_ARCH == BASE_ARCH_X86_64
+        {
             void *destination_cursor = destination;
             __asm__ volatile("rep stosb" : "+D"(destination_cursor), "+c"(byte_count) : "a"(byte) : "memory");
+        }
         #else
+        {
             volatile u8 *destination_bytes = destination;
             for (u64 i = 0; i < byte_count; i += 1) destination_bytes[i] = (u8)byte;
+        }
         #endif
 
         return destination;
@@ -566,26 +621,26 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
 
 #if BASE_OS == BASE_OS_WASM
     // NOTE(felix): We build without compiler-rt, which defines the 128-bit multiply that ubsan needs for wasm32 signed 64-bit multiply overflow checks.
-    __extension__ typedef __int128 i128;
-    __extension__ typedef unsigned __int128 u128;
+    META(indistinct) __extension__ typedef __int128 i128;
+    META(indistinct) __extension__ typedef unsigned __int128 u128;
 
     i128 __multi3(i128 a, i128 b) {
         u64 a_low = (u64)a;
-        u64 a_high = (u64)((u128)a >> 64);
         u64 b_low = (u64)b;
-        u64 b_high = (u64)((u128)b >> 64);
 
         u64 half_mask = 0xffffffff;
+
         u64 low_times_low = (a_low & half_mask) * (b_low & half_mask);
         u64 high_times_low = (a_low >> 32) * (b_low & half_mask);
         u64 low_times_high = (a_low & half_mask) * (b_low >> 32);
-        u64 high_times_high = (a_low >> 32) * (b_low >> 32);
-
         u64 middle = (low_times_low >> 32) + (high_times_low & half_mask) + (low_times_high & half_mask);
-        u64 result_low = (low_times_low & half_mask) | (middle << 32);
+        u64 high_times_high = (a_low >> 32) * (b_low >> 32);
         u64 result_high = high_times_high + (high_times_low >> 32) + (low_times_high >> 32) + (middle >> 32);
+        u64 a_high = (u64)((u128)a >> 64);
+        u64 b_high = (u64)((u128)b >> 64);
         result_high += a_high * b_low + a_low * b_high;
 
+        u64 result_low = (low_times_low & half_mask) | (middle << 32);
         u128 result = ((u128)result_high << 64) | result_low;
         return (i128)result;
     }
@@ -593,6 +648,15 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
 
 #define CALC_FUNCTION static inline
 #include "base/calc.h"
+typedef calc_M3 M3;
+typedef calc_M4 M4;
+typedef calc_V2 V2;
+typedef calc_V3 V3;
+typedef calc_V4 V4;
+typedef struct { i32 x, y; } V2_i32;
+typedef struct { u32 x, y; } V2_u32;
+typedef struct { i32 x, y, z, w; } V4_i32;
+typedef struct { u32 x, y, z, w; } V4_u32;
 
 #define SIMD_FUNCTION static inline
 #define SIMD_SQRTF sqrtf
@@ -602,14 +666,7 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
     #if COMPILER_CLANG
         #if BASE_OS == BASE_OS_WASM // TODO(felix): is this the right solution?
             // #define memcmp(a, b, c) __builtin_memcmp((a), (b), (size_t)(c))
-            #define memcmp(a, b, c) memcmp_wasm((a), (b), (size_t)(c))
-            static int memcmp_wasm(const void *a_, const void *b_, size_t c) {
-                const unsigned char *a = a_, *b = b_;
-                for (size_t i = 0; i < c; i += 1) {
-                    if (a[i] != b[i]) return a[i] - b[i];
-                }
-                return 0;
-            }
+            #define memcmp(a, b, c) memcmp_((a), (b), (u64)(c))
             #define memcpy(d, s, c) __builtin_memcpy((d), (s), (size_t)(c))
             #define memset(m, b, c) __builtin_memset((m), (b), (size_t)(c))
         #else
@@ -621,7 +678,7 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
 
 static const char **os_get_arguments(Arena *, u64 *out_count);
 
-typedef struct { calc_V2 size; f32 ascent; } Text_Measurement;
+typedef struct { V2 size; f32 ascent; } Text_Measurement;
 
 #if COMPILER_CLANG
     #if LINK_CRT
@@ -726,18 +783,8 @@ typedef struct { calc_V2 size; f32 ascent; } Text_Measurement;
 #include "base/colour.h"
 
 #define TEXT_INPUT_FUNCTION static
+#define TEXT_INPUT_ASSERT assert
 #include "base/text_input.h"
-
-#define CPU_DRAW_FUNCTION static
-#include "base/cpu_draw.h"
-static cpu_draw_Font cpu_draw_font_from_bdf(const void *bdf, u64 bdf_size);
-static Text_Measurement cpu_draw_platform_measure_text(const cpu_draw_Font *font, String text, f32 font_size);
-
-// TODO(felix): Move to cpu-rendered platform (or maybe it should always be manually included, and removed from base).
-#define BDF_FUNCTION static
-#define BDF_GLYPH_MAX_HEIGHT CPU_DRAW_GLYPH_MAX_HEIGHT
-#define BDF_GLYPH_MAX_WIDTH_OVER_8 CPU_DRAW_GLYPH_MAX_WIDTH_OVER_8
-#include "base/bdf.h"
 
 static f64 f64_from_string(String s);
 static i64 int_from_string_base(String s, u64 base);
@@ -756,12 +803,15 @@ typedef struct {
     u64 count, capacity;
 } String_Builder;
 static   void string_builder_push(String_Builder *builder, String string);
-static   void string_builder_null_terminate(Arena *arena, String_Builder *builder);
-static   void string_builder_print(Arena *arena, String_Builder *builder, const char* format, ...);
-static   void string_builder_print_(Arena *arena, String_Builder *builder, const char *fmt, va_list arguments);
-static   void string_builder_reserve_unused(Arena *arena, String_Builder *builder, u64 unused_count);
+static   void string_builder_null_terminate(Arena *arena, META(invalidates) String_Builder *builder);
+static   void string_builder_print(Arena *arena, META(invalidates) String_Builder *builder, const char* format, ...);
+static   void string_builder_print_(Arena *arena, META(invalidates) String_Builder *builder, const char *fmt, va_list arguments);
+static   void string_builder_reserve_unused(Arena *arena, META(invalidates) String_Builder *builder, u64 unused_count);
 static String string_builder_string(String_Builder builder);
 
+META(applies_to = fs_close: invalidates = file)
+META(applies_to = fs_folder_iterate: invalidates = it)
+META(applies_to = fs_folder_iterator_end: invalidates = it)
 #define FS_FUNCTION static
 #define FS_NO_SYSTEM_INCLUDE
 #include "base/filesystem.h"
@@ -793,61 +843,23 @@ static void  os_write_console(const char *bytes, u64 count);
 static void print(const char *format, ...);
 static void print_(const char *format, va_list arguments);
 
-#define CLEX_FUNCTION static
-#include "base/clex.h"
+#define CPARSE_FUNCTION static
+#define CPARSE_BUFFER_COUNT_MAX 1024
+#include "base/cparse.h"
 
 #define SVG_FUNCTION static
 #include "base/svg.h"
 
-// TODO(felix): Make this growable.
-#define BUILD_MACROS_EXPONENT 12
-#define BUILD_MACROS_CAPACITY (1 << BUILD_MACROS_EXPONENT)
+static String base_string_from_cparse_string(cparse_String string);
+static String base_string_from_cparse_token(const cparse_Lexer *lexer);
+static cparse_String cparse_string_from_base_string(String string);
 
-typedef u8 Build_Macro_State;
-enum {
-    Build_Macro_State_UNDEFINED = 0,
-    Build_Macro_State_DEFINED,
-    Build_Macro_State_DEFINED_VALUE_UNKNOWN,
-    Build_Macro_State_UNKNOWN,
-};
-
-typedef u32 Build_Unknown_Reason_Id;
-
-typedef struct {
-    const char *description;
-    Build_Unknown_Reason_Id cause;
-} Build_Unknown_Reason;
-
-typedef struct {
-    Build_Unknown_Reason *items;
-    u64 count;
-    u64 capacity;
-} Build_Unknown_Reasons;
-
-typedef struct {
-    Build_Macro_State state;
-    String definition;
-    Build_Unknown_Reason_Id unknown_reason;
-} Build_Macro;
-
-typedef struct {
-    String name;
-    Build_Macro macro;
-    bool is_defined_by_source;
-} Build_Macro_Slot;
-
-typedef struct {
-    Build_Macro_Slot slots[BUILD_MACROS_CAPACITY];
-    u32 used;
-    bool collect_unknown_reasons;
-    Build_Unknown_Reasons reasons;
-} Build_Macros;
-
-static String base_string_from_clex_string(clex_String string);
-static String base_string_from_clex_token(const clex_Lexer *lexer);
-
+META(applies_to = object__memcpy: allow_ignored_result)
 #define OBJECT_FUNCTION static
 #include "base/object_files.h"
+
+#define PNG_FUNCTION static
+#include "base/png.h"
 
 #define SERIAL_FUNCTION static
 #include "base/serial.h"
@@ -873,7 +885,10 @@ typedef enum {
 typedef struct {
     u8 target_os;
     const char *apple_provision_path;
+    const char *icon_path;
 } Build_Options;
+
+enum { BUILD_WINDOWS_ICON_ID = 1 };
 
 static u32 build_default_everything(Arena *scratch_arena, const char *program_name, const Build_Options *build_options);
 
@@ -881,7 +896,16 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
 typedef enum {
     App_Key_NIL = 0,
 
-    // 32 -> 96 use ASCII values
+    App_Key_SPACE = ' ', App_Key_MINUS = '-', App_Key_EQUALS = '=',
+    App_Key_0 = '0', App_Key_1 = '1', App_Key_2 = '2', App_Key_3 = '3', App_Key_4 = '4',
+    App_Key_5 = '5', App_Key_6 = '6', App_Key_7 = '7', App_Key_8 = '8', App_Key_9 = '9',
+    App_Key_A = 'A', App_Key_B = 'B', App_Key_C = 'C', App_Key_D = 'D', App_Key_E = 'E',
+    App_Key_F = 'F', App_Key_G = 'G', App_Key_H = 'H', App_Key_I = 'I', App_Key_J = 'J',
+    App_Key_K = 'K', App_Key_L = 'L', App_Key_M = 'M', App_Key_N = 'N', App_Key_O = 'O',
+    App_Key_P = 'P', App_Key_Q = 'Q', App_Key_R = 'R', App_Key_S = 'S', App_Key_T = 'T',
+    App_Key_U = 'U', App_Key_V = 'V', App_Key_W = 'W', App_Key_X = 'X', App_Key_Y = 'Y',
+    App_Key_Z = 'Z',
+
     App_Key__ASCII_DELIMITER = 128,
 
     App_Key_SHIFT,
@@ -952,11 +976,13 @@ enum {
     Camera_Status_RUNNING,
     Camera_Status_PERMISSION_DENIED,
     Camera_Status_NOT_AVAILABLE,
+
+    Camera_Status_COUNT,
 };
 
 typedef u32 GPU_Texture_Id;
+typedef u32 GPU_Texture_Unsigned_Id;
 
-// TODO(felix): Consider NV12 for performance.
 typedef struct {
     u8 *pixels;
     u32 width;
@@ -988,13 +1014,14 @@ typedef struct {
     OS_Clipboard_Content_Type type;
 } OS_Clipboard_Content;
 
+// TODO(felix): Record input and replay it. Only the platform layer can be allowed to read the clock, input and files.
 typedef struct {
     u64 id;
-    calc_V2 window_size;
+    V2 window_size;
     f32 dpi_scale;
     f32 seconds_since_last_frame;
     f64 timestamp_at_frame_start;
-    calc_V2 mouse_position_read_without_redraw_on_move;
+    V2 mouse_position_read_without_redraw_on_move;
     f32 scroll;
     bool mouse_clicked[App_Mouse_Button_MAX_VALUE];
     bool mouse_down[App_Mouse_Button_MAX_VALUE];
@@ -1011,6 +1038,7 @@ typedef struct {
     App_Preferences preferences;
     // TODO(felix): Report whether the primary pointer is coarse (touch) or fine (mouse).
     bool hover_is_supported;
+    bool wants_mobile_layout;
     // TODO(felix): Report whether a hardware keyboard is attached.
     bool window_is_focused;
     bool window_is_maximised;
@@ -1042,7 +1070,7 @@ enum {
 typedef struct {
     u32 field_id;
     App_Text_Input_Flags flags;
-    calc_V4 caret_rectangle;
+    V4 caret_rectangle;
 } App_Text_Input;
 
 static void          app_frame_info_reset_end_of_frame(App_Frame_Info *);
@@ -1054,18 +1082,13 @@ static App_Modifiers app_modifiers_down(const App_Frame_Info *frame);
       ((_4) << 3) | ((_5) << 2) | ((_6) << 1) | ((_7) << 0) )
 
 typedef u32 GPU_Mesh_Id;
-typedef u32 GPU_Shader_Id;
 
 typedef struct {
     const void *data;
     u64 size;
 } GPU_Bytes;
 
-// TODO(felix): Check the full std140 layout once the metaprogram can use the parser to do that.
-#define gpu_arguments(value) ((GPU_Bytes){ \
-    .data = &(value), \
-    .size = sizeof(value) + 0 * sizeof(char[sizeof(value) % 16 == 0 ? 1 : -1]), /*NOTE(felix): This acts as a static assert.*/\
-})
+#define gpu_arguments(value) ((GPU_Bytes){ .data = &(value), .size = sizeof(value) })
 
 typedef u8 GPU_Blend_Mode;
 enum {
@@ -1114,9 +1137,10 @@ enum {
 
 typedef u8 GPU_Texture_Flags;
 enum {
-    GPU_Texture_Flag_RENDER_TARGET = 1 << 0,
-    GPU_Texture_Flag_DEPTH_BUFFER  = 1 << 1,
-    GPU_Texture_Flag_MIPMAPS       = 1 << 2,
+    GPU_Texture_Flag_RENDER_TARGET     = 1 << 0,
+    GPU_Texture_Flag_DEPTH_BUFFER      = 1 << 1,
+    GPU_Texture_Flag_MIPMAPS           = 1 << 2,
+    GPU_Texture_Flag_COPY_REPLACES_ALL = 1 << 3,
 };
 
 typedef u8 GPU_Texture_Format;
@@ -1148,7 +1172,7 @@ enum {
     GPU_Topology_COUNT,
 };
 
-// TODO(felix): Vertex pulling (texelFetch from an RGBA32F/RGBA32UI data texture with gl_VertexID) would remove GPU_Vertex_Format and the per-mesh vertex array state.
+// TODO(felix): Vertex pulling once more backends can read vertices from real buffers (Metal, Vulkan). Only GLES would then need GPU_Vertex_Format.
 typedef u8 GPU_Vertex_Format;
 enum {
     GPU_Vertex_Format_NONE = 0,
@@ -1156,25 +1180,68 @@ enum {
     GPU_Vertex_Format_F32X2,
     GPU_Vertex_Format_F32X3,
     GPU_Vertex_Format_F32X4,
-    GPU_Vertex_Format_U8X4_NORMALISED,
     GPU_Vertex_Format_U32X1,
     GPU_Vertex_Format_U32X2,
+    GPU_Vertex_Format_U32X3,
     GPU_Vertex_Format_U32X4,
 
     GPU_Vertex_Format_COUNT,
 };
 
-typedef struct {
-    String vertex_source;
-    String fragment_source;
-    // TODO(felix): Find which texture slots the shader samples as unsigned integers by parsing its source once we have the shader parser. Then this shouldn't be exposed to callers.
-    u8 unsigned_integer_texture_slots;
-} GPU_Shader;
+#define GPU_MAX_CHANGED_AREAS 4
+#define GPU_MAX_TEXTURES_PER_DRAW 4
 
 #define GPU_MAX_VERTEX_ATTRIBUTES 4
+#define GPU_MAX_INSTANCE_ATTRIBUTES 12
+#define GPU_MAX_ATTRIBUTES (GPU_MAX_VERTEX_ATTRIBUTES + GPU_MAX_INSTANCE_ATTRIBUTES)
+_Static_assert(GPU_MAX_ATTRIBUTES <= 16, "GLES 3.0 and WebGL2 guarantee 16 vertex attributes");
+
+typedef struct {
+    u16 offset;
+    GPU_Vertex_Format format;
+    u8 padding;
+} GPU_Shader_Attribute;
+
+typedef struct {
+    u32 vertex_offset;
+    u32 vertex_size;
+    u32 fragment_offset;
+    u32 fragment_size;
+    GPU_Shader_Attribute attributes[GPU_MAX_ATTRIBUTES];
+    u16 vertex_stride;
+    u16 instance_stride;
+    u16 texture_offsets[GPU_MAX_TEXTURES_PER_DRAW];
+    u8 texture_count;
+    u8 unsigned_integer_texture_slots;
+    u16 arguments_size;
+    bool has_arguments_block;
+    bool has_vertex_function;
+    u8 padding[2];
+} GPU_Shader;
+
+#define GPU_SHADER_BLOCK_NAME_ARGUMENTS "gpu_arguments"
+#define GPU_SHADER_BLOCK_NAME_INPUT "gpu_input"
+#define GPU_SHADER_TEXTURE_NAME_FORMAT "gpu_texture_%u"
+
+typedef struct {
+    M4 transform;
+    V4 rectangle;
+    V2 target_size;
+    V2 target_origin;
+    f32 target_y_direction;
+    f32 padding_1;
+    f32 padding_2;
+    f32 padding_3;
+    V2 uv;
+} GPU_Shader_Input;
+
+enum { GPU_SHADER_INPUT_BLOCK_SIZE = OFFSET_OF(GPU_Shader_Input, uv) };
+
+extern const u32 gpu_shader_count;
+extern const GPU_Shader gpu_shaders[];
+
 typedef struct {
     GPU_Bytes vertices;
-    GPU_Vertex_Format vertex_attributes[GPU_MAX_VERTEX_ATTRIBUTES];
     GPU_Bytes indices;
     GPU_Index_Format index_format;
 } GPU_Mesh;
@@ -1193,24 +1260,26 @@ typedef struct {
     u64 pixels_version;
 } GPU_Texture;
 
-#define GPU_MAX_TEXTURES_PER_DRAW 4
-#define GPU_MAX_INSTANCE_ATTRIBUTES 12
-_Static_assert(GPU_MAX_VERTEX_ATTRIBUTES + GPU_MAX_INSTANCE_ATTRIBUTES <= 16, "GLES 3.0 and WebGL2 guarantee 16 vertex attributes");
 typedef struct {
-    GPU_Texture_Id target;
-    calc_V4 clip;
-    // TODO(felix): The transform maps vertices into pixels, with zero meaning identity. The backend applies its own pixel-to-clip projection. Reconsider this for 3D, where we may want to write clip-space projections directly.
-    calc_M4 transform;
+    V4 drawn;
+    V2 origin;
+} GPU_Target_Area;
 
-    GPU_Shader_Id shader;
-    GPU_Mesh_Id mesh;
-    calc_V4 rectangle;
-    calc_V4 bounds;
-    GPU_Texture_Id textures[GPU_MAX_TEXTURES_PER_DRAW];
+META(compact) typedef struct {
     GPU_Bytes arguments;
-
     GPU_Bytes instances;
-    GPU_Vertex_Format instance_attributes[GPU_MAX_INSTANCE_ATTRIBUTES];
+    const GPU_Shader *shader;
+
+    GPU_Texture_Id target;
+    V4 clip;
+    // TODO(felix): The transform maps vertices into pixels, with zero meaning identity. The backend applies its own pixel-to-clip projection. Reconsider this for 3D, where we may want to write clip-space projections directly.
+    M4 transform;
+
+    GPU_Mesh_Id mesh;
+    V4 rectangle;
+    V4 bounds;
+    V4 dependent_bounds;
+    f32 dependent_reach;
     u32 instance_count;
 
     GPU_Topology topology;
@@ -1224,7 +1293,6 @@ typedef struct {
     u32 commands;
     u32 draw_calls;
     u32 program_changes;
-    u32 shader_compiles;
     u32 cache_hits;
     u32 cache_misses;
     u32 promotions;
@@ -1234,18 +1302,8 @@ typedef struct {
     u64 cached_bytes;
 } GPU_Frame_Stats;
 
-static const u32 gpu_vertex_format_size[GPU_Vertex_Format_COUNT] = {
-    [GPU_Vertex_Format_F32X1] = 4,
-    [GPU_Vertex_Format_F32X2] = 8,
-    [GPU_Vertex_Format_F32X3] = 12,
-    [GPU_Vertex_Format_F32X4] = 16,
-    [GPU_Vertex_Format_U8X4_NORMALISED] = 4,
-    [GPU_Vertex_Format_U32X1] = 4,
-    [GPU_Vertex_Format_U32X2] = 8,
-    [GPU_Vertex_Format_U32X4] = 16,
-};
-
 static const u32 gpu_index_format_size[GPU_Index_Format_COUNT] = {
+    [GPU_Index_Format_NONE] = 0,
     [GPU_Index_Format_U16] = 2,
     [GPU_Index_Format_U32] = 4,
 };
@@ -1256,6 +1314,131 @@ static const u32 gpu_texture_bytes_per_pixel[GPU_Texture_Format_COUNT] = {
     [GPU_Texture_Format_RGBA16F] = 8,
     [GPU_Texture_Format_RG16UI]  = 4,
 };
+
+typedef struct {
+    u64 key;
+    u64 last_used_frame;
+    u32 generation;
+    u32 next_in_bucket;
+    u32 older_slot;
+    u32 newer_slot;
+    bool is_used;
+    bool is_keyed_by_content;
+    bool must_not_be_evicted;
+} GPU_Cache_Entry;
+
+typedef struct {
+    GPU_Cache_Entry *entries;
+    u32 *first_slot_from_bucket;
+    u32 exponent;
+    u32 oldest_slot;
+    u32 newest_slot;
+} GPU_Cache;
+
+typedef struct {
+    u64 stream_frame;
+    u64 stream_vertices_offset;
+    u64 stream_indices_offset;
+    u64 vertices_size;
+    u32 index_count;
+    GPU_Index_Format index_format;
+    bool is_streamed;
+    u8 padding[2];
+} GPU_Cached_Mesh;
+
+typedef struct {
+    u64 pixels_version;
+    u64 drawn_content_hash;
+    u64 last_requested_frame;
+    u32 width;
+    u32 height;
+    GPU_Texture_Format format;
+    GPU_Texture_Flags flags;
+    u8 padding[6];
+} GPU_Cached_Texture;
+
+typedef enum {
+    GPU_Command_Kind_CLEAR,
+    GPU_Command_Kind_DRAW,
+    GPU_Command_Kind_COPY,
+    GPU_Command_Kind_READ,
+} GPU_Command_Kind;
+
+META(compact) typedef struct {
+    GPU_Draw draw;
+    u64 input_offset;
+    u64 arguments_offset;
+    u64 instances_offset;
+    void *read_destination;
+
+    GPU_Command_Kind kind;
+    u32 target_slot;
+    u32 clear_color;
+    u32 copy_destination_slot;
+    V2 copy_offset;
+    V2 target_origin;
+    u32 mesh_slot;
+    u32 texture_slots[GPU_MAX_TEXTURES_PER_DRAW];
+
+    bool has_mesh;
+    bool has_target;
+    bool samples_window_copy;
+    bool shows_window;
+    bool must_draw_all;
+} GPU_Command;
+
+typedef struct {
+    u64 content_hash;
+    i16 left, top, right, bottom;
+} GPU_Drawn;
+_Static_assert(sizeof(GPU_Drawn) == 16, "no padding, so equal draws have equal bytes");
+
+typedef struct {
+    V4 areas[GPU_MAX_CHANGED_AREAS + 1];
+    u32 count;
+} GPU_Changed_Areas;
+
+typedef enum {
+    GPU_Stream_Kind_VERTEX,
+    GPU_Stream_Kind_INDEX,
+    GPU_Stream_Kind_UNIFORM,
+
+    GPU_Stream_Kind_COUNT,
+} GPU_Stream_Kind;
+
+typedef struct {
+    u8 *data;
+    u64 size;
+    u64 capacity;
+} GPU_Stream;
+
+typedef struct {
+    GPU_Cache mesh_cache;
+    GPU_Cached_Mesh *meshes;
+    GPU_Cache texture_cache;
+    GPU_Cached_Texture *textures;
+    u64 memory_limit_in_bytes;
+    u64 cached_bytes;
+
+    GPU_Command *commands;
+    u64 command_count;
+    u64 command_capacity;
+    GPU_Stream streams[GPU_Stream_Kind_COUNT];
+    u64 uniform_offset_alignment;
+    f32 texture_target_y_direction;
+
+    GPU_Frame_Stats stats;
+    u64 frame_index;
+    GPU_Drawn *presented_draws;
+    u64 presented_draw_count;
+    u64 presented_draw_capacity;
+    GPU_Changed_Areas changed_areas;
+    GPU_Changed_Areas changed_areas_last_frame;
+    u32 window_buffer_count;
+    u32 presented_frame_count;
+    bool has_read_this_frame;
+    bool is_ready;
+} GPU_State;
 
 typedef enum {
     Cursor_Shape_POINTER,
@@ -1279,50 +1462,58 @@ enum {
 
 enum { WINDOW_TITLE_BAR_CLIENT_RECTANGLE_CAPACITY = 32 };
 typedef struct {
-    calc_V4 rectangle;
-    calc_V4 button_close;
-    calc_V4 button_maximise;
-    calc_V4 button_minimise;
-    calc_V4 client_rectangles[WINDOW_TITLE_BAR_CLIENT_RECTANGLE_CAPACITY];
+    V4 rectangle;
+    V4 icon;
+    V4 button_close;
+    V4 button_maximise;
+    V4 button_minimise;
+    V4 client_rectangles[WINDOW_TITLE_BAR_CLIENT_RECTANGLE_CAPACITY];
     u8 client_rectangle_count;
 } Window_Title_Bar;
 
-typedef void Lanes_Procedure(void *data);
-
-struct Lanes;
+struct Platform;
 typedef struct {
     Thread thread;
-    struct Lanes *lanes;
+    struct Platform *platform;
     u32 index;
 } Lanes_Worker;
 
-typedef struct Lanes {
+typedef struct {
     Thread_Lane_Group group;
     Lanes_Worker *workers;
-    Lanes_Procedure *procedure;
-    void *data;
     volatile u32 wake_count;
     volatile u32 finished_wake_count;
 } Lanes;
 
 // TODO(felix): Allow changing lane count dynamically.
-static void lanes_start(Lanes *lanes, Arena *arena, u32 lane_count, bool uses_worker_threads, Lanes_Procedure *procedure, void *data);
+static void lanes_start(struct Platform *platform, u32 lane_count, bool uses_worker_threads);
 static void lanes_wait(Lanes *lanes);
-static void lanes_wake(Lanes *lanes);
+static void lanes_wake(struct Platform *platform);
 
-typedef struct {
+#if !defined(BASE_PLATFORM_PERSISTENT_ROOM)
+    #define BASE_PLATFORM_PERSISTENT_ROOM (32 * 1024 * 1024)
+#endif
+#if !defined(BASE_PLATFORM_FRAME_ROOM)
+    #define BASE_PLATFORM_FRAME_ROOM (32 * 1024 * 1024)
+#endif
+
+enum { APP_MEMORY_NEED_COUNT_MAX = 16 };
+
+typedef struct Platform {
     App_Frame_Info frame;
     Arena *persistent_arena;
     Arena *frame_arena;
-    u64 frame_arena_startup_reservation_in_bytes;
+    GPU_State gpu;
     u32 lane_count_at_startup;
     GPU_Frame_Stats gpu_stats_of_last_frame;
+    bool wants_redraw_checks;
 
     Cursor_Shape cursor_shape;
     App_Text_Input text_input;
     bool should_quit;
+    u64 clipboard_byte_count_max;
     const char *window_name;
-    calc_V2 window_min_size_logical;
+    V2 window_min_size_logical;
     bool window_title_bar_is_drawn_by_app;
     Window_Title_Bar window_title_bar;
     Window_Button window_button_clicked;
@@ -1340,7 +1531,7 @@ typedef struct {
     volatile u32 frame_is_requested;
     f64 frame_requested_timestamp;
     bool mouse_position_is_read;
-    calc_V4 mouse_rest_rectangle;
+    V4 mouse_rest_rectangle;
 } Platform;
 
 #if PLATFORM_NONE
@@ -1349,6 +1540,7 @@ typedef struct {
     struct Platform_Implementation;
     typedef struct Platform_Implementation Platform_Implementation;
 
+    static u32 app_memory_needs(const Platform *platform, u64 camera_image_byte_count, arena_Need *needs);
     static void app_start(Platform *);
     static void app_update_and_render(Platform *);
     static void app_update_lanes(Platform *);
@@ -1358,44 +1550,45 @@ static void base_platform__wake(Platform *platform);
 static void base_platform_begin_frame(Platform *platform);
 static bool base_platform_camera_should_be_on(Platform *platform);
 static void base_platform_camera_still_copy(Platform *platform, Camera_Image image);
+static bool base_platform_memory_get(Platform *platform, Arena *persistent_arena, Arena *frame_arena, u64 camera_image_byte_count);
 static bool base_platform_mouse_is_resting(Platform *platform);
-static calc_V2 base_platform_mouse_position(Platform *platform);
+static V2 base_platform_mouse_position(Platform *platform);
 static void base_platform_request_frame(Platform *platform);
 static void base_platform_request_frame_at(Platform *platform, f64 timestamp);
-static void base_platform_reserve_frame_arena(Platform *platform);
 static void base_platform_start_lanes(Platform *platform);
 
 static Platform_Result os_clipboard_set(OS_Clipboard_Content content);
 static String          os_clipboard_text(Arena *arena);
 
+static bool platform_app_icon_rgba8(u32 size, u32 *pixels);
 static void platform_window_dark_set(Platform *platform, bool is_dark);
 
-
-// TODO(felix): Reorder neighbouring draws by state when their blend mode does not depend on order.
-static void           gpu_clear(Platform *platform, GPU_Texture_Id target, u32 color);
-static void           gpu_copy(Platform *platform, GPU_Texture_Id source, GPU_Texture_Id destination, calc_V4 rectangle);
-static void           gpu_draw(Platform *platform, const GPU_Draw *draw);
-static GPU_Mesh_Id    gpu_mesh_id(Platform *platform, const GPU_Mesh *mesh);
-static void           gpu_read_pixels_rgba8_at_frame_end(Platform *platform, GPU_Texture_Id source, calc_V4 rectangle, void *rows_top_first);
-// TODO(felix): Method for shader precompilation using metaprogram?
-static GPU_Shader_Id  gpu_shader_id(Platform *platform, const GPU_Shader *shader, bool *ok);
-static GPU_Texture_Id gpu_texture_id(Platform *platform, const GPU_Texture *texture);
+static void            gpu_backend_commands_draw(Platform *platform);
+static void            gpu_backend_mesh_delete(Platform *platform, u32 slot);
+static void            gpu_backend_mesh_write(Platform *platform, u32 slot, const GPU_Mesh *mesh);
+static void            gpu_backend_texture_delete(Platform *platform, u32 slot);
+static void            gpu_backend_texture_write(Platform *platform, u32 slot, const GPU_Texture *texture);
+static void            gpu_clear(Platform *platform, GPU_Texture_Id target, u32 color);
+static void            gpu_copy(Platform *platform, GPU_Texture_Id source, GPU_Texture_Id destination, V4 rectangle, V2 destination_position);
+static void            gpu_draw(Platform *platform, const GPU_Draw *draw);
+static GPU_Mesh_Id     gpu_mesh_id(Platform *platform, const GPU_Mesh *mesh);
+static void            gpu_read_pixels_rgba8_at_frame_end(Platform *platform, GPU_Texture_Id source, V4 rectangle, void *rows_top_first);
+static GPU_Target_Area gpu_target_fit_to_commands(Platform *platform, GPU_Texture_Id target, u64 first_command_index);
+static GPU_Texture_Id  gpu_texture_id(Platform *platform, const GPU_Texture *texture);
 
 #include "base/base_gpu.h"
 
 #if PLATFORM_NONE
-    static u32 gpu__panic_stub(Platform *platform, ...) { (void)platform; panic("PLATFORM=NONE"); return 0; }
-    #define gpu_function_stub(...) gpu__panic_stub(__VA_ARGS__)
-    #define gpu_clear                          gpu_function_stub
-    #define gpu_copy                           gpu_function_stub
-    #define gpu_draw                           gpu_function_stub
-    #define gpu_mesh_id                        gpu_function_stub
-    #define gpu_read_pixels_rgba8_at_frame_end gpu_function_stub
-    #define gpu_shader_id                      gpu_function_stub
-    #define gpu_texture_id                     gpu_function_stub
+    META(shader_language = glsl)
+    static void gpu_backend_commands_draw(Platform *platform) { (void)platform; panic("PLATFORM=NONE"); }
+    static void gpu_backend_mesh_delete(Platform *platform, u32 slot) { (void)platform; (void)slot; panic("PLATFORM=NONE"); }
+    static void gpu_backend_mesh_write(Platform *platform, u32 slot, const GPU_Mesh *mesh) { (void)platform; (void)slot; (void)mesh; panic("PLATFORM=NONE"); }
+    static void gpu_backend_texture_delete(Platform *platform, u32 slot) { (void)platform; (void)slot; panic("PLATFORM=NONE"); }
+    static void gpu_backend_texture_write(Platform *platform, u32 slot, const GPU_Texture *texture) { (void)platform; (void)slot; (void)texture; panic("PLATFORM=NONE"); }
 
     static Platform_Result os_clipboard_set(OS_Clipboard_Content content) { (void)content; panic("PLATFORM=NONE"); return Platform_Result_FAILED; }
     static String os_clipboard_text(Arena *arena) { (void)arena; panic("PLATFORM=NONE"); return (String){0}; }
+    static bool platform_app_icon_rgba8(u32 size, u32 *pixels) { (void)size; (void)pixels; panic("PLATFORM=NONE"); return false; }
     static void platform_window_dark_set(Platform *platform, bool is_dark) { (void)platform; (void)is_dark; panic("PLATFORM=NONE"); }
     static void base_platform__wake(Platform *platform) { (void)platform; panic("PLATFORM=NONE"); }
 #endif
@@ -1408,11 +1601,6 @@ static GPU_Texture_Id gpu_texture_id(Platform *platform, const GPU_Texture *text
 
 #if defined(BASE_IMPLEMENTATION)
 
-
-static inline bool assert_expression(bool value) {
-    assert(value);
-    return true;
-}
 
 #if BUILD_DEBUG && COMPILER_MSVC
     #pragma section(".raddbg", read, write)
@@ -1438,13 +1626,11 @@ static void program(void);
     static int main_argc__;
     static char **main_argv__;
 
-    static int main_return_value__;
-
     int main(int argc, char **argv) {
         main_argc__ = argc;
         main_argv__ = argv;
         program();
-        os_exit(main_return_value__);
+        os_exit(0);
     }
 #elif BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_WASM
     void entrypoint(void) {
@@ -1469,14 +1655,13 @@ static const char **os_get_arguments(Arena *arena, u64 *out_count) {
         u64 count = utf8_from_utf16(0, 0, command_line_utf16.Buffer, unit_count).destination_units_written;
 
         char *command_line = arena_make(arena, count + 1, char);
-        utf8_from_utf16(command_line, count, command_line_utf16.Buffer, unit_count);
+        (void)utf8_from_utf16(command_line, count, command_line_utf16.Buffer, unit_count);
 
+        bool program_name_is_quoted = count > 0 && command_line[0] == '"';
         // NOTE(felix): Follows the splitting rules of the Microsoft C runtime since 2008.
         u64 read = 0;
-        u64 written = 0;
-        u64 argument_count = 0;
-        bool program_name_is_quoted = count > 0 && command_line[0] == '"';
         read += program_name_is_quoted;
+        u64 written = 0;
         while (read < count && (program_name_is_quoted ? command_line[read] != '"' : !os_windows_is_argument_separator(command_line[read]))) {
             command_line[written++] = command_line[read++];
         }
@@ -1484,11 +1669,13 @@ static const char **os_get_arguments(Arena *arena, u64 *out_count) {
         read += program_name_is_quoted && read < count;
         while (read < count && os_windows_is_argument_separator(command_line[read])) read += 1;
         command_line[written++] = 0;
+        u64 argument_count = 0;
         argument_count += 1;
 
-        while (read < count) {
+        for (u64 argument_number = 0; argument_number < count && read < count; argument_number += 1) {
             bool in_quotes = false;
-            while (read < count && (in_quotes || !os_windows_is_argument_separator(command_line[read]))) {
+            bool is_in_argument = !os_windows_is_argument_separator(command_line[read]);
+            for (u64 part_number = 0; part_number < count && read < count && is_in_argument; part_number += 1) {
                 u64 backslash_count = 0;
                 while (read < count && command_line[read] == '\\') {
                     backslash_count += 1;
@@ -1506,6 +1693,8 @@ static const char **os_get_arguments(Arena *arena, u64 *out_count) {
                     else in_quotes = !in_quotes;
                     read += 1 + is_doubled_quote;
                 } else if (backslash_count == 0) command_line[written++] = command_line[read++];
+
+                if (read < count) is_in_argument = in_quotes || !os_windows_is_argument_separator(command_line[read]);
             }
 
             while (read < count && os_windows_is_argument_separator(command_line[read])) read += 1;
@@ -1539,14 +1728,6 @@ static const char **os_get_arguments(Arena *arena, u64 *out_count) {
 
 #define STRINGIFY(...) #__VA_ARGS__
 
-static inline bool ascii_is_alpha(char c) { return ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z'); }
-
-static inline bool ascii_is_decimal(char c) { return '0' <= c && c <= '9'; }
-
-static inline bool ascii_is_hexadecimal(char c) { return ('0' <= c && c <= '9') || ('A' <= c && c <= 'F') || ('a' <= c && c <= 'f'); }
-
-static inline bool ascii_is_whitespace(char c) { return c == ' ' || c == '\n' || c == '\r' || c == '\t'; }
-
 #if BUILD_ASAN
     void __asan_poison_memory_region(void const volatile *address, size_t byte_count);
     void __asan_unpoison_memory_region(void const volatile *address, size_t byte_count);
@@ -1573,9 +1754,9 @@ static inline bool ascii_is_whitespace(char c) { return c == ' ' || c == '\n' ||
 #include "base/arena.h"
 
 static void *base_allocate_from_arena_wrapper(void *context, void *pointer, size_t old_size, size_t new_size) {
-    Arena *arena = context;
     void *result = 0;
     if (new_size != 0) {
+        Arena *arena = context;
         result = arena_make_(arena, new_size, 1, true);
         if (pointer != 0) memcpy(result, pointer, MIN(old_size, new_size));
     }
@@ -1600,11 +1781,13 @@ static void *arena_array_reserve_(Arena *arena, void *data, size_t item_size, u6
         }
 
         u64 new_capacity = ds_array_grow_capacity(*capacity, min);
-        result = ds_array_resize(arena, 0, item_size, 0, new_capacity);
-        if (result == 0) panic("unable to reserve %llu items of %llu bytes", new_capacity, (u64)item_size);
-
         size_t used_size = size_t_from_u64(count) * item_size;
-        if (data != 0) memcpy(result, data, used_size);
+        result = arena_make_(arena, size_t_from_u64(new_capacity), item_size, used_size == 0);
+
+        if (used_size > 0) {
+            memcpy(result, data, used_size);
+            memset((u8 *)result + used_size, 0, size_t_from_u64(new_capacity) * item_size - used_size);
+        }
         *capacity = new_capacity;
     }
     return result;
@@ -1631,84 +1814,6 @@ static void *arena_array_reserve_(Arena *arena, void *data, size_t item_size, u6
 #define TEXT_INPUT_IMPLEMENTATION
 #include "base/text_input.h"
 
-#define CPU_DRAW_IMPLEMENTATION
-#define CPU_DRAW_ASSERT assert
-#define CPU_DRAW_SINF sinf
-#define CPU_DRAW_COSF cosf
-#define CPU_DRAW_ROUNDF roundf
-#define CPU_DRAW_SQRTF sqrtf
-#include "base/cpu_draw.h"
-
-static cpu_draw_Font cpu_draw_font_from_bdf(const void *bdf, u64 bdf_size) {
-    cpu_draw_Font font = {0};
-
-    bdf_Font bdf_font = {0};
-    ensure(bdf_parse(&bdf_font, bdf, bdf_size));
-    font.height = bdf_font.size;
-    font.ascent = bdf_font.ascent;
-    font.descent = bdf_font.descent;
-    for (u8 c = ' '; c < 128; c += 1) {
-        cpu_draw_Glyph *platform_glyph = &font.glyphs[c - 32];
-        bdf_Glyph *bdf_glyph = &bdf_font.glyphs[c - 32];
-
-        platform_glyph->width = bdf_glyph->width;
-        platform_glyph->bound_width = bdf_glyph->bound.width;
-        platform_glyph->bound_height = bdf_glyph->bound.height;
-        platform_glyph->bound_left = bdf_glyph->bound.left;
-        platform_glyph->bound_bottom = bdf_glyph->bound.bottom;
-
-        _Static_assert((sizeof platform_glyph->bytes == sizeof bdf_glyph->bytes), "");
-        memcpy(platform_glyph->bytes, bdf_glyph->bytes, sizeof bdf_glyph->bytes);
-    }
-
-    cpu_draw_Glyph *unknown_codepoint_glyph = &font.glyphs[127 - 32];
-    *unknown_codepoint_glyph = font.glyphs['?' - 32];
-    for (u64 byte = 0; byte < CPU_DRAW_GLYPH_MAX_WIDTH_OVER_8; byte += 1) {
-        unknown_codepoint_glyph->bytes[byte] = 0xff;
-    }
-    for (u64 byte = 0; byte < CPU_DRAW_GLYPH_MAX_WIDTH_OVER_8; byte += 1) {
-        unknown_codepoint_glyph->bytes[(u64)(unknown_codepoint_glyph->bound_height - 1) * CPU_DRAW_GLYPH_MAX_WIDTH_OVER_8 + byte] = 0xff;
-    }
-    for (u64 row = 0; row < (u64)unknown_codepoint_glyph->bound_height; row += 1) {
-        unknown_codepoint_glyph->bytes[row * CPU_DRAW_GLYPH_MAX_WIDTH_OVER_8] |= 0x80;
-    }
-    for (u64 row = 0; row < (u64)unknown_codepoint_glyph->bound_height; row += 1) {
-        u64 last_pixel = (u64)unknown_codepoint_glyph->bound_width - 1;
-        u8 *bits = &unknown_codepoint_glyph->bytes[row * CPU_DRAW_GLYPH_MAX_WIDTH_OVER_8 + last_pixel / 8];
-        *bits |= 1 << (7 - (last_pixel & 7));
-    }
-
-    return font;
-}
-
-static Text_Measurement cpu_draw_platform_measure_text(const cpu_draw_Font *font, String text, f32 font_size) {
-    assert(font->height > 0);
-    // TODO(felix)
-    assert(font->height == (int)roundf(font_size));
-
-    int width = 0;
-    cpu_draw_text((cpu_draw_Surface){0}, font, 0, 0, 0, text.data, (int)text.count, &width);
-    Text_Measurement result = {
-        .size = { .x = (f32)width, .y = (f32)font->ascent },
-        .ascent = (f32)font->ascent,
-    };
-    return result;
-}
-
-static u32 pixel_from_rgba(u32 rgba) {
-    u32 pixel = 0;
-    switch (BASE_OS) {
-        case BASE_OS_WINDOWS: pixel = colour_argb_from_rgba(rgba); break;
-        case BASE_OS_WASM: pixel = colour_abgr_from_rgba(rgba); break;
-        default: unreachable;
-    }
-    return pixel;
-}
-
-#define BDF_ASSERT assert
-#define BDF_IMPLEMENTATION
-#include "base/bdf.h"
-
 static f64 f64_from_string(String s) {
     f64 result = 0;
     if (s.count == 0) return result;
@@ -1719,52 +1824,45 @@ static f64 f64_from_string(String s) {
 
     u64 decimal_index = 0;
     while (decimal_index < s.count && s.data[decimal_index] != '.') decimal_index += 1;
-    String int_string = string_range(s, 0, decimal_index);
-    f64 int_part = (f64)int_from_string_base(int_string, 10);
 
     f64 decimal_part = 0;
     if (decimal_index != s.count) {
         String decimal_string = string_range(s, decimal_index + 1, s.count);
-        u64 digit_count = decimal_string.count;
         decimal_part = (f64)int_from_string_base(decimal_string, 10);
+        u64 digit_count = decimal_string.count;
         for (u64 i = 0; i < digit_count; i += 1) decimal_part *= 0.1;
     }
 
+    String int_string = string_range(s, 0, decimal_index);
+    f64 int_part = (f64)int_from_string_base(int_string, 10);
     result = int_part + decimal_part;
     result *= (f64)is_negative * -2.0 + 1.0;
     return result;
 }
 
 static i64 int_from_string_base(String s, u64 base) {
-    static const u8 decimal_from_hex_digit_table[128] = {
-        ['0'] = 0x0, ['1'] = 0x1, ['2'] = 0x2, ['3'] = 0x3,
-        ['4'] = 0x4, ['5'] = 0x5, ['6'] = 0x6, ['7'] = 0x7,
-        ['8'] = 0x8, ['9'] = 0x9, ['A'] = 0xa, ['B'] = 0xb,
-        ['C'] = 0xc, ['D'] = 0xd, ['E'] = 0xe, ['F'] = 0xf,
-        ['a'] = 0xa, ['b'] = 0xb, ['c'] = 0xc, ['d'] = 0xd,
-        ['e'] = 0xe, ['f'] = 0xf,
-    };
-
     i64 sign = 1;
-    if (s.data[0] == '-') {
+    if (s.count > 0 && s.data[0] == '-') {
         sign = -1;
         s.data += 1;
         s.count -= 1;
     }
 
-    i64 result = 0, magnitude = (i64)s.count;
-    for (u64 i = 0; i < s.count; i += 1, magnitude -= 1) {
-        result *= (i64)base;
-        u64 digit = decimal_from_hex_digit_table[(u8)s.data[i]];
-        if (digit >= base) {
-            log_error("digit '%c' is invalid in base %llu", s.data[i], base);
-            return 0;
-        }
-        result += digit;
+    i64 result = 0;
+    bool digits_ok = true;
+    for (u64 i = 0; digits_ok && i < s.count; i += 1) {
+        char c = s.data[i];
+        u64 digit = base;
+        if ('0' <= c && c <= '9') digit = (u64)(c - '0');
+        if ('A' <= c && c <= 'F') digit = (u64)(c - 'A') + 10;
+        if ('a' <= c && c <= 'f') digit = (u64)(c - 'a') + 10;
+
+        digits_ok = digit < base;
+        if (digits_ok) result = result * (i64)base + (i64)digit;
+        else log_error("digit '%c' is invalid in base %llu", c, base);
     }
 
-    result *= sign;
-    return result;
+    return digits_ok ? result * sign : 0;
 }
 
 #define STR_IMPLEMENTATION
@@ -1775,21 +1873,13 @@ static i64 int_from_string_base(String s, u64 base) {
 #include "base/utf.h"
 
 #define SMALL_SNPRINTF_IMPLEMENTATION
-#define SMALL_SNPRINTF_ASSERT assert
 #define SMALL_SNPRINTF_UNKNOWN_FORMAT_HANDLER small_snprintf_unknown_format_handler
 static int small_snprintf_unknown_format_handler(char *buffer, size_t buffer_size, const char *format, size_t *format_index, va_list *arguments) {
-    int written = 0;
-
-    char type = format[*format_index];
-    switch (type) {
-        case 'S': {
-            String s = va_arg(*arguments, String);
-            for (size_t i = 0; (size_t)written + i + 1 < buffer_size && i < s.count; i += 1) {
-                buffer[written + (int)i] = s.data[i];
-            }
-            written += (int)s.count;
-        } break;
-        default: panic("invalid format specifier '%c'", type);
+    int written = -1;
+    if (format[*format_index] == 'S') {
+        String s = va_arg(*arguments, String);
+        for (size_t i = 0; i + 1 < buffer_size && i < s.count; i += 1) buffer[i] = s.data[i];
+        written = (int)s.count;
     }
 
     return written;
@@ -1815,12 +1905,12 @@ static int small_snprintf_unknown_format_handler(char *buffer, size_t buffer_siz
 #if BASE_OS == BASE_OS_WASM
     extern bool js_cross_origin_isolated(void);
     extern u32 js_navigator_hardware_concurrency(void);
-    extern bool js_thread_start(Thread *thread, void *tls, void *stack_top);
+    extern bool js_thread_start(Thread_Entry *entry, Thread *thread, void *stack_top);
     #define THREAD_JS_CROSS_ORIGIN_ISOLATED js_cross_origin_isolated
     #define THREAD_JS_NAVIGATOR_HARDWARE_CONCURRENCY js_navigator_hardware_concurrency
     #define THREAD_JS_THREAD_START js_thread_start
-    static Arena base__thread_memory_arena;
-    #define THREAD_WASM_ALLOCATE(byte_count) arena_make_(&base__thread_memory_arena, (size_t)(byte_count), 1, true)
+    static Arena *base__thread_memory_arena;
+    #define THREAD_WASM_ALLOCATE(byte_count) arena_make_(base__thread_memory_arena, (size_t)(byte_count), 1, true)
 #endif
 #if BASE_OS == BASE_OS_WINDOWS && !LINK_CRT
     #define THREAD_DEFINES_TLS_DIRECTORY
@@ -1847,7 +1937,7 @@ static u64 cstring_copy(char *buffer, const char *cstring) {
 
 static const char *cstring_from_string(Arena *arena, String string) {
     char *cstring = arena_make(arena, size_t_from_u64(string.count + 1), char);
-    for (u64 i = 0; i < string.count; i += 1) cstring[i] = (char)string.data[i];
+    for (u64 i = 0; i < string.count; i += 1) cstring[i] = string.data[i];
     cstring[string.count] = '\0';
     return cstring;
 }
@@ -1866,27 +1956,19 @@ static const char *cstring_print(Arena *arena, const char *format, ...) {
 }
 
 static String string_from_int_base(Arena *arena, i64 _num, u8 base) {
-    assert(base <= 10);
-    i64 num = _num;
+    assert(2 <= base && base <= 10);
+    enum { DIGIT_COUNT_MAX = 64 };
+    bool is_negative = _num < 0;
+    u64 magnitude = is_negative ? 0 - (u64)_num : (u64)_num;
+    u64 digit_count = 1;
+    for (u64 left = magnitude / base; left > 0 && digit_count < DIGIT_COUNT_MAX; left /= base) digit_count += 1;
 
-    u64 count = num < 0 ? 1 : 0;
-    do {
-        num /= base;
-        count += 1;
-    } while (num > 0);
-
+    u64 count = is_negative + digit_count;
     char *string = arena_make(arena, size_t_from_u64(count), char);
-
-    i64 first_digit_index = 0;
-    if (num < 0) {
-        string[0] = '-';
-        first_digit_index = 1;
-    }
-
-    num = _num;
-    for (i64 i = (i64)count - 1; i >= first_digit_index; i -= 1) {
-        string[i] = (char)((num % base) + '0');
-        num /= base;
+    if (is_negative) string[0] = '-';
+    for (u64 i = 0; i < digit_count; i += 1) {
+        string[count - 1 - i] = (char)((magnitude % base) + '0');
+        magnitude /= base;
     }
 
     String result = { .data = string, .count = count };
@@ -2013,6 +2095,12 @@ static inline void string_builder_null_terminate(Arena *arena, String_Builder *b
         panic("unimplemented for WASM");
         return 0;
     }
+    static _Bool fs_file_info(const char *path, fs_File_Info *info) {
+        (void)path;
+        (void)info;
+        panic("unimplemented for WASM");
+        return 0;
+    }
     static _Bool fs_folder_iterate(fs_Folder_Iterator *it) {
         (void)it;
         panic("unimplemented for WASM");
@@ -2054,11 +2142,10 @@ static inline void string_builder_null_terminate(Arena *arena, String_Builder *b
 extern const char embedded_files[];
 
 static String base_embedded_files_get(String name) {
-    String result = {0};
-
     u64 file_count;
     memcpy(&file_count, embedded_files, sizeof file_count);
 
+    String result = {0};
     for (u64 i = 0; i < file_count && result.data == 0; i += 1) {
         Embedded_File_Entry entry;
         memcpy(&entry, embedded_files + sizeof file_count + i * sizeof entry, sizeof entry);
@@ -2083,7 +2170,7 @@ static String os_read_entire_file(Arena *arena, const char *path, bool *ok) {
         if (read_ok) result = (String){ .data = data, .count = size };
     }
 
-    fs_close(file);
+    (void)fs_close(file);
     *ok = read_ok;
     return result;
 }
@@ -2101,7 +2188,7 @@ static bool os_write_entire_file(const char *path, const void *data, u64 count) 
     {
         fs_File file = fs_open(path, fs_File_Flag_WRITE);
         ok = fs_file_write(file, data, count);
-        fs_close(file);
+        ok = fs_close(file) && ok;
     }
     #endif
 
@@ -2121,46 +2208,56 @@ static void log_internal_with_location_v(const char *file, u64 line, const char 
     print_(format, arguments);
     print("\n");
 
-    #if BUILD_DEBUG
-    {
-        #if BASE_OS == BASE_OS_WINDOWS
-        {
-            print("%s(%llu,1): note: in %s()", file, line, func);
-        }
-        #else
-        {
-            print("%s:%llu: in %s()", file, line, func);
-        }
-        #endif
+    if (BUILD_DEBUG) {
+        if (BASE_OS == BASE_OS_WINDOWS) print("%s(%llu,1): note: in %s()", file, line, func);
+        else print("%s:%llu: in %s()", file, line, func);
     }
-    #else
-    {
-        (void)(file); (void)(line); (void)(func);
-    }
-    #endif
 }
 
 static u16 *os_utf16_from_utf8(Arena *arena, const char *utf8, u64 count) {
     size_t source_count = size_t_from_u64(count);
     size_t unit_count = utf16_from_utf8(0, 0, utf8, source_count).destination_units_written;
     u16 *utf16 = arena_make(arena, unit_count + 1, u16);
-    utf16_from_utf8(utf16, unit_count, utf8, source_count);
+    (void)utf16_from_utf8(utf16, unit_count, utf8, source_count);
     utf16[unit_count] = 0;
     return utf16;
 }
 
-static OS_Process_Result os_process_run(Arena *arena, const char **arguments, const char *directory, OS_Process_Flags flags) {
-    u32 exit_code = 1;
+static String os_environment_variable(Arena *arena, const char *name) {
+    String value = {0};
 
-    bool capture_output = !!(flags & OS_Process_Flag_CAPTURE_OUTPUT);
-    u64 output_capacity = 0;
-    char *output_data = 0;
-    u64 output_count = 0;
-    u64 output_read_size = 4096;
+    #if BASE_OS == BASE_OS_WINDOWS
+    {
+        u16 *name_utf16 = os_utf16_from_utf8(arena, name, cstring_length(name));
+        u32 unit_capacity = GetEnvironmentVariableW(name_utf16, 0, 0);
+        u16 *value_utf16 = arena_make(arena, unit_capacity + 1, u16);
+        u32 unit_count = GetEnvironmentVariableW(name_utf16, value_utf16, unit_capacity);
+
+        size_t count = utf8_from_utf16(0, 0, value_utf16, unit_count).destination_units_written;
+        char *bytes = arena_make(arena, count + 1, char);
+        (void)utf8_from_utf16(bytes, count, value_utf16, unit_count);
+        value = (String){ .data = bytes, .count = count };
+    }
+    #else
+    {
+        (void)arena;
+        (void)name;
+        panic("TODO(felix): Read environment variables on this OS.");
+    }
+    #endif
+
+    return value;
+}
+
+static OS_Process_Result os_process_run(Arena *arena, const char **arguments, const char *directory, OS_Process_Flags flags) {
+    enum { ARGUMENT_COUNT_MAX = 1 << 16 };
+    u64 argument_count = 0;
+    while (argument_count < ARGUMENT_COUNT_MAX && arguments[argument_count] != 0) argument_count += 1;
+    ensure(argument_count < ARGUMENT_COUNT_MAX);
 
     if (flags & OS_Process_Flag_PRINT_COMMAND_BEFORE_RUNNING) {
         if (directory != 0) print("[./%s] ", directory);
-        for (const char **a = arguments; *a != 0; a += 1) print("%s ", *a);
+        for (u64 i = 0; i < argument_count; i += 1) print("%s ", arguments[i]);
         print("\n");
     }
 
@@ -2169,14 +2266,19 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
         start_time = time_relative_timestamp();
     }
 
+    char *output_data = 0;
+    u64 output_count = 0;
+    u32 exit_code = 1;
+    bool capture_output = !!(flags & OS_Process_Flag_CAPTURE_OUTPUT);
+    u64 output_capacity = 0;
+    u64 output_read_size = 4096;
     #if BASE_OS == BASE_OS_WINDOWS
     {
         Scratch scratch = scratch_begin(arena);
-        const u16 *application_name = 0;
 
         u64 capacity = 0;
-        for (const char **a = arguments; *a != 0; a += 1) {
-            u64 escaped_length_at_most = 2 * cstring_length(*a);
+        for (u64 i = 0; i < argument_count; i += 1) {
+            u64 escaped_length_at_most = 2 * cstring_length(arguments[i]);
             u64 enclosing_quote_count = 2;
             u64 separator_count = 1;
             capacity += escaped_length_at_most + enclosing_quote_count + separator_count;
@@ -2185,21 +2287,22 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
         char *command_line = arena_make(scratch.arena, capacity, char);
         u64 command_length = 0;
 
-        for (const char **a = arguments; *a != 0; a += 1) {
-            const char *argument = *a;
-            if (a > arguments) command_line[command_length++] = ' ';
+        for (u64 argument_index = 0; argument_index < argument_count; argument_index += 1) {
+            const char *argument = arguments[argument_index];
+            u64 argument_length = cstring_length(argument);
+            if (argument_index > 0) command_line[command_length++] = ' ';
 
             bool needs_quotes = argument[0] == 0;
-            for (const char *c = argument; *c != 0; c += 1) needs_quotes |= *c == ' ' || *c == '\t' || *c == '\n' || *c == '\v' || *c == '"';
+            for (u64 i = 0; i < argument_length; i += 1) needs_quotes |= argument[i] == ' ' || argument[i] == '\t' || argument[i] == '\n' || argument[i] == '\v' || argument[i] == '"';
 
             if (!needs_quotes) command_length += cstring_copy(command_line + command_length, argument);
             else {
                 command_line[command_length++] = '"';
                 const char *c = argument;
                 bool at_end = false;
-                while (!at_end) {
+                for (u64 part_number = 0; !at_end && part_number <= argument_length; part_number += 1) {
                     u64 backslash_count = 0;
-                    while (*c == '\\') {
+                    while (c < argument + argument_length && *c == '\\') {
                         backslash_count += 1;
                         c += 1;
                     }
@@ -2232,14 +2335,7 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
             if (!pipe_ok) log_error("unable to create an output pipe for '%s' (error %u)", arguments[0], RtlGetLastWin32Error());
         }
 
-        struct _SECURITY_ATTRIBUTES *process_attributes = 0;
-        struct _SECURITY_ATTRIBUTES *thread_attributes = 0;
-        int inherit_handles = capture_output;
-        u32 creation_flags = 0;
-        void *environment = 0;
         STARTUPINFOW startup_info = { .cb = sizeof startup_info };
-        PROCESS_INFORMATION process_info = {0};
-
         if (capture_output) {
             enum { STARTF_USESTDHANDLES = 0x100 };
             RTL_USER_PROCESS_PARAMETERS *parameters = RtlGetCurrentPeb()->ProcessParameters;
@@ -2249,6 +2345,13 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
             startup_info.hStdError = parameters->StandardError;
         }
 
+        const u16 *application_name = 0;
+        struct _SECURITY_ATTRIBUTES *process_attributes = 0;
+        struct _SECURITY_ATTRIBUTES *thread_attributes = 0;
+        int inherit_handles = capture_output;
+        u32 creation_flags = 0;
+        void *environment = 0;
+        PROCESS_INFORMATION process_info = {0};
         int ok = pipe_ok && CreateProcessW(
             application_name,
             command_line_utf16,
@@ -2267,7 +2370,9 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
         if (pipe_ok && !ok) {
             log_error("unable to start process '%s'; CreateProcessW() failed with error %u", arguments[0], RtlGetLastWin32Error());
         } else if (ok) {
-            for (bool reading = capture_output; reading;) {
+            enum { READ_COUNT_MAX = 1 << 30 };
+            bool reading = capture_output;
+            for (u32 read_number = 0; reading && read_number < READ_COUNT_MAX; read_number += 1) {
                 output_data = arena_array_reserve(arena, output_data, output_count, &output_capacity, output_count + output_read_size);
                 IO_STATUS_BLOCK status_block = {0};
                 unsigned long unused_capacity = (unsigned long)MIN(output_capacity - output_count, UINT32_MAX);
@@ -2275,11 +2380,12 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
                 reading = read_status >= 0 && status_block.Information > 0;
                 if (reading) output_count += status_block.Information;
             }
+            ensure(!reading);
 
             int wait_status = NtWaitForSingleObject(process_info.hProcess, false, 0);
 
-            PROCESS_BASIC_INFORMATION information = {0};
             enum { ProcessBasicInformation = 0 };
+            PROCESS_BASIC_INFORMATION information = {0};
             int query_status = wait_status >= 0 ? NtQueryInformationProcess(process_info.hProcess, ProcessBasicInformation, &information, sizeof information, 0) : wait_status;
             if (query_status >= 0) exit_code = (u32)information.ExitStatus;
             else log_error("unable to get the exit code of '%s' (status 0x%x)", arguments[0], (u32)query_status);
@@ -2321,12 +2427,15 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
             os_exit(1);
         } else if (pid > 0) { // parent
             if (capture_output) close(output_pipe[PIPE_WRITE_END]);
-            for (bool reading = capture_output; reading;) {
+            enum { READ_COUNT_MAX = 1 << 30 };
+            bool reading = capture_output;
+            for (u32 read_number = 0; reading && read_number < READ_COUNT_MAX; read_number += 1) {
                 output_data = arena_array_reserve(arena, output_data, output_count, &output_capacity, output_count + output_read_size);
                 ssize_t read_count = read(output_pipe[PIPE_READ_END], output_data + output_count, output_capacity - output_count);
                 reading = read_count > 0;
                 if (reading) output_count += (u64)read_count;
             }
+            ensure(!reading);
             if (capture_output) close(output_pipe[PIPE_READ_END]);
 
             int status = 0;
@@ -2373,15 +2482,13 @@ static void os_write_console(const char *bytes, u64 count) {
     // NOTE(felix): can't use assert in this function because panic() will call os_write_console, so we'll end up with a recursively failing assert and stack overflow. Instead, use `if (!condition) { breakpoint; abort(); }`
     #if BASE_OS == BASE_OS_WINDOWS
     {
-        #if WINDOWS_SUBSYSTEM == WINDOWS_SUBSYSTEM_WINDOWS
-        {
-            static thread_local Arena debug_output_arena = {0};
-            Scratch scratch = scratch_begin(&debug_output_arena);
-            OutputDebugStringW(os_utf16_from_utf8(scratch.arena, bytes, count));
-            scratch_end(scratch);
+        if (count > UINT32_MAX) {
+            breakpoint;
+            os_abort();
         }
-        #else
-        {
+
+        bool is_console = false;
+        if (WINDOWS_SUBSYSTEM == WINDOWS_SUBSYSTEM_CONSOLE) {
             void *output_handle = RtlGetCurrentPeb()->ProcessParameters->StandardOutput;
             void *invalid_handle_value = (void *)(long long)-1;
             if (output_handle == 0 || output_handle == invalid_handle_value) {
@@ -2389,34 +2496,13 @@ static void os_write_console(const char *bytes, u64 count) {
                 os_abort();
             }
 
+            enum { FileFsDeviceInformation = 4, FILE_DEVICE_CONSOLE = 0x50 };
             IO_STATUS_BLOCK device_status_block = {0};
             FILE_FS_DEVICE_INFORMATION device = {0};
-            enum { FileFsDeviceInformation = 4, FILE_DEVICE_CONSOLE = 0x50 };
             int device_status = NtQueryVolumeInformationFile(output_handle, &device_status_block, &device, sizeof device, FileFsDeviceInformation);
-            bool is_console = device_status >= 0 && device.DeviceType == FILE_DEVICE_CONSOLE;
+            is_console = device_status >= 0 && device.DeviceType == FILE_DEVICE_CONSOLE;
 
-            if (count > UINT32_MAX) {
-                breakpoint;
-                os_abort();
-            }
-
-            if (is_console) {
-                static thread_local Arena console_arena = {0};
-                Scratch scratch = scratch_begin(&console_arena);
-                {
-                    u64 unit_count = utf16_from_utf8(0, 0, bytes, count).destination_units_written;
-                    u16 *units = arena_make(scratch.arena, size_t_from_u64(unit_count), u16);
-                    utf16_from_utf8(units, unit_count, bytes, count);
-
-                    unsigned long console_units_written = 0;
-                    int ok = WriteConsoleW(output_handle, units, (unsigned)unit_count, &console_units_written, 0);
-                    if (!ok || console_units_written != unit_count) {
-                        breakpoint;
-                        os_abort();
-                    }
-                }
-                scratch_end(scratch);
-            } else {
+            if (!is_console) {
                 IO_STATUS_BLOCK status_block = {0};
                 int status = NtWriteFile(output_handle, 0, 0, 0, &status_block, bytes, (unsigned)count, 0, 0);
 
@@ -2431,7 +2517,28 @@ static void os_write_console(const char *bytes, u64 count) {
                 }
             }
         }
-        #endif
+
+        bool writes_debug_output = BUILD_DEBUG || WINDOWS_SUBSYSTEM == WINDOWS_SUBSYSTEM_WINDOWS;
+        bool is_writing = is_console || writes_debug_output;
+        for (size_t converted = 0; is_writing && converted < count;) {
+            enum { UNIT_CAPACITY = 1024 };
+            u16 units[UNIT_CAPACITY + 1] = {0};
+            utf_Conversion conversion = utf16_from_utf8(units, UNIT_CAPACITY, bytes + converted, (size_t)count - converted);
+            converted += 1;
+            if (conversion.source_units_converted > 1) converted += conversion.source_units_converted - 1;
+            units[conversion.destination_units_written] = 0;
+            if (writes_debug_output) OutputDebugStringW(units);
+
+            if (WINDOWS_SUBSYSTEM == WINDOWS_SUBSYSTEM_CONSOLE) {
+                unsigned long console_units_written = 0;
+                int ok = !is_console || WriteConsoleW(RtlGetCurrentPeb()->ProcessParameters->StandardOutput, units, (unsigned)conversion.destination_units_written, &console_units_written, 0);
+                bool is_incomplete = is_console && console_units_written != conversion.destination_units_written;
+                if (!ok || is_incomplete) {
+                    breakpoint;
+                    os_abort();
+                }
+            }
+        }
     }
     #elif BASE_OS & BASE_OS_ANY_POSIX
     {
@@ -2470,129 +2577,75 @@ static void print(const char *format, ...) {
 }
 
 static void print_(const char *format, va_list arguments) {
-    static thread_local Arena print_arena;
-    Scratch scratch = scratch_begin(&print_arena);
+    enum { PRINT_MEMORY_SIZE = 64 * 1024 };
+    static thread_local u8 memory[PRINT_MEMORY_SIZE];
+    Arena arena = { .memory = memory, .capacity = sizeof memory, .committed = sizeof memory };
 
     String_Builder output = {0};
-    string_builder_reserve_unused(scratch.arena, &output, cstring_length(format));
-    string_builder_print_(scratch.arena, &output, format, arguments);
-    string_builder_null_terminate(scratch.arena, &output);
-
-    #if (BASE_OS == BASE_OS_WINDOWS) && WINDOWS_SUBSYSTEM == WINDOWS_SUBSYSTEM_CONSOLE && BUILD_DEBUG
-        OutputDebugStringW(os_utf16_from_utf8(scratch.arena, (const char *)output.data, output.count));
-    #endif
-
+    string_builder_reserve_unused(&arena, &output, cstring_length(format));
+    string_builder_print_(&arena, &output, format, arguments);
+    string_builder_null_terminate(&arena, &output);
     os_write_console(output.data, output.count);
-    scratch_end(scratch);
 }
 
 static void os_show_fatal_error(const char *file, u64 line, const char *function, const char *format, ...) {
+    enum { TEXT_CAPACITY = 4096 };
+    va_list arguments;
+    va_start(arguments, format);
+    char text[TEXT_CAPACITY] = {0};
+    (void)small_vsnprintf(text, sizeof text, format, arguments);
+    va_end(arguments);
+    os_write_console(text, cstring_length(text));
+    os_write_console("\n", 1);
+
+    if (BUILD_DEBUG) {
+        char location[TEXT_CAPACITY] = {0};
+        if (BASE_OS == BASE_OS_WINDOWS) (void)small_snprintf(location, sizeof location, "%s(%llu,1): note: in %s()\n", file, line, function);
+        else (void)small_snprintf(location, sizeof location, "%s:%llu: in %s()\n", file, line, function);
+        os_write_console(location, cstring_length(location));
+    }
+
     #if (BASE_OS == BASE_OS_WINDOWS) && WINDOWS_SUBSYSTEM == WINDOWS_SUBSYSTEM_WINDOWS
     {
-        static thread_local Arena fatal_error_arena = {0};
-        Scratch scratch = scratch_begin(&fatal_error_arena);
-
-        String_Builder message = {0};
-        va_list arguments;
-        va_start(arguments, format);
-        string_builder_print_(scratch.arena, &message, format, arguments);
-        va_end(arguments);
-        string_builder_print(scratch.arena, &message, "\n\n%s(%llu) in %s()", file, line, function);
-
-        const char caption[] = "panic";
-        u16 *caption_utf16 = os_utf16_from_utf8(scratch.arena, caption, sizeof caption - 1);
-        u16 *message_utf16 = os_utf16_from_utf8(scratch.arena, (const char *)message.data, message.count);
+        char message[TEXT_CAPACITY] = {0};
+        (void)small_snprintf(message, sizeof message, "%s\n\n%s(%llu) in %s()", text, file, line, function);
+        u16 message_utf16[TEXT_CAPACITY] = {0};
+        (void)utf16_from_utf8(message_utf16, TEXT_CAPACITY - 1, message, (size_t)cstring_length(message));
 
         enum { MB_ICONERROR = 0x10, MB_TASKMODAL = 0x2000, MB_SETFOREGROUND = 0x10000 };
-        MessageBoxW(0, message_utf16, caption_utf16, MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND);
-
-        scratch_end(scratch);
-    }
-    #else
-    {
-        (void)file;
-        (void)line;
-        (void)function;
-        (void)format;
+        (void)MessageBoxW(0, message_utf16, L"panic", MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND);
     }
     #endif
 }
 
-#define CLEX_IMPLEMENTATION
-#define CLEX_ASSERT assert
-#include "base/clex.h"
+static long long build_source_answer(void *user_data, const cparse_Lexer *lexer, cparse_String name, cparse_String argument);
 
-static u32 build_macros_find(const Build_Macros *macros, String name) {
-    u32 hash = ds_hash_fnv1a(name.data, size_t_from_u64(name.count));
-    u32 slot = hash;
+META(applies_to = cparse__infix_precedence: partial)
+META(applies_to = word_from_kind: partial)
+#define CPARSE_IMPLEMENTATION
+#define CPARSE_ANSWER build_source_answer
+#define CPARSE_ASSERT assert
+#include "base/cparse.h"
 
-    for (bool searching = true; searching;) {
-        slot = ds_hash_step_index(hash, BUILD_MACROS_EXPONENT, slot);
-        String slot_name = macros->slots[slot].name;
-        searching = slot_name.data != 0 && !string_equals(slot_name, name);
-    }
-
-    return slot;
-}
-
-static u32 build_macros_insert(Build_Macros *macros, String name, bool *ok) {
-    enum { MAXIMUM_LOAD_PERCENT = 70 };
-    u32 slot = build_macros_find(macros, name);
-    bool is_new = macros->slots[slot].name.data == 0;
-    bool has_space = !is_new || (macros->used + 1) * 100 <= BUILD_MACROS_CAPACITY * MAXIMUM_LOAD_PERCENT;
-
-    if (has_space && is_new) {
-        macros->slots[slot].name = name;
-        macros->used += 1;
-    }
-    if (!has_space) log_error("more than %d macros; the metaprogram's table is full", BUILD_MACROS_CAPACITY * MAXIMUM_LOAD_PERCENT / 100);
-
-    *ok = has_space;
-    return slot;
-}
-
-#define build_unknown_reason(arena, macros, description, cause) ((macros)->collect_unknown_reasons ? build_unknown_reason_((arena), (macros), (description), (cause)) : BUILD_UNKNOWN_REASON_NOT_COLLECTED)
-enum { BUILD_UNKNOWN_REASON_NOT_COLLECTED = 1 };
-static Build_Unknown_Reason_Id build_unknown_reason_(Arena *arena, Build_Macros *macros, const char *description, Build_Unknown_Reason_Id cause) {
-    Build_Unknown_Reasons *reasons = &macros->reasons;
-    reasons->items = arena_array_reserve(arena, reasons->items, reasons->count, &reasons->capacity, reasons->count + 2);
-
-    bool id_zero_is_reserved = reasons->count == 0;
-    reasons->count += id_zero_is_reserved;
-
-    Build_Unknown_Reason_Id id = (Build_Unknown_Reason_Id)reasons->count;
-    reasons->items[id] = (Build_Unknown_Reason){ .description = description, .cause = cause };
-    reasons->count += 1;
-    return id;
-}
-
-static Build_Macro build_macros_get(Arena *arena, Build_Macros *macros, String name) {
-    u32 slot = build_macros_find(macros, name);
-    bool starts_with_underscore_and_uppercase = name.count >= 2 && name.data[0] == '_' && 'A' <= name.data[1] && name.data[1] <= 'Z';
-    bool is_reserved_name = string_starts_with(name, S("__")) || starts_with_underscore_and_uppercase;
-    bool is_unlisted_reserved_name = macros->slots[slot].name.data == 0 && is_reserved_name;
-
-    Build_Macro macro = macros->slots[slot].macro;
-
-    if (is_unlisted_reserved_name) {
-        macro.state = Build_Macro_State_UNKNOWN;
-        macro.unknown_reason = build_unknown_reason(arena, macros, cstring_print(arena, "`%S` is a reserved identifier", name), 0);
-    }
-
-    return macro;
-}
-
-static String base_string_from_clex_string(clex_String string) {
+static String base_string_from_cparse_string(cparse_String string) {
     return string_from_pointers(string.start, string.end);
 }
 
-static String base_string_from_clex_token(const clex_Lexer *lexer) {
-    return base_string_from_clex_string(clex_token_string_current(lexer));
+static String base_string_from_cparse_token(const cparse_Lexer *lexer) {
+    return base_string_from_cparse_string(cparse_token_string_current(lexer));
+}
+
+static cparse_String cparse_string_from_base_string(String string) {
+    return (cparse_String){ .start = string.data, .end = string.data + string.count };
 }
 
 #define OBJECT_IMPLEMENTATION
 #define OBJECT_ASSERT assert
 #include "base/object_files.h"
+
+#define PNG_IMPLEMENTATION
+#define PNG_ASSERT assert
+#include "base/png.h"
 
 #define SERIAL_IMPLEMENTATION
 #define SERIAL_ASSERT assert
@@ -2614,7 +2667,7 @@ static void build_push_argument(Build_Arguments *arguments, const char *argument
 
 static void build_push_arguments(Build_Arguments *arguments, const char **list) {
     if (list == 0) return;
-    for (const char **a = list; *a != 0; a += 1) build_push_argument(arguments, *a);
+    for (u32 i = 0; i < BUILD_ARGUMENTS_MAX && list[i] != 0; i += 1) build_push_argument(arguments, list[i]);
 }
 
 typedef struct {
@@ -2635,56 +2688,64 @@ static void build_objects_push(Build_Objects *objects, Build_Object object) {
     objects->count += 1;
 }
 
-enum { BUILD_LOCATION_CAPACITY = 4128 };
+enum {
+    BUILD_NUMBER_TYPE_NONE = 0,
+    BUILD_NUMBER_TYPE_PLAIN,
+    BUILD_NUMBER_TYPE_CONSTANT,
 
-static void build_format_location(char *buffer, u64 buffer_size, const clex_Lexer *lexer) {
+    BUILD_NUMBER_TYPE_FIRST_DISTINCT,
+};
+
+enum { BUILD_FOLDER_ENTRY_COUNT_MAX = 1 << 20 };
+
+static bool build_character_is_in_name(char character) {
+    bool is_letter = 'a' <= (character | 0x20) && (character | 0x20) <= 'z';
+    bool is_digit = '0' <= character && character <= '9';
+    return is_letter || is_digit || character == '_';
+}
+
+static String build_error_start_text(Arena *arena, const cparse_Lexer *lexer, cparse_Location location) {
     int column = 0;
-    const char *path = 0;
-    const char *path_end = 0;
-    int line = clex_get_current_location(lexer, &column, &path, &path_end);
+    int line = cparse_location_line(lexer, location, &column);
 
     enum { PATH_CAPACITY = 4096 };
     char path_as_given[PATH_CAPACITY] = {0};
-    u64 path_count = MIN((u64)(path_end - path), PATH_CAPACITY - 1);
-    if (path_count > 0) memcpy(path_as_given, path, size_t_from_u64(path_count));
+    String path = base_string_from_cparse_string(lexer->paths[location.buffer_index]);
+    u64 path_count = MIN(path.count, PATH_CAPACITY - 1);
+    if (path_count > 0) memcpy(path_as_given, path.data, size_t_from_u64(path_count));
     char absolute_path[PATH_CAPACITY] = {0};
     bool has_absolute_path = path_count > 0 && fs_absolute_path(path_as_given, absolute_path, sizeof absolute_path);
 
     const char *shown_path = path_count > 0 ? path_as_given : "<MACRO>";
     if (has_absolute_path) shown_path = absolute_path;
-    small_snprintf(buffer, size_t_from_u64(buffer_size), "%s(%d,%d)", shown_path, line, column);
+    return string_print(arena, "%s(%d,%d): error: ", shown_path, line, column);
 }
 
-static bool build_eat_token(clex_Lexer *lexer, clex_Token_Kind expected, const char *format, ...) {
-    clex_lex(lexer);
-    bool ok = clex_token_kind(lexer->token) == expected;
+static void build_log_error_start(const cparse_Lexer *lexer, cparse_Location location) {
+    enum { TEXT_CAPACITY = 16 * 1024 };
+    u8 memory[TEXT_CAPACITY] = {0};
+    Arena arena = { .memory = memory, .capacity = sizeof memory, .committed = sizeof memory };
+    print("%S", build_error_start_text(&arena, lexer, location));
+}
+
+static bool build_eat_token(cparse_Lexer *lexer, cparse_Token_Kind expected, const char *format, ...) {
+    (void)cparse_lex(lexer);
 
     va_list arguments;
     va_start(arguments, format);
+    bool ok = cparse_token_kind(lexer->token) == expected;
     if (!ok) {
-        char location[BUILD_LOCATION_CAPACITY] = {0};
-        build_format_location(location, sizeof location, lexer);
-
-        print("%s: error: ", location);
+        build_log_error_start(lexer, cparse_location_current(lexer));
         print_(format, arguments);
-        print("; got '%S'\n", base_string_from_clex_token(lexer));
+        print("; got '%S'\n", base_string_from_cparse_token(lexer));
     }
     va_end(arguments);
 
     return ok;
 }
 
-static const char *base_clex_current_location_get_as_string(Arena *arena, const clex_Lexer *lexer) {
-    char location[BUILD_LOCATION_CAPACITY] = {0};
-    build_format_location(location, sizeof location, lexer);
-    return cstring_print(arena, "%s", location);
-}
-
-static void build_log_error(const clex_Lexer *lexer, const char *format, ...) {
-    char location[BUILD_LOCATION_CAPACITY] = {0};
-    build_format_location(location, sizeof location, lexer);
-
-    print("%s: error: ", location);
+static void build_log_error(const cparse_Lexer *lexer, const char *format, ...) {
+    build_log_error_start(lexer, cparse_location_current(lexer));
     va_list arguments;
     va_start(arguments, format);
     print_(format, arguments);
@@ -2692,204 +2753,3792 @@ static void build_log_error(const clex_Lexer *lexer, const char *format, ...) {
     print("\n");
 }
 
-typedef struct {
-    clex_Condition_Value value;
-    Build_Unknown_Reason_Id unknown_reason;
-} Build_Condition;
+typedef u8 Build_Shader_Language;
+enum {
+    Build_Shader_Language_GLSL = 0,
+    Build_Shader_Language_HLSL,
 
-static Build_Condition build_evaluate_macro_is_defined(Arena *arena, Build_Macros *macros, String name, bool expect_defined) {
-    Build_Macro macro = build_macros_get(arena, macros, name);
+    Build_Shader_Language_COUNT,
+};
 
-    bool is_defined = macro.state == Build_Macro_State_DEFINED || macro.state == Build_Macro_State_DEFINED_VALUE_UNKNOWN;
-    Build_Condition condition = { .value = is_defined == expect_defined ? clex_Condition_Value_TRUE : clex_Condition_Value_FALSE };
-    if (macro.state == Build_Macro_State_UNKNOWN) condition = (Build_Condition){ .value = clex_Condition_Value_UNKNOWN, .unknown_reason = macro.unknown_reason };
+typedef u8 Build_Shader_Parameter;
+enum {
+    Build_Shader_Parameter_ARGUMENTS = 0,
+    Build_Shader_Parameter_INSTANCE,
+    Build_Shader_Parameter_VARYINGS,
+    Build_Shader_Parameter_VERTEX,
 
-    return condition;
-}
+    Build_Shader_Parameter_COUNT,
+};
 
-static Build_Condition build_evaluate_preprocessor_condition(Arena *arena, const clex_Lexer *file, Build_Macros *macros, clex_String condition_text, bool *ok) {
-    clex_Condition line = clex_condition_init(condition_text);
-    Build_Unknown_Reason_Id first_unknown_reason = 0;
+typedef u8 Build_Shader_Stage;
+enum {
+    Build_Shader_Stage_VERTEX = 0,
+    Build_Shader_Stage_FRAGMENT,
 
-    while (clex_condition_step(&line)) {
-        String name = base_string_from_clex_string(line.name);
+    Build_Shader_Stage_COUNT,
+};
 
-        switch (line.request) {
-            case clex_Condition_Request_TOKEN_MEMORY: {
-                u64 token_buffer_capacity = line.token_capacity;
-                line.tokens = arena_array_reserve(arena, line.tokens, line.token_count, &line.token_capacity, (u64)line.token_count + 1);
-                line.token_buffers = arena_array_reserve(arena, line.token_buffers, line.token_count, &token_buffer_capacity, line.token_capacity);
-            } break;
-            case clex_Condition_Request_DEFINED: {
-                Build_Condition definedness = build_evaluate_macro_is_defined(arena, macros, name, true);
-                if (first_unknown_reason == 0) first_unknown_reason = definedness.unknown_reason;
-                clex_condition_answer_value(&line, definedness.value);
-            } break;
-            case clex_Condition_Request_BUILTIN: {
-                // TODO(felix): Support compiler builtins like `__has_builtin(...)` and `__has_feature(...)`.
-                if (first_unknown_reason == 0) first_unknown_reason = build_unknown_reason(arena, macros, cstring_print(arena, "`%S(...)` is a compiler builtin, which the metaprogram does not evaluate", name), 0);
-                clex_condition_answer_value(&line, clex_Condition_Value_UNKNOWN);
-            } break;
-            case clex_Condition_Request_NAME: {
-                Build_Macro macro = build_macros_get(arena, macros, name);
-                switch (macro.state) {
-                    case Build_Macro_State_UNDEFINED: clex_condition_answer_value(&line, clex_Condition_Value_FALSE); break;
-                    case Build_Macro_State_DEFINED: {
-                        clex_String definition = { .start = macro.definition.data, .end = macro.definition.data + macro.definition.count };
-                        clex_condition_answer_definition(&line, definition);
-                    } break;
-                    case Build_Macro_State_DEFINED_VALUE_UNKNOWN: case Build_Macro_State_UNKNOWN: {
-                        if (first_unknown_reason == 0) first_unknown_reason = macro.unknown_reason;
-                        clex_condition_answer_value(&line, clex_Condition_Value_UNKNOWN);
-                    } break;
-                    default: unreachable;
-                }
-            } break;
-            default: unreachable;
-        }
+typedef u8 Build_Shader_Vector;
+enum {
+    Build_Shader_Vector_M3 = 0,
+    Build_Shader_Vector_M4,
+    Build_Shader_Vector_V2,
+    Build_Shader_Vector_V2_I32,
+    Build_Shader_Vector_V2_U32,
+    Build_Shader_Vector_V3,
+    Build_Shader_Vector_V4,
+    Build_Shader_Vector_V4_I32,
+    Build_Shader_Vector_V4_U32,
+
+    Build_Shader_Vector_COUNT,
+};
+
+typedef u8 Build_Shader_Texture;
+enum {
+    Build_Shader_Texture_FLOAT = 0,
+    Build_Shader_Texture_UNSIGNED,
+
+    Build_Shader_Texture_COUNT,
+};
+
+static const char *build_shader_texture_names[Build_Shader_Language_COUNT][Build_Shader_Texture_COUNT] = {
+    [Build_Shader_Language_GLSL] = {
+        [Build_Shader_Texture_FLOAT] = "sampler2D",
+        [Build_Shader_Texture_UNSIGNED] = "highp usampler2D",
+    },
+    [Build_Shader_Language_HLSL] = {
+        [Build_Shader_Texture_FLOAT] = "gpu_Texture",
+        [Build_Shader_Texture_UNSIGNED] = "gpu_Texture_Unsigned",
+    },
+};
+
+static u32 build_number_type_index(const cparse_Types *types, const u16 *number_type_index_from_identifier_index, u32 type_index) {
+    u32 plain_type_index = types->types[type_index].plain_type_index;
+    cparse_Node_Kind plain_type_kind = cparse_type_kind(types->types[plain_type_index]);
+    bool is_basic = plain_type_index != 0 && plain_type_index < CPARSE_TYPE_INDEX_FIRST_NOT_BASIC;
+    is_basic = is_basic && plain_type_kind != cparse_Node_VOID && plain_type_kind != cparse_Node_AUTO_TYPE;
+    bool is_number = is_basic || plain_type_kind == cparse_Node_ENUM;
+
+    u32 distinct = 0;
+    u32 type_count = types->type_count;
+    for (u32 type_number = 0; type_number < type_count && is_number && distinct == 0 && type_index != plain_type_index; type_number += 1) {
+        cparse_Type type = types->types[type_index];
+        if (cparse_type_kind(type) == cparse_Node_NAMED_TYPE) distinct = number_type_index_from_identifier_index[type.detail];
+        type_index = cparse_type_inner_type_index(type);
     }
 
-    clex_Node *nodes = arena_make(arena, size_t_from_u64((u64)line.token_count + 1), clex_Node);
-    clex_Condition_Value value = clex_condition_evaluate(&line, nodes);
-
-    String condition_string = base_string_from_clex_string(condition_text);
-    String error_token_string = line.error_token_string.start != 0 ? base_string_from_clex_string(line.error_token_string) : S("end of line");
-
-    const char *message = 0;
-    switch (line.error) {
-        case clex_Condition_Error_NONE: break;
-        case clex_Condition_Error_EXPANSION_DEPTH: message = cstring_print(arena, "macro expansion is nested too deeply in condition `%S`", condition_string); break;
-        case clex_Condition_Error_DEFINED_OPERAND: message = cstring_print(arena, "expected `defined NAME` or `defined(NAME)` in condition `%S`", condition_string); break;
-        case clex_Condition_Error_BUILTIN_OPERAND: message = cstring_print(arena, "expected `(...)` after compiler builtin in condition `%S`", condition_string); break;
-        case clex_Condition_Error_FUNCTION_LIKE_MACRO: message = cstring_print(arena, "function-like macro `%S` is not supported in condition `%S`", error_token_string, condition_string); break;
-        case clex_Condition_Error_INVALID_TOKEN: message = cstring_print(arena, "invalid token in condition `%S`", condition_string); break;
-        case clex_Condition_Error_INVALID_EXPRESSION: message = cstring_print(arena, "invalid expression at `%S` in condition `%S`", error_token_string, condition_string); break;
-        case clex_Condition_Error_EVALUATION: message = cstring_print(arena, "cannot evaluate `%S` in condition `%S`", error_token_string, condition_string); break;
-        default: unreachable;
-    }
-    if (message != 0) build_log_error(file, "%s", message);
-
-    Build_Condition condition = { .value = value };
-    if (value == clex_Condition_Value_UNKNOWN) {
-        assert(first_unknown_reason != 0);
-        condition.unknown_reason = build_unknown_reason(arena, macros, cstring_print(arena, "%s: condition `%S` is unknown", base_clex_current_location_get_as_string(arena, file), condition_string), first_unknown_reason);
-    }
-
-    *ok = message == 0;
-    return condition;
+    u32 result = is_number ? BUILD_NUMBER_TYPE_PLAIN : BUILD_NUMBER_TYPE_NONE;
+    return distinct != 0 ? distinct : result;
 }
 
-typedef struct {
-    clex_Conditional chain;
-    Build_Unknown_Reason_Id group_unknown_reason;
-} Build_Conditional;
+typedef enum {
+    Build_Effect_NONE,
+    Build_Effect_CHANGES_ARGUMENTS,
+    Build_Effect_SETS,
+    Build_Effect_UNKNOWN,
+} Build_Effect;
 
-static bool build_enter_conditional_group(Build_Conditional *conditionals, u32 conditional_depth, Build_Condition condition, bool is_else) {
-    Build_Conditional *conditional = &conditionals[conditional_depth - 1];
-    bool earlier_group_maybe_taken = conditional->chain.state == clex_Conditional_State_MAYBE_TAKEN;
-    bool read_group = clex_conditional_enter(&conditional->chain, condition.value, is_else);
+typedef enum {
+    Build_Reach_LOCAL,
+    Build_Reach_ARGUMENTS,
+    Build_Reach_ANYWHERE,
+} Build_Reach;
 
-    if (read_group && condition.value == clex_Condition_Value_UNKNOWN) conditional->group_unknown_reason = condition.unknown_reason;
-    if (read_group && condition.value == clex_Condition_Value_TRUE && !earlier_group_maybe_taken) {
-        conditional->group_unknown_reason = conditional_depth >= 2 ? conditionals[conditional_depth - 2].group_unknown_reason : 0;
-    }
-
-    return read_group;
-}
-
-static void build_macros_predefine(Build_Macros *macros, const char *name, Build_Macro_State state, const char *definition, Build_Unknown_Reason_Id unknown_reason) {
-    bool ok = false;
-    u32 slot = build_macros_insert(macros, string_from_cstring(name), &ok);
-    assert(ok);
-
-    bool is_known = state == Build_Macro_State_DEFINED || state == Build_Macro_State_UNDEFINED;
-    assert(is_known == (unknown_reason == 0));
-    assert((state == Build_Macro_State_DEFINED) == (definition != 0));
-
-    macros->slots[slot].macro = (Build_Macro){
-        .state = state,
-        .definition = definition != 0 ? string_from_cstring(definition) : (String){0},
-        .unknown_reason = unknown_reason,
-    };
-}
-
-static Build_Unknown_Reason_Id build_unknown_reason_for_unset_setting(Arena *arena, Build_Macros *macros, const char *setting, const char *directive, const char *meta_location) {
-    return build_unknown_reason(arena, macros, meta_location != 0
-        ? cstring_print(arena, "%s is set only by `META(%s)` at %s, which is itself in an unknown group", setting, directive, meta_location)
-        : cstring_print(arena, "%s is set by `META(%s = ...)`, and the program has none in a known group", setting, directive), 0);
-}
-
-static void build_set_macro_from_meta(const clex_Lexer *lexer, Build_Macros *macros, const char *directive, const char *name, bool is_defined, const char *definition, bool *ok) {
-    bool insert_ok = false;
-    u32 slot = build_macros_insert(macros, string_from_cstring(name), &insert_ok);
-
-    bool is_defined_by_source = insert_ok && macros->slots[slot].is_defined_by_source;
-    if (is_defined_by_source) build_log_error(lexer, "`META(%s)` sets `%s`, but the source defines or undefines `%s` before it", directive, name, name);
-
-    bool set_ok = insert_ok && !is_defined_by_source;
-    if (set_ok) {
-        Build_Macro *macro = &macros->slots[slot].macro;
-        *macro = (Build_Macro){0};
-        if (is_defined) {
-            macro->state = Build_Macro_State_DEFINED;
-            macro->definition = string_from_cstring(definition);
-        }
-    }
-
-    *ok = set_ok;
-}
+typedef enum {
+    Build_Step_BRANCH_END,
+    Build_Step_BRANCH_OTHER,
+    Build_Step_BRANCH_START,
+    Build_Step_CALL,
+    Build_Step_CASE,
+    Build_Step_CASE_END,
+    Build_Step_CHANGE,
+    Build_Step_LOOP_END,
+    Build_Step_LOOP_START,
+} Build_Step_Kind;
 
 typedef struct {
-    u8 os_mask;
-    u8 compiler_mask;
-    u8 arch_mask;
-    Build_Macro_State state;
-    const char *name;
-    const char *definition;
-} Build_Platform_Macro;
+    u32 token_index;
+    u32 called_identifier_index;
+    Build_Step_Kind kind;
+    Build_Reach reach;
+    Build_Reach reach_without_body;
+    bool loop_body_always_runs;
+    bool process_ends_after;
+} Build_Step;
+
+typedef struct {
+    u32 identifier_index;
+    u32 token_index;
+    u64 first_step_index;
+    u64 step_count;
+} Build_Function_Steps;
+
+typedef struct {
+    u32 node_index;
+    u32 macro_use_index;
+    bool is_reported;
+} Build_Effect_In_Macro;
+
+typedef struct {
+    u32 function_identifier_index;
+    u32 parameter_index;
+} Build_Invalidation;
+
+typedef struct {
+    u32 declarator_index;
+    u32 common_body_index;
+    u32 first_use_index;
+    u32 last_use_index;
+    u32 limit_index;
+    u32 value_end_index;
+    bool is_static;
+    bool is_in_wrong_block;
+} Build_Local;
+
+typedef struct {
+    u32 order;
+    String text;
+} Build_Report;
+
+typedef struct {
+    Arena *arena;
+    Build_Report *items;
+    u64 count;
+    u64 capacity;
+    u64 printed_count;
+    u32 order;
+} Build_Reports;
+
+typedef struct {
+    u64 origins;
+    u64 outliving_origins;
+    u64 outliving_owner_origins;
+    u64 replaced_fields;
+    u32 invalid_token_index;
+    u32 outliving_invalid_token_index;
+} Build_Pointer;
+
+typedef struct {
+    Build_Pointer *pointers;
+    u32 version;
+    bool is_unreachable;
+} Build_Pointer_Flow;
+
+typedef struct {
+    u32 node_index;
+    u32 step;
+    u32 flow_count_before;
+    bool follows_children;
+    bool outer_switch_has_default;
+    Build_Pointer_Flow flows[3];
+} Build_Level;
 
 enum {
-    Build_Platform_ANY_OS = BASE_OS_COUNT - 1,
-    Build_Platform_ANY_ARCH = BASE_ARCH_COUNT - 1,
-    Build_Platform_MSVC = 1 << Build_Compiler_MSVC,
-    Build_Platform_CLANG = 1 << Build_Compiler_CLANG,
-    Build_Platform_ANY_COMPILER = Build_Platform_MSVC | Build_Platform_CLANG,
+    BUILD_POINTER_ORIGIN_COUNT_MAX = 64,
+    BUILD_POINTER_COUNT_MAX = 512,
+    BUILD_POINTER_REPORT_COUNT_MAX = 64,
+};
+
+typedef struct {
+    Arena *arena;
+    Build_Reports *reports;
+    const cparse_Parser *parser;
+    const Build_Invalidation *invalidations;
+    u64 invalidation_count;
+    u32 *node_indices;
+    u64 *symbol_bits;
+    bool *is_known_from_symbol_index;
+    bool *is_static_from_symbol_index;
+    bool *can_point_to_local_from_symbol_index;
+    bool *can_point_elsewhere_from_symbol_index;
+    u32 *known_count_before_node_index;
+    u16 *found_from_node_index;
+    bool *adds_origins_from_node_index;
+    u32 count;
+    u32 report_count;
+    u32 reported_token_indices[BUILD_POINTER_REPORT_COUNT_MAX];
+    Build_Pointer_Flow flow;
+    Build_Pointer_Flow flow_at_break;
+    Build_Pointer *saved_pointers;
+    u32 flow_count;
+    u32 flow_capacity;
+    Build_Pointer_Flow flow_at_switch;
+    u32 flow_version_last;
+    u64 owner_origins;
+    bool switch_has_default;
+} Build_Pointers;
+
+static u32 build_pointer_find(const Build_Pointers *pointers, u32 node_index);
+
+static bool build_node_is_body(const cparse_Node *nodes, const u32 *parents, u32 node_index) {
+    cparse_Node_Kind next_kind = cparse_node_kind(nodes[node_index + 1]);
+    cparse_Node_Kind kind = cparse_node_kind(nodes[node_index]);
+    bool is_body = kind == cparse_Node_BLOCK;
+    switch (cparse_node_kind(nodes[parents[node_index]])) {
+        case cparse_Node_DO: is_body = next_kind == cparse_Node_LOOP_STEP; break;
+        case cparse_Node_FOR: case cparse_Node_WHILE: is_body = node_index + 1 == parents[node_index]; break;
+        case cparse_Node_IF: {
+            bool is_else_if = kind == cparse_Node_IF && cparse_node_kind(nodes[node_index - nodes[node_index].subtree_size]) == cparse_Node_ELSE;
+            is_body = kind != cparse_Node_IF_CONDITION && kind != cparse_Node_ELSE && next_kind != cparse_Node_IF_CONDITION && !is_else_if;
+        } break;
+        default: break;
+    }
+    return is_body;
+}
+
+static u32 build_node_dereferenced(const cparse_Parser *parser, u32 node_index) {
+    bool is_dereference = true;
+    for (u32 inner_number = 0; is_dereference && inner_number < CPARSE_PARSER_DEPTH_MAX; inner_number += 1) {
+        is_dereference = cparse_node_is(parser, node_index, cparse_Node_PREFIX, '*');
+        node_index -= is_dereference;
+    }
+    return node_index;
+}
+
+static bool build_node_is_place(const cparse_Parser *parser, u32 node_index) {
+    cparse_Node_Kind kind = cparse_node_kind(parser->nodes[node_index]);
+    bool is_dereference = cparse_node_is(parser, node_index, cparse_Node_PREFIX, '*');
+    return is_dereference || kind == cparse_Node_INDEX || kind == cparse_Node_MEMBER || kind == cparse_Node_NAME;
+}
+
+static bool build_parameter_can_change(const cparse_Types *types, u32 parameter_type_index) {
+    cparse_Type parameter = types->types[parameter_type_index];
+    bool is_pointer = false;
+    bool is_constant = false;
+    if (cparse_type_kind(parameter) != cparse_Node_ELLIPSIS) {
+        cparse_Type type = cparse_type_plain(types, cparse_type_inner_type_index(parameter));
+        is_pointer = cparse_type_kind(type) == cparse_Node_POINTER;
+        is_constant = is_pointer && cparse_type_kind(types->types[cparse_type_skip(types, cparse_type_inner_type_index(type), CPARSE_TYPE_TYPEDEF)]) == cparse_Node_CONST;
+    }
+    return is_pointer && !is_constant;
+}
+
+static Build_Effect build_effect(const cparse_Parser *parser, u32 node_index) {
+    Build_Effect effect = Build_Effect_NONE;
+    switch (cparse_node_kind(parser->nodes[node_index])) {
+        case cparse_Node_CALL: {
+            const cparse_Types *types = &parser->symbols->types;
+            cparse_Type function = cparse_called_function_type(parser, node_index);
+            bool is_known = cparse_type_kind(function) == cparse_Node_FUNCTION;
+            bool has_parameter = false;
+            u32 parameter_number = 0;
+            for (u32 parameter_index = is_known ? function.detail : 0; parameter_index != 0 && parameter_number < types->type_count; parameter_index = types->types[parameter_index].detail) {
+                parameter_number += 1;
+                has_parameter = cparse_type_kind(types->types[cparse_type_inner_type_index(types->types[parameter_index])]) != cparse_Node_VOID;
+                if (build_parameter_can_change(types, parameter_index)) effect = Build_Effect_CHANGES_ARGUMENTS;
+            }
+            assert(parameter_number < types->type_count);
+            if (is_known && !has_parameter) effect = Build_Effect_UNKNOWN;
+        } break;
+        case cparse_Node_INFIX: case cparse_Node_PREFIX: switch (cparse_node_token_kind(parser, node_index)) {
+            case '=': case cparse_Token_BIT_AND_ASSIGN: case cparse_Token_BIT_OR_ASSIGN: case cparse_Token_DIVIDE_ASSIGN: case cparse_Token_LEFT_SHIFT_ASSIGN:
+            case cparse_Token_MINUS_ASSIGN: case cparse_Token_MINUS_MINUS: case cparse_Token_MODULO_ASSIGN: case cparse_Token_MULTIPLY_ASSIGN: case cparse_Token_PLUS_ASSIGN:
+            case cparse_Token_PLUS_PLUS: case cparse_Token_RIGHT_SHIFT_ASSIGN: case cparse_Token_XOR_ASSIGN: effect = Build_Effect_SETS; break;
+            default: break;
+        } break;
+        case cparse_Node_POSTFIX: effect = Build_Effect_SETS; break;
+        default: break;
+    }
+    return effect;
+}
+
+static bool build_is_word_character(char character) {
+    bool is_digit = '0' <= character && character <= '9';
+    char lower = (char)(character | 32);
+    bool is_letter = 'a' <= lower && lower <= 'z';
+    return character == '_' || is_digit || is_letter;
+}
+
+static u32 build_place_root_index(const cparse_Parser *parser, u32 place_index) {
+    const cparse_Node *nodes = parser->nodes;
+    u32 root_index = place_index;
+    bool has_inner = true;
+    for (u32 inner_number = 0; has_inner && inner_number < place_index; inner_number += 1) {
+        cparse_Node_Kind kind = cparse_node_kind(nodes[root_index]);
+        bool is_dereference = cparse_node_is(parser, root_index, cparse_Node_PREFIX, '*');
+        has_inner = is_dereference || kind == cparse_Node_INDEX || kind == cparse_Node_MEMBER;
+        if (kind == cparse_Node_INDEX) root_index -= nodes[root_index - 1].subtree_size;
+        if (has_inner) root_index -= 1;
+    }
+    return root_index;
+}
+
+static u32 build_place_whole(const cparse_Parser *parser, const u32 *parents, u32 place_index) {
+    const cparse_Types *types = &parser->symbols->types;
+    bool searching = true;
+    u32 node_count = parser->node_count;
+    for (u32 outer_number = 0; searching && outer_number < node_count; outer_number += 1) {
+        bool is_pointer = cparse_type_kind(cparse_type_plain(types, cparse_node_type_index(parser, place_index))) == cparse_Node_POINTER;
+        u32 outer_index = parents[place_index];
+        cparse_Node_Kind outer_kind = cparse_node_kind(parser->nodes[outer_index]);
+        bool is_indexed = outer_kind == cparse_Node_INDEX && place_index != outer_index - 1;
+        bool is_part = outer_kind == cparse_Node_MEMBER || is_indexed;
+        searching = !is_pointer && is_part;
+        if (searching) place_index = outer_index;
+    }
+    return place_index;
+}
+static u32 build_pointer_base(const cparse_Parser *parser, u32 place_index);
+static bool build_pointer_expression_is_same(const cparse_Parser *parser, u32 node_index_a, u32 node_index_b);
+static bool build_pointer_is_inside(const cparse_Parser *parser, u32 path_index, u32 place_index);
+
+static bool build_place_is_shared(const cparse_Parser *parser, const bool *is_pointed_to_from_symbol_index, u32 place_index) {
+    bool is_shared = build_pointer_base(parser, place_index) != 0;
+    if (!is_shared) {
+        u32 root_index = build_place_root_index(parser, place_index);
+        const cparse_Symbols *symbols = parser->symbols;
+        u32 symbol_index = cparse_node_kind(parser->nodes[root_index]) == cparse_Node_NAME ? symbols->symbol_or_type_index_from_node_index[root_index] : 0;
+        bool is_variable = symbol_index != 0 && symbols->symbols[symbol_index].kind == cparse_Symbol_VARIABLE;
+        if (is_variable) {
+            const cparse_Types *types = &symbols->types;
+            cparse_Type type = types->types[cparse_type_skip(types, symbols->symbols[symbol_index].data.type_index, CPARSE_TYPE_TYPEDEF)];
+            u32 array_number = 0;
+            while (cparse_type_kind(type) == cparse_Node_ARRAY && array_number < types->type_count) {
+                array_number += 1;
+                type = types->types[cparse_type_skip(types, cparse_type_inner_type_index(type), CPARSE_TYPE_TYPEDEF)];
+            }
+            assert(array_number < types->type_count);
+            bool is_constant = cparse_type_kind(type) == cparse_Node_CONST;
+            bool is_reachable = symbols->symbols[symbol_index].is_global || is_pointed_to_from_symbol_index[symbol_index];
+            is_shared = !is_constant && is_reachable;
+        }
+    }
+    return is_shared;
+}
+
+static bool build_effect_can_change(const cparse_Parser *parser, const u32 *parents, const bool *is_pointed_to_from_symbol_index, u32 effect_index, u32 value_first_index, u32 value_end_index) {
+    const cparse_Types *types = &parser->symbols->types;
+    const cparse_Node *nodes = parser->nodes;
+    Build_Effect effect = build_effect(parser, effect_index);
+    bool can_change = false;
+    for (u32 read_index = value_first_index; effect != 0 && !can_change && read_index < value_end_index; read_index += 1) {
+        bool is_read = false;
+        bool is_shared = false;
+        if (build_node_is_place(parser, read_index)) {
+            u32 whole_index = build_place_whole(parser, parents, read_index);
+            bool is_address = cparse_node_is(parser, parents[whole_index], cparse_Node_PREFIX, '&');
+            u32 user_index = parents[is_address ? parents[whole_index] : whole_index];
+            u32 cast_number = 0;
+            while (cparse_node_kind(nodes[user_index]) == cparse_Node_CAST && cast_number < parser->node_count) {
+                cast_number += 1;
+                user_index = parents[user_index];
+            }
+            assert(cast_number < parser->node_count);
+
+            bool is_whole = read_index == whole_index;
+            u32 type_index = cparse_node_type_index(parser, read_index);
+            cparse_Node_Kind type_kind = cparse_type_kind(cparse_type_plain(types, type_index));
+            bool reads_value = !is_address && type_kind != cparse_Node_ARRAY;
+            bool is_passed = cparse_node_kind(nodes[user_index]) == cparse_Node_CALL;
+            bool whole_is_read = is_passed || reads_value;
+            is_read = is_whole ? whole_is_read : type_kind == cparse_Node_POINTER;
+            is_shared = is_read && build_place_is_shared(parser, is_pointed_to_from_symbol_index, read_index);
+            if (is_read && is_whole && is_passed) is_shared = is_shared || cparse_type_has_pointer(parser->symbols, type_index);
+        }
+
+        if (is_read) switch (effect) {
+            case Build_Effect_CHANGES_ARGUMENTS: {
+                cparse_Type function = cparse_called_function_type(parser, effect_index);
+                u32 parameter_count = 0;
+                for (u32 other_index = function.detail; other_index != 0 && parameter_count < types->type_count; other_index = types->types[other_index].detail) parameter_count += 1;
+                assert(parameter_count < types->type_count);
+                u32 argument_position = cparse_node_child_count(nodes, effect_index) - 1;
+                u32 parameter_position = parameter_count;
+                u32 parameter_index = function.detail;
+                for (u32 argument_index = effect_index; argument_position > 0 && !can_change && cparse_node_child_previous(nodes, effect_index, &argument_index); argument_position -= 1) {
+                    bool is_named = argument_position <= parameter_position;
+                    u32 skip_count = is_named ? parameter_position - argument_position : 0;
+                    for (u32 i = 0; i < skip_count; i += 1) {
+                        parameter_index = types->types[parameter_index].detail;
+                        parameter_position -= 1;
+                    }
+                    if (is_named && build_parameter_can_change(types, parameter_index)) {
+                        u32 passed_index = argument_index;
+                        while (passed_index > 0 && cparse_node_kind(nodes[passed_index]) == cparse_Node_CAST) passed_index -= 1;
+                        if (cparse_node_is(parser, passed_index, cparse_Node_PREFIX, '&')) passed_index -= 1;
+                        bool is_own_place = build_node_is_place(parser, passed_index) && !build_place_is_shared(parser, is_pointed_to_from_symbol_index, passed_index) && !cparse_type_has_pointer(parser->symbols, cparse_node_type_index(parser, passed_index));
+                        can_change = is_shared && !is_own_place;
+                        for (u32 place_index = argument_index + 1 - nodes[argument_index].subtree_size; !can_change && place_index <= argument_index; place_index += 1) if (build_node_is_place(parser, place_index)) {
+                            bool is_array = cparse_type_kind(cparse_type_plain(types, cparse_node_type_index(parser, place_index))) == cparse_Node_ARRAY;
+                            bool is_given = is_array || cparse_node_is(parser, parents[place_index], cparse_Node_PREFIX, '&');
+                            if (is_given) can_change = build_pointer_is_inside(parser, read_index, place_index) || build_pointer_is_inside(parser, place_index, read_index);
+                        }
+                    }
+                }
+            } break;
+            case Build_Effect_SETS: {
+                bool is_infix = cparse_node_kind(nodes[effect_index]) == cparse_Node_INFIX;
+                u32 set_index = is_infix ? effect_index - 1 - nodes[effect_index - 1].subtree_size : effect_index - 1;
+                can_change = build_pointer_is_inside(parser, read_index, set_index) || build_pointer_is_inside(parser, set_index, read_index);
+                if (is_shared) can_change = can_change || build_place_is_shared(parser, is_pointed_to_from_symbol_index, set_index);
+            } break;
+            case Build_Effect_UNKNOWN: can_change = is_shared; break;
+            default: break;
+        }
+    }
+    return can_change;
+}
+
+static bool build_token_is_written_after(const cparse_Parser *parser, u32 token_index_before, u32 token_index) {
+    cparse_Location before = cparse_token_location(parser, token_index_before);
+    cparse_Location location = cparse_token_location(parser, token_index);
+    return location.buffer_index == before.buffer_index && location.byte_index > before.byte_index;
+}
+
+static bool build_type_is_called_by_os(const cparse_Types *types, const bool *is_called_by_os_from_identifier_index, u32 type_index) {
+    enum { SKIPPED = CPARSE_TYPE_QUALIFIERS | cparse_type_flag(cparse_Node_POINTER) };
+    bool is_called_by_os = false;
+    bool searching = true;
+    u32 type_count = types->type_count;
+    for (u32 type_number = 0; searching && type_number < type_count; type_number += 1) {
+        cparse_Type type = types->types[cparse_type_skip(types, type_index, SKIPPED)];
+        searching = cparse_type_kind(type) == cparse_Node_NAMED_TYPE;
+        if (searching) {
+            is_called_by_os = is_called_by_os_from_identifier_index[type.detail];
+            searching = !is_called_by_os;
+            type_index = cparse_type_inner_type_index(type);
+        }
+    }
+    return is_called_by_os;
+}
+
+static u32 build_skipped_code_name_find(const cparse_Parser *parser, u32 token_index_before, u32 token_index_after, String name) {
+    cparse_Location after = cparse_token_location(parser, token_index_after);
+    const char *text = parser->lexer->buffers[after.buffer_index];
+    bool is_written_after = build_token_is_written_after(parser, token_index_before, token_index_after);
+    cparse_Location before = cparse_token_location(parser, token_index_before);
+    u64 at = before.byte_index;
+    while (is_written_after && at < after.byte_index && text[at] != '#') at += 1;
+    bool may_have_directive = is_written_after && at < after.byte_index;
+    if (may_have_directive) at = before.byte_index + base_string_from_cparse_string(cparse_token_string_at(parser, token_index_before)).count;
+
+    u32 name_byte_index = 0;
+    bool has_directive = false;
+    bool line_is_empty = false;
+    while (may_have_directive && at < after.byte_index) {
+        char character = text[at];
+        u64 end = at + 1;
+        if (character == '/' && text[at + 1] == '/') {
+            while (end < after.byte_index && text[end] != '\n') end += 1;
+        } else if (character == '/' && text[at + 1] == '*') {
+            end += 1;
+            bool comment_ends = false;
+            for (; end < after.byte_index && !comment_ends; end += 1) comment_ends = text[end] == '*' && text[end + 1] == '/';
+            end += 1;
+        } else if (build_is_word_character(character)) {
+            while (end < after.byte_index && build_is_word_character(text[end])) end += 1;
+            String word = { .data = &text[at], .count = end - at };
+            bool is_name = has_directive && string_equals(word, name) && text[at - 1] != '.' && text[at - 1] != '>';
+            if (is_name && name_byte_index == 0) name_byte_index = (u32)at;
+        }
+        bool starts_directive = character == '#' && line_is_empty;
+        has_directive = has_directive || starts_directive;
+        bool is_blank = character == ' ' || character == '\t' || character == '\r';
+        bool stays_empty = line_is_empty && is_blank;
+        line_is_empty = character == '\n' || stays_empty;
+        u64 size_after_first = end - at - 1;
+        at += 1;
+        at += size_after_first;
+    }
+    return name_byte_index;
+}
+
+static u32 build_pointer_add(Build_Pointers *pointers, u32 node_index) {
+    u32 pointer_index = build_pointer_find(pointers, node_index);
+    if (pointer_index == pointers->count) {
+        ensure(pointers->count < BUILD_POINTER_COUNT_MAX);
+        pointers->node_indices[pointer_index] = node_index;
+        pointers->count += 1;
+
+        const cparse_Node *nodes = pointers->parser->nodes;
+        bool is_declarator = cparse_node_kind(nodes[node_index]) == cparse_Node_DECLARATOR;
+        u32 part_count = is_declarator ? 1 : nodes[node_index].subtree_size;
+        for (u32 part = 0; part < part_count; part += 1) if (is_declarator || cparse_node_kind(nodes[node_index - part]) == cparse_Node_NAME) {
+            u32 symbol_index = pointers->parser->symbols->symbol_or_type_index_from_node_index[node_index - part];
+            pointers->is_known_from_symbol_index[symbol_index] = true;
+            pointers->symbol_bits[pointer_index] |= (u64)1 << (symbol_index % 64);
+        }
+    }
+    return pointer_index;
+}
+
+static u64 build_pointer_origins(const Build_Pointers *pointers, u32 node_index);
+static u64 build_pointer_field_bit(const cparse_Parser *parser, u32 node_index);
+static bool build_pointer_outlives_function(const Build_Pointers *pointers, u32 node_index);
+
+static void build_pointer_flow_changed(Build_Pointers *pointers) {
+    pointers->flow_version_last += 1;
+    pointers->flow.version = pointers->flow_version_last;
+}
+
+static void build_pointer_assign(Build_Pointers *pointers, u32 node_index, u64 origins) {
+    Build_Pointer *states = pointers->flow.pointers;
+    u32 same_index = build_pointer_find(pointers, node_index);
+
+    const cparse_Node *nodes = pointers->parser->nodes;
+    bool is_simple = cparse_node_kind(nodes[node_index]) == cparse_Node_NAME || cparse_node_kind(nodes[node_index]) == cparse_Node_DECLARATOR;
+    bool can_change = !is_simple || pointers->is_known_from_symbol_index[pointers->parser->symbols->symbol_or_type_index_from_node_index[node_index]];
+    u32 first_node_index = is_simple ? node_index : node_index + 1 - nodes[node_index].subtree_size;
+    cparse_Node_Kind first_kind = cparse_node_kind(nodes[first_node_index]);
+    bool starts_with_symbol = first_kind == cparse_Node_NAME || first_kind == cparse_Node_DECLARATOR;
+    u64 symbol_bit = starts_with_symbol ? (u64)1 << (pointers->parser->symbols->symbol_or_type_index_from_node_index[first_node_index] % 64) : 0;
+    u32 size_changed = cparse_node_kind(nodes[node_index]) == cparse_Node_DECLARATOR ? 1 : nodes[node_index].subtree_size;
+    u32 pointer_count = pointers->count;
+    for (u32 i = 0; can_change && i < pointer_count; i += 1) if ((pointers->symbol_bits[i] & symbol_bit) == symbol_bit) {
+        u32 path_index = pointers->node_indices[i];
+        bool is_declarator = cparse_node_kind(nodes[path_index]) == cparse_Node_DECLARATOR;
+        u32 part_count = is_declarator ? 1 : nodes[path_index].subtree_size;
+        bool changes = i == same_index;
+        for (u32 part = 1; part < part_count && !changes; part += 1) if (nodes[path_index - part].subtree_size == size_changed) changes = build_pointer_expression_is_same(pointers->parser, path_index - part, node_index);
+        if (changes) {
+            bool contains_changed = build_pointer_is_inside(pointers->parser, path_index, node_index);
+            Build_Pointer before = states[i];
+            states[i] = (Build_Pointer){0};
+            build_pointer_flow_changed(pointers);
+            if (!contains_changed) {
+                states[i].outliving_origins = before.outliving_origins;
+                states[i].outliving_owner_origins = before.outliving_owner_origins;
+                states[i].outliving_invalid_token_index = before.outliving_invalid_token_index;
+            }
+            if (i < BUILD_POINTER_ORIGIN_COUNT_MAX) for (u32 other = 0; other < pointer_count; other += 1) {
+                states[other].origins &= ~((u64)1 << i);
+                states[other].outliving_origins &= ~((u64)1 << i);
+                states[other].outliving_owner_origins &= ~((u64)1 << i);
+            }
+        }
+    }
+
+    u32 object_index = cparse_node_kind(nodes[node_index]) == cparse_Node_MEMBER ? build_pointer_find(pointers, node_index - 1) : pointers->count;
+    u64 field_bit = object_index < pointers->count ? build_pointer_field_bit(pointers->parser, node_index) : 0;
+    if (field_bit != 0) {
+        const cparse_Symbols *symbols = pointers->parser->symbols;
+        cparse_Type object = cparse_type_plain(&symbols->types, cparse_node_type_index(pointers->parser, node_index - 1));
+        cparse_Struct found = symbols->structs[object.detail];
+        states[object_index].replaced_fields |= field_bit;
+        build_pointer_flow_changed(pointers);
+
+        bool all_are_replaced = true;
+        for (u32 i = 0; i < found.field_count; i += 1) if (cparse_type_has_pointer(symbols, symbols->fields[found.first_field_index + i].type_index)) {
+            all_are_replaced = all_are_replaced && i < 64 && !!(states[object_index].replaced_fields & ((u64)1 << (i % 64)));
+        }
+        if (all_are_replaced) states[object_index] = (Build_Pointer){ .replaced_fields = states[object_index].replaced_fields };
+    }
+
+    if (same_index < pointers->count) {
+        states[same_index].origins = origins;
+        build_pointer_flow_changed(pointers);
+        if (build_pointer_outlives_function(pointers, node_index)) {
+            u32 base_index = build_pointer_base(pointers->parser, node_index);
+            u64 owner_origins = base_index != 0 ? build_pointer_origins(pointers, base_index) : 0;
+            states[same_index].outliving_origins = origins & ~owner_origins;
+            states[same_index].outliving_owner_origins = owner_origins;
+        }
+    }
+}
+
+static bool build_pointer_expression_is_same(const cparse_Parser *parser, u32 node_index_a, u32 node_index_b) {
+    const u32 *symbol_indices = parser->symbols->symbol_or_type_index_from_node_index;
+
+    const cparse_Node *nodes = parser->nodes;
+    bool b_is_declarator = cparse_node_kind(nodes[node_index_b]) == cparse_Node_DECLARATOR;
+    bool a_is_declarator = cparse_node_kind(nodes[node_index_a]) == cparse_Node_DECLARATOR;
+    u32 count = a_is_declarator ? 1 : nodes[node_index_a].subtree_size;
+    bool is_same = count == (b_is_declarator ? 1 : nodes[node_index_b].subtree_size);
+    for (u32 i = 0; i < count && is_same; i += 1) {
+        cparse_Node a = nodes[node_index_a - i];
+        cparse_Node_Kind kind_a = a_is_declarator ? cparse_Node_NAME : cparse_node_kind(a);
+        cparse_Node b = nodes[node_index_b - i];
+        cparse_Node_Kind kind_b = b_is_declarator ? cparse_Node_NAME : cparse_node_kind(b);
+        is_same = kind_a == kind_b;
+        if (kind_a == cparse_Node_NAME) is_same = is_same && symbol_indices[node_index_a - i] == symbol_indices[node_index_b - i];
+        else if (is_same) {
+            String text_a = base_string_from_cparse_string(cparse_token_string_at(parser, cparse_node_token_index(a)));
+            String text_b = base_string_from_cparse_string(cparse_token_string_at(parser, cparse_node_token_index(b)));
+            is_same = string_equals(text_a, text_b);
+        }
+    }
+    return is_same;
+}
+
+static u32 build_pointer_find(const Build_Pointers *pointers, u32 node_index) {
+    cparse_Node_Kind kind = cparse_node_kind(pointers->parser->nodes[node_index]);
+    bool is_place = kind == cparse_Node_DECLARATOR || build_node_is_place(pointers->parser, node_index);
+    u32 first_node_index = kind == cparse_Node_DECLARATOR ? node_index : node_index + 1 - pointers->parser->nodes[node_index].subtree_size;
+    cparse_Node_Kind first_kind = cparse_node_kind(pointers->parser->nodes[first_node_index]);
+    bool first_has_symbol = first_kind == cparse_Node_NAME || first_kind == cparse_Node_DECLARATOR;
+    bool starts_with_symbol = is_place && first_has_symbol;
+    bool can_be_known = starts_with_symbol && pointers->is_known_from_symbol_index[pointers->parser->symbols->symbol_or_type_index_from_node_index[first_node_index]];
+    u32 result = can_be_known ? 0 : pointers->count;
+    bool is_remembered = can_be_known && pointers->found_from_node_index != 0 && pointers->found_from_node_index[node_index] != 0;
+    if (is_remembered) result = pointers->found_from_node_index[node_index] - 1u;
+    u64 symbol_bit = can_be_known ? (u64)1 << (pointers->parser->symbols->symbol_or_type_index_from_node_index[first_node_index] % 64) : 0;
+    bool searching = !is_remembered && can_be_known;
+    u32 pointer_count = pointers->count;
+    for (u32 i = 0; i < pointer_count && searching; i += 1) {
+        searching = !(pointers->symbol_bits[i] & symbol_bit) || !build_pointer_expression_is_same(pointers->parser, pointers->node_indices[i], node_index);
+        result = searching ? pointer_count : i;
+    }
+    if (can_be_known && pointers->found_from_node_index != 0) pointers->found_from_node_index[node_index] = (u16)(result + 1);
+    return result;
+}
+
+static Build_Pointer_Flow build_pointer_flow_copy(Build_Pointers *pointers) {
+    ensure(pointers->flow_count < pointers->flow_capacity);
+    Build_Pointer_Flow copy = { .pointers = &pointers->saved_pointers[(u64)pointers->flow_count * pointers->count], .version = pointers->flow.version, .is_unreachable = pointers->flow.is_unreachable };
+    pointers->flow_count += 1;
+    memcpy(copy.pointers, pointers->flow.pointers, pointers->count * sizeof(Build_Pointer));
+    return copy;
+}
+
+static void build_pointer_flow_join(Build_Pointers *pointers, Build_Pointer_Flow *flow, Build_Pointer_Flow other) {
+    bool may_differ = flow->version != other.version && !other.is_unreachable;
+    u32 pointer_count = pointers->count;
+    if (may_differ && flow->is_unreachable) memcpy(flow->pointers, other.pointers, pointer_count * sizeof(Build_Pointer));
+    for (u32 i = 0; i < pointer_count && may_differ && !flow->is_unreachable; i += 1) {
+        Build_Pointer *a = &flow->pointers[i];
+        const Build_Pointer *b = &other.pointers[i];
+        bool origins_are_same = a->origins == b->origins && a->outliving_origins == b->outliving_origins && a->outliving_owner_origins == b->outliving_owner_origins;
+        bool is_same = origins_are_same && a->replaced_fields == b->replaced_fields && a->outliving_invalid_token_index == b->outliving_invalid_token_index && a->invalid_token_index == b->invalid_token_index;
+        if (!is_same) {
+            a->origins |= b->origins;
+            a->replaced_fields &= b->replaced_fields;
+            a->outliving_origins |= b->outliving_origins;
+            a->outliving_owner_origins |= b->outliving_owner_origins;
+            a->outliving_invalid_token_index = MAX(a->outliving_invalid_token_index, b->outliving_invalid_token_index);
+            a->invalid_token_index = MAX(a->invalid_token_index, b->invalid_token_index);
+        }
+    }
+    if (may_differ) {
+        pointers->flow_version_last += 1;
+        flow->version = flow->is_unreachable ? other.version : pointers->flow_version_last;
+    }
+    flow->is_unreachable = flow->is_unreachable && other.is_unreachable;
+}
+
+static u32 build_pointer_base(const cparse_Parser *parser, u32 place_index) {
+    const cparse_Symbols *symbols = parser->symbols;
+    const cparse_Node *nodes = parser->nodes;
+    u32 base_index = 0;
+    bool has_inner = true;
+    u32 inner_number_max = place_index;
+    for (u32 inner_number = 0; has_inner && base_index == 0 && inner_number <= inner_number_max; inner_number += 1) {
+        cparse_Node_Kind kind = cparse_node_kind(nodes[place_index]);
+        u32 inner_index = place_index - 1;
+        if (kind == cparse_Node_INDEX) inner_index -= nodes[inner_index].subtree_size;
+
+        bool is_dereference = cparse_node_is(parser, place_index, cparse_Node_PREFIX, '*');
+        has_inner = is_dereference || kind == cparse_Node_INDEX || kind == cparse_Node_MEMBER;
+        u32 inner_type_index = has_inner ? cparse_type_skip(&symbols->types, cparse_node_type_index(parser, inner_index), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS) : 0;
+        if (cparse_type_kind(symbols->types.types[inner_type_index]) == cparse_Node_POINTER) base_index = inner_index;
+        place_index = inner_index;
+    }
+    return base_index;
+}
+
+static Build_Reach build_place_reach(const cparse_Parser *parser, const Build_Reach *reach_from_symbol_index, u32 place_index) {
+    u32 pointer_base_index = build_pointer_base(parser, place_index);
+    bool goes_through_pointer = pointer_base_index != 0;
+    Build_Reach reach = goes_through_pointer ? Build_Reach_ANYWHERE : Build_Reach_LOCAL;
+    u32 root_index = build_place_root_index(parser, place_index);
+    u32 symbol_index = cparse_node_kind(parser->nodes[root_index]) == cparse_Node_NAME ? parser->symbols->symbol_or_type_index_from_node_index[root_index] : 0;
+    cparse_Symbol symbol = parser->symbols->symbols[symbol_index];
+    bool is_variable = symbol_index != 0 && symbol.kind == cparse_Symbol_VARIABLE;
+    if (is_variable) {
+        bool goes_through_two_pointers = goes_through_pointer && build_pointer_base(parser, pointer_base_index) != 0;
+        Build_Reach root_reach = symbol.is_global ? Build_Reach_ANYWHERE : reach_from_symbol_index[symbol_index];
+        if (root_reach == Build_Reach_ANYWHERE) reach = Build_Reach_ANYWHERE;
+        else if (root_reach == Build_Reach_ARGUMENTS && goes_through_pointer && !goes_through_two_pointers) reach = Build_Reach_ARGUMENTS;
+    }
+    return reach;
+}
+
+static u32 build_pointer_invalidated_node(const Build_Pointers *pointers, u32 call_node_index, bool *owner_stays) {
+    const cparse_Node *nodes = pointers->parser->nodes;
+    u32 called_identifier_index = cparse_token_identifier_index(pointers->parser, cparse_node_token_index(nodes[call_node_index]) - 1);
+
+    u32 result = 0;
+    bool takes_struct_pointer = false;
+    for (u64 i = 0; i < pointers->invalidation_count; i += 1) if (pointers->invalidations[i].function_identifier_index == called_identifier_index) {
+        u32 argument_count = cparse_node_child_count(nodes, call_node_index) - 1;
+        u32 argument_position = argument_count;
+        for (u32 child_index = call_node_index; argument_position > pointers->invalidations[i].parameter_index && cparse_node_child_previous(nodes, call_node_index, &child_index);) {
+            argument_position -= 1;
+            result = child_index;
+        }
+
+        const cparse_Types *types = &pointers->parser->symbols->types;
+        cparse_Type function = cparse_called_function_type(pointers->parser, call_node_index);
+        u32 parameter_type_index = cparse_type_kind(function) == cparse_Node_FUNCTION ? function.detail : 0;
+        for (u32 position = argument_count; position > pointers->invalidations[i].parameter_index + 1; position -= 1) parameter_type_index = types->types[parameter_type_index].detail;
+        cparse_Type parameter = cparse_type_plain(types, cparse_type_inner_type_index(types->types[parameter_type_index]));
+        cparse_Type pointed_to = cparse_type_plain(types, cparse_type_inner_type_index(parameter));
+        takes_struct_pointer = cparse_type_kind(parameter) == cparse_Node_POINTER && cparse_type_kind(pointed_to) == cparse_Node_STRUCT;
+    }
+    while (result > 0 && cparse_node_kind(nodes[result]) == cparse_Node_CAST) result -= 1;
+    bool is_address = cparse_node_is(pointers->parser, result, cparse_Node_PREFIX, '&');
+    result -= is_address;
+    *owner_stays = is_address || takes_struct_pointer;
+
+    cparse_Node_Kind kind = cparse_node_kind(nodes[result]);
+    bool can_be_known = kind == cparse_Node_NAME || kind == cparse_Node_MEMBER || kind == cparse_Node_INDEX;
+    return can_be_known ? result : 0;
+}
+
+static u64 build_pointer_field_bit(const cparse_Parser *parser, u32 node_index) {
+    enum { FIELD_COUNT_MAX = 64 };
+    u64 result = 0;
+    if (cparse_node_kind(parser->nodes[node_index]) == cparse_Node_MEMBER) {
+        const cparse_Symbols *symbols = parser->symbols;
+        cparse_Type object = cparse_type_plain(&symbols->types, cparse_node_type_index(parser, node_index - 1));
+        if (cparse_type_kind(object) == cparse_Node_STRUCT) {
+            cparse_Struct found = symbols->structs[object.detail];
+            u32 position = cparse_member_field_index(parser, node_index) - found.first_field_index;
+            if (position < found.field_count && position < FIELD_COUNT_MAX) result = (u64)1 << position;
+        }
+    }
+    return result;
+}
+
+static bool build_pointer_is_inside(const cparse_Parser *parser, u32 path_index, u32 place_index) {
+    const cparse_Node *nodes = parser->nodes;
+    bool is_inside = build_pointer_expression_is_same(parser, path_index, place_index);
+    if (cparse_node_kind(nodes[path_index]) != cparse_Node_DECLARATOR) {
+        u32 base_index = build_pointer_base(parser, path_index);
+        bool has_inner = true;
+        u32 inner_number_max = path_index;
+        for (u32 inner_number = 0; has_inner && !is_inside && inner_number <= inner_number_max; inner_number += 1) {
+            cparse_Node_Kind kind = cparse_node_kind(nodes[path_index]);
+            has_inner = kind == cparse_Node_INDEX || kind == cparse_Node_MEMBER;
+            if (has_inner) path_index -= kind == cparse_Node_INDEX ? 1 + nodes[path_index - 1].subtree_size : 1;
+            has_inner = has_inner && path_index != base_index;
+            is_inside = has_inner && build_pointer_expression_is_same(parser, path_index, place_index);
+        }
+    }
+    return is_inside;
+}
+
+static u64 build_pointer_origins(const Build_Pointers *pointers, u32 node_index) {
+
+    const cparse_Parser *parser = pointers->parser;
+    const cparse_Node *nodes = parser->nodes;
+    const cparse_Symbols *symbols = parser->symbols;
+    pointers->adds_origins_from_node_index[node_index] = true;
+    u64 origins = 0;
+    u32 first_part_index = node_index + 1 - nodes[node_index].subtree_size;
+    for (u32 part_end_index = node_index + 1; part_end_index > first_part_index; part_end_index -= 1) if (pointers->adds_origins_from_node_index[part_end_index - 1]) {
+        u32 part_index = part_end_index - 1;
+        pointers->adds_origins_from_node_index[part_index] = false;
+        cparse_Node node = nodes[part_index];
+        cparse_Node_Kind kind = cparse_node_kind(node);
+        bool is_list = kind == cparse_Node_COMPOUND_LITERAL || kind == cparse_Node_INITIALIZER || kind == cparse_Node_INITIALIZER_LIST;
+
+        u32 type_index = is_list ? 0 : cparse_node_type_index(parser, part_index);
+        cparse_Node_Kind type_kind = cparse_type_kind(cparse_type_plain(&symbols->types, type_index));
+        bool can_have_origins = is_list || type_kind == cparse_Node_ARRAY || type_kind == cparse_Node_POINTER || type_kind == cparse_Node_STRUCT || type_kind == cparse_Node_UNION;
+        if (type_kind == cparse_Node_STRUCT || type_kind == cparse_Node_UNION) can_have_origins = cparse_type_has_pointer(symbols, type_index);
+
+        u32 pointer_index = can_have_origins ? build_pointer_find(pointers, part_index) : pointers->count;
+        if (pointer_index < pointers->count) {
+            origins |= pointers->flow.pointers[pointer_index].origins;
+            u64 own_origin = pointer_index < BUILD_POINTER_ORIGIN_COUNT_MAX ? (u64)1 << pointer_index : 0;
+            if (type_kind != cparse_Node_POINTER || !(pointers->owner_origins & own_origin)) origins |= own_origin;
+        }
+        bool type_has_fields = type_kind == cparse_Node_STRUCT || type_kind == cparse_Node_UNION;
+        bool is_place = kind == cparse_Node_NAME || kind == cparse_Node_INDEX || kind == cparse_Node_MEMBER;
+        bool can_hold_paths = type_has_fields && is_place;
+        u64 symbol_bit = 0;
+        if (can_hold_paths) {
+            u32 first_node_index = part_index + 1 - node.subtree_size;
+            bool starts_with_symbol = cparse_node_kind(nodes[first_node_index]) == cparse_Node_NAME;
+            u32 symbol_index = starts_with_symbol ? symbols->symbol_or_type_index_from_node_index[first_node_index] : 0;
+            can_hold_paths = starts_with_symbol && pointers->is_known_from_symbol_index[symbol_index];
+            symbol_bit = (u64)1 << (symbol_index % 64);
+        }
+        for (u32 i = 0; can_hold_paths && i < pointers->count; i += 1) {
+            bool has_origins = pointers->flow.pointers[i].origins != 0 && !!(pointers->symbol_bits[i] & symbol_bit);
+            if (has_origins && i != pointer_index && build_pointer_is_inside(parser, pointers->node_indices[i], part_index)) origins |= pointers->flow.pointers[i].origins;
+        }
+
+        cparse_Token_Kind token_kind = cparse_node_token_kind(parser, part_index);
+        bool takes_address = kind == cparse_Node_PREFIX && token_kind == '&';
+        bool is_inner_place = kind == cparse_Node_INDEX || kind == cparse_Node_MEMBER;
+        bool is_inner_array = type_kind == cparse_Node_ARRAY && is_inner_place;
+        bool is_place_in_memory = takes_address || is_inner_array;
+        if (!can_have_origins) {
+        } else if (is_place_in_memory) {
+            u32 base_index = build_pointer_base(parser, part_index - takes_address);
+            if (base_index != 0) pointers->adds_origins_from_node_index[base_index] = true;
+        } else if (kind == cparse_Node_MEMBER) {
+            bool object_is_pointer = cparse_type_kind(cparse_type_plain(&symbols->types, cparse_node_type_index(parser, part_index - 1))) == cparse_Node_POINTER;
+            u32 owner_index = object_is_pointer ? build_pointer_find(pointers, part_index - 1) : pointers->count;
+            if (owner_index < pointers->count && owner_index < BUILD_POINTER_ORIGIN_COUNT_MAX) origins |= pointers->owner_origins & ((u64)1 << owner_index);
+            u32 object_index = object_is_pointer ? pointers->count : build_pointer_find(pointers, part_index - 1);
+            bool is_replaced = object_index < pointers->count && pointers->flow.pointers[object_index].replaced_fields != 0 && !!(pointers->flow.pointers[object_index].replaced_fields & build_pointer_field_bit(parser, part_index));
+            if (!object_is_pointer && !is_replaced) pointers->adds_origins_from_node_index[part_index - 1] = true;
+        } else {
+            bool owner_stays = false;
+            u32 invalidated_node_index = kind == cparse_Node_CALL ? build_pointer_invalidated_node(pointers, part_index, &owner_stays) : 0;
+
+            u32 copied_argument_count = 0;
+            cparse_Type function = kind == cparse_Node_CALL ? cparse_called_function_type(parser, part_index) : (cparse_Type){0};
+            cparse_Type last_parameter = symbols->types.types[cparse_type_kind(function) == cparse_Node_FUNCTION ? function.detail : 0];
+            if (cparse_type_kind(last_parameter) == cparse_Node_ELLIPSIS) {
+                u32 named_parameter_count = 0;
+                for (u32 i = last_parameter.detail; i != 0 && named_parameter_count < symbols->types.type_count; i = symbols->types.types[i].detail) named_parameter_count += 1;
+                assert(named_parameter_count < symbols->types.type_count);
+                copied_argument_count = cparse_node_child_count(nodes, part_index) - 1 - named_parameter_count;
+            }
+            u32 parameter_type_index = cparse_type_kind(function) == cparse_Node_FUNCTION ? function.detail : 0;
+            if (cparse_type_kind(last_parameter) == cparse_Node_ELLIPSIS) parameter_type_index = last_parameter.detail;
+            cparse_Type result_type = cparse_type_plain(&symbols->types, type_index);
+            bool result_can_change = type_kind == cparse_Node_POINTER && cparse_type_kind(symbols->types.types[cparse_type_skip(&symbols->types, cparse_type_inner_type_index(result_type), CPARSE_TYPE_TYPEDEF)]) != cparse_Node_CONST;
+
+            bool steps_by_one = token_kind == cparse_Token_PLUS_PLUS || token_kind == cparse_Token_MINUS_MINUS;
+            bool is_step_before = kind == cparse_Node_PREFIX && steps_by_one;
+            bool is_step = kind == cparse_Node_POSTFIX || is_step_before;
+            bool gives_last = token_kind == ',' || token_kind == '=';
+            bool is_infix_of_last = kind == cparse_Node_INFIX && gives_last;
+            bool takes_last = kind == cparse_Node_CAST || is_step || is_infix_of_last;
+            bool takes_all = is_list || kind == cparse_Node_CALL || kind == cparse_Node_INFIX || kind == cparse_Node_TERNARY;
+            bool has_child = takes_last || takes_all;
+            u32 child_count_max = nodes[part_index].subtree_size - 1;
+            for (u32 i = 0, child_index = part_index; i < child_count_max && has_child && cparse_node_child_previous(nodes, part_index, &child_index); i += 1) {
+                bool is_copied = copied_argument_count > 0;
+                if (is_copied) copied_argument_count -= 1;
+                else if (parameter_type_index != 0) {
+                    cparse_Type parameter = cparse_type_plain(&symbols->types, cparse_type_inner_type_index(symbols->types.types[parameter_type_index]));
+                    bool is_pointer = cparse_type_kind(parameter) == cparse_Node_POINTER;
+                    bool is_constant = is_pointer && cparse_type_kind(symbols->types.types[cparse_type_skip(&symbols->types, cparse_type_inner_type_index(parameter), CPARSE_TYPE_TYPEDEF)]) == cparse_Node_CONST;
+                    is_copied = result_can_change && is_constant;
+                    parameter_type_index = symbols->types.types[parameter_type_index].detail;
+                }
+                bool is_invalidated = invalidated_node_index != 0 && invalidated_node_index <= child_index && child_index - nodes[child_index].subtree_size < invalidated_node_index;
+                if (!is_invalidated && !is_copied) pointers->adds_origins_from_node_index[child_index] = true;
+
+                bool is_address = cparse_node_is(parser, child_index, cparse_Node_PREFIX, '&');
+                u32 argument_index = kind == cparse_Node_CALL && !is_copied ? build_pointer_find(pointers, child_index - is_address) : pointers->count;
+                if (argument_index < pointers->count && argument_index < BUILD_POINTER_ORIGIN_COUNT_MAX) origins |= pointers->owner_origins & ((u64)1 << argument_index);
+                has_child = !takes_last;
+            }
+        }
+    }
+    return origins;
+}
+
+static bool build_pointer_outlives_function(const Build_Pointers *pointers, u32 node_index) {
+    const cparse_Parser *parser = pointers->parser;
+    bool is_declarator = cparse_node_kind(parser->nodes[node_index]) == cparse_Node_DECLARATOR;
+    u32 first_node_index = is_declarator ? node_index : node_index + 1 - parser->nodes[node_index].subtree_size;
+    u32 symbol_index = parser->symbols->symbol_or_type_index_from_node_index[first_node_index];
+    u32 base_index = is_declarator ? 0 : build_pointer_base(parser, node_index);
+    bool base_is_name = base_index != 0 && cparse_node_kind(parser->nodes[base_index]) == cparse_Node_NAME;
+    bool base_is_to_local = base_is_name && pointers->can_point_to_local_from_symbol_index[symbol_index] && !pointers->can_point_elsewhere_from_symbol_index[symbol_index];
+    bool is_static = pointers->is_static_from_symbol_index[symbol_index];
+    bool is_global = parser->symbols->symbols[symbol_index].is_global;
+    bool outlives_function = is_global || is_static;
+    return base_index == 0 ? outlives_function : !base_is_to_local;
+}
+
+static void build_report(Build_Reports *reports, const cparse_Lexer *lexer, cparse_Location location, const char *format, ...) {
+    String start = build_error_start_text(reports->arena, lexer, location);
+    va_list arguments;
+    va_start(arguments, format);
+    String_Builder message = {0};
+    string_builder_print_(reports->arena, &message, format, arguments);
+    va_end(arguments);
+
+    reports->items = arena_array_reserve(reports->arena, reports->items, reports->count, &reports->capacity, reports->count + 1);
+    reports->items[reports->count] = (Build_Report){
+        .order = reports->order,
+        .text = string_print(reports->arena, "%S%S", start, (String){ .data = message.data, .count = message.count }),
+    };
+    reports->count += 1;
+}
+
+static void build_pointers_check_outliving(Build_Pointers *pointers) {
+    const cparse_Parser *parser = pointers->parser;
+    u32 pointer_count = pointers->count;
+    for (u32 i = 0; i < pointer_count && !pointers->flow.is_unreachable; i += 1) {
+        u32 invalid_token_index = pointers->flow.pointers[i].outliving_invalid_token_index;
+        u32 token_index = cparse_node_token_index(parser->nodes[pointers->node_indices[i]]);
+        for (u32 report_index = 0; report_index < pointers->report_count; report_index += 1) if (pointers->reported_token_indices[report_index] == token_index) invalid_token_index = 0;
+        if (invalid_token_index != 0 && pointers->report_count < BUILD_POINTER_REPORT_COUNT_MAX) {
+            pointers->reported_token_indices[pointers->report_count] = token_index;
+            pointers->report_count += 1;
+
+            u32 name_index = pointers->node_indices[i];
+            cparse_Node_Kind kind = cparse_node_kind(parser->nodes[name_index]);
+            u32 inner_number_max = name_index;
+            bool is_inside = true;
+            for (u32 inner_number = 0; inner_number < inner_number_max && is_inside; inner_number += 1) {
+                is_inside = kind == cparse_Node_INDEX || kind == cparse_Node_PREFIX;
+                if (is_inside) {
+                    name_index -= kind == cparse_Node_INDEX ? 1 + parser->nodes[name_index - 1].subtree_size : 1;
+                    kind = cparse_node_kind(parser->nodes[name_index]);
+                }
+            }
+            String function = base_string_from_cparse_string(cparse_token_string_at(parser, invalid_token_index - 1));
+            while (function.count > 1 && function.data[function.count - 1] == '_') function.count -= 1;
+            String name = base_string_from_cparse_string(cparse_token_string_at(parser, cparse_node_token_index(parser->nodes[name_index])));
+            build_report(pointers->reports, parser->lexer, cparse_token_use_location(parser, invalid_token_index), "`%S` makes `%S` invalid. Set it again before returning, or set it to 0\n", function, name);
+        }
+    }
+}
+
+static String build_shader_cast_text(Arena *arena, Build_Shader_Language language, String type_name, String value) {
+    bool is_hlsl = language == Build_Shader_Language_HLSL;
+    return string_print(arena, is_hlsl ? "((%S)(%S))" : "%S(%S)", type_name, value);
+}
+
+static String build_shader_construct_text(Arena *arena, Build_Shader_Language language, String type_name, String values) {
+    bool is_hlsl = language == Build_Shader_Language_HLSL;
+    String text = {0};
+    if (is_hlsl && string_equals(values, S("0"))) text = build_shader_cast_text(arena, language, type_name, values);
+    else {
+        bool is_struct = string_starts_with(type_name, S("c_"));
+        text = string_print(arena, is_hlsl && is_struct ? "make_%S(%S)" : "%S(%S)", type_name, values);
+    }
+    return text;
+}
+
+static String build_shader_texture_name(Build_Shader_Language language, const cparse_Types *types, const u32 texture_identifier_indices[Build_Shader_Texture_COUNT], u32 type_index) {
+    cparse_Type type = types->types[cparse_type_skip(types, type_index, CPARSE_TYPE_QUALIFIERS)];
+    String name = {0};
+    for (Build_Shader_Texture i = 0; i < Build_Shader_Texture_COUNT && cparse_type_kind(type) == cparse_Node_NAMED_TYPE; i += 1) {
+        if (type.detail == texture_identifier_indices[i]) name = string_from_cstring(build_shader_texture_names[language][i]);
+    }
+    return name;
+}
+
+static String build_shader_type_name(Build_Shader_Language language, const u32 vector_type_indices[Build_Shader_Vector_COUNT], u32 type_index) {
+    String name = {0};
+    switch (type_index) {
+        case (u32)cparse_Node_BOOL: name = S("bool"); break;
+        case (u32)cparse_Node_FLOAT: name = S("float"); break;
+        case (u32)cparse_Node_INT: name = S("int"); break;
+        case (u32)cparse_Node_INT_UNSIGNED: name = S("uint"); break;
+        case (u32)cparse_Node_VOID: name = S("void"); break;
+        default: {
+            for (Build_Shader_Vector i = 0; i < Build_Shader_Vector_COUNT; i += 1) {
+                if (vector_type_indices[i] == type_index) {
+                    static const char *vector_names[Build_Shader_Language_COUNT][Build_Shader_Vector_COUNT] = {
+                        [Build_Shader_Language_GLSL] = {
+                            [Build_Shader_Vector_M3] = "mat3",
+                            [Build_Shader_Vector_M4] = "mat4",
+                            [Build_Shader_Vector_V2] = "vec2",
+                            [Build_Shader_Vector_V2_I32] = "ivec2",
+                            [Build_Shader_Vector_V2_U32] = "uvec2",
+                            [Build_Shader_Vector_V3] = "vec3",
+                            [Build_Shader_Vector_V4] = "vec4",
+                            [Build_Shader_Vector_V4_I32] = "ivec4",
+                            [Build_Shader_Vector_V4_U32] = "uvec4",
+                        },
+                        [Build_Shader_Language_HLSL] = {
+                            [Build_Shader_Vector_M3] = "float3x3",
+                            [Build_Shader_Vector_M4] = "float4x4",
+                            [Build_Shader_Vector_V2] = "float2",
+                            [Build_Shader_Vector_V2_I32] = "int2",
+                            [Build_Shader_Vector_V2_U32] = "uint2",
+                            [Build_Shader_Vector_V3] = "float3",
+                            [Build_Shader_Vector_V4] = "float4",
+                            [Build_Shader_Vector_V4_I32] = "int4",
+                            [Build_Shader_Vector_V4_U32] = "uint4",
+                        },
+                    };
+
+                    name = string_from_cstring(vector_names[language][i]);
+                }
+            }
+        } break;
+    }
+    return name;
+}
+
+typedef struct {
+    u64 first;
+    u64 last;
+} Build_Value_Range;
+
+static String build_enum_values_absent(Arena *arena, const cparse_Parser *parser, const u16 *number_type_index_from_symbol_index, u32 enum_type_index, const Build_Value_Range *present, u32 present_count, u64 value_max) {
+    enum { SHOWN_COUNT_MAX = 4 };
+    String_Builder absent = {0};
+    u32 absent_count = 0;
+    const cparse_Symbols *symbols = parser->symbols;
+    for (u32 part = 0; part < 2; part += 1) {
+        u32 symbol_index_first = part == 0 ? 1 : symbols->symbol_capacity - symbols->local_symbol_count;
+        u32 symbol_index_end = part == 0 ? symbols->file_symbol_count : symbols->symbol_capacity;
+        for (u32 symbol_index = symbol_index_first; symbol_index < symbol_index_end; symbol_index += 1) if (number_type_index_from_symbol_index[symbol_index] == enum_type_index) {
+            cparse_Symbol symbol = symbols->symbols[symbol_index];
+            u64 value = (u64)symbol.data.enum_value;
+            bool is_absent = symbol.kind == cparse_Symbol_ENUM_CONSTANT && value <= value_max;
+            for (u32 range_index = 0; is_absent && range_index < present_count; range_index += 1) is_absent = value < present[range_index].first || value > present[range_index].last;
+            if (is_absent && absent_count < SHOWN_COUNT_MAX) {
+                string_builder_print(arena, &absent, "%s`%S`", absent_count == 0 ? "" : ", ", base_string_from_cparse_string(cparse_identifier_string(parser->lexer, symbol.identifier_index)));
+            }
+            absent_count += is_absent;
+        }
+    }
+    if (absent_count > SHOWN_COUNT_MAX) string_builder_print(arena, &absent, " and %u more", absent_count - SHOWN_COUNT_MAX);
+    return string_builder_string(absent);
+}
+
+static bool build_shader_type_is_number(cparse_Node_Kind type_kind) {
+    bool is_number = false;
+    switch (type_kind) {
+        case cparse_Node_BOOL:
+        case cparse_Node_DOUBLE:
+        case cparse_Node_FLOAT:
+        case cparse_Node_INT:
+        case cparse_Node_INT_UNSIGNED: is_number = true; break;
+        default: break;
+    }
+    return is_number;
+}
+
+static String build_cparse_error_text(Arena *arena, cparse_Error error) {
+    String text = {0};
+    if (error.kind == cparse_Error_TOKEN_MISSING) {
+        switch (error.expected_token_kind) {
+            case cparse_Token_IDENTIFIER: text = S("expected a name"); break;
+            case cparse_Token_WHILE: text = S("expected `while`"); break;
+            default: text = string_print(arena, "expected `%c`", error.expected_token_kind); break;
+        }
+    } else {
+        static const char *texts[cparse_Error_COUNT] = {
+            [cparse_Error_NONE] = 0,
+            [cparse_Error_BRACKET_NOT_CLOSED] = "this bracket is never closed",
+            [cparse_Error_BUFFERS_FULL] = "too many files; define `CPARSE_BUFFER_COUNT_MAX` to a larger number",
+            [cparse_Error_CHARACTER_NOT_CLOSED] = "character constant has no closing quote after one character",
+            [cparse_Error_CHARACTER_UNEXPECTED] = "unexpected character",
+            [cparse_Error_CODE_TOO_DEEP] = "code is nested too deeply; define `CPARSE_PARSER_DEPTH_MAX` to a larger number",
+            [cparse_Error_COMMENT_NOT_CLOSED] = "block comment has no closing `*/`",
+            [cparse_Error_CONDITION_ANSWER_MISSING] = "`NAME(...)` in `#if` condition is not a macro; define `CPARSE_ANSWER` and set `answer_user_data` in `cparse_Lexer` to give its value",
+            [cparse_Error_CONDITION_COLON_MISSING] = "`?` has no `:` in `#if` condition",
+            [cparse_Error_CONDITION_COLON_UNEXPECTED] = "`:` has no `?` in `#if` condition",
+            [cparse_Error_CONDITION_DEFINED_INVALID] = "expected `defined NAME` or `defined(NAME)`",
+            [cparse_Error_CONDITION_DIVISION_BY_ZERO] = "division by zero in `#if`",
+            [cparse_Error_CONDITION_NUMBER_TOO_LARGE] = "number in `#if` is too large",
+            [cparse_Error_CONDITION_OPERAND_MISSING] = "expected a number, a name or `(` in `#if` condition",
+            [cparse_Error_CONDITION_OPERATOR_MISSING] = "expected an operator in `#if` condition",
+            [cparse_Error_CONDITION_PARENTHESIS_NOT_CLOSED] = "`(` has no closing `)` in `#if` condition",
+            [cparse_Error_CONDITION_PARENTHESIS_NOT_OPENED] = "`)` has no opening `(` in `#if` condition",
+            [cparse_Error_CONDITION_SHIFT_INVALID] = "shift in `#if` is negative or larger than 63",
+            [cparse_Error_CONDITION_TOO_DEEP] = "`#if` condition is nested too deeply",
+            [cparse_Error_DECLARATION_MISSING] = "expected a declaration",
+            [cparse_Error_DIRECTIVE_NAME_MISSING] = "expected a directive name after `#`",
+            [cparse_Error_DIRECTIVE_UNKNOWN] = "unknown preprocessor directive",
+            [cparse_Error_ELSE_REPEATED] = "`#elif` or `#else` after `#else`",
+            [cparse_Error_ESCAPE_INVALID] = "invalid escape sequence",
+            [cparse_Error_EXPANSION_STACK_FULL] = "files and macros are nested too deeply; define `CPARSE_EXPANSION_STACK_DEPTH` to a larger number",
+            [cparse_Error_EXPANSION_TOO_LONG] = "macros expand to too many tokens; define `CPARSE_EXPANSION_ROUND_COUNT_MAX` to a larger number",
+            [cparse_Error_EXPRESSION_MISSING] = "expected an expression",
+            [cparse_Error_FILE_TOO_LARGE] = "this file is too large; the limit is 16 MB",
+            [cparse_Error_FUNCTION_RETURN_INVALID] = "a function cannot return a function or an array",
+            [cparse_Error_GENERATED_TEXT_FULL] = "text generated by macros is too long; give `cparse_init` more memory",
+            [cparse_Error_IDENTIFIERS_FULL] = "identifier table is full; give `cparse_init` more memory",
+            [cparse_Error_IF_MISSING] = "`#elif`, `#else` or `#endif` has no `#if`",
+            [cparse_Error_IF_NOT_CLOSED] = "`#if` has no `#endif`",
+            [cparse_Error_IF_TOO_DEEP] = "more than 64 nested `#if`s in one file",
+            [cparse_Error_INITIALIZER_NAME_UNKNOWN] = "the type of this list has no such field or index",
+            [cparse_Error_INITIALIZER_RANGE_UNSUPPORTED] = "an index range can only be the last index, and its value must set whole elements",
+            [cparse_Error_INITIALIZER_VALUE_EXTRA] = "this list has more values than its type",
+            [cparse_Error_MACRO_ARGUMENTS_CONTAIN_DIRECTIVE] = "preprocessor directive inside macro arguments",
+            [cparse_Error_MACRO_ARGUMENTS_FULL] = "macro arguments are too long; give `cparse_init` more memory",
+            [cparse_Error_MACRO_ARGUMENTS_NOT_CLOSED] = "macro arguments have no closing `)`",
+            [cparse_Error_MACRO_ARGUMENT_COUNT_WRONG] = "wrong number of macro arguments",
+            [cparse_Error_MACRO_NAME_MISSING] = "expected a macro name",
+            [cparse_Error_MACRO_PARAMETER_MISSING] = "`#` in a macro must be followed by a parameter",
+            [cparse_Error_MACRO_PASTE_INVALID] = "`##` in a macro does not make one valid token",
+            [cparse_Error_NAME_OR_BODY_MISSING] = "expected a name or `{`",
+            [cparse_Error_NODES_FULL] = "too many nodes; give the parser a larger `node_capacity`",
+            [cparse_Error_NUMBER_DIGITS_MISSING] = "expected digits after the number prefix",
+            [cparse_Error_NUMBER_DIGIT_INVALID] = "digit is not valid in the base of this number",
+            [cparse_Error_NUMBER_EXPONENT_MISSING] = "expected digits in the exponent",
+            [cparse_Error_NUMBER_SUFFIX_INVALID] = "number has an invalid suffix",
+            [cparse_Error_PRAGMA_MACRO_INVALID] = "expected `(\"NAME\")` after `#pragma push_macro` or `#pragma pop_macro`",
+            [cparse_Error_PRAGMA_PACK_INVALID] = "expected `(push, 1)`, `(pop)`, `(1)` or `()` after `#pragma pack`; the number must be 1, 2, 4, 8 or 16, and at most 32 pushes can be open",
+            [cparse_Error_SAVED_MACROS_FULL] = "too many macros saved with `#pragma push_macro`; give `cparse_init` more memory",
+            [cparse_Error_STRING_NOT_CLOSED] = "string has no closing quote before the end of the line",
+            [cparse_Error_SYMBOLS_FULL] = "symbol table is full; give `cparse_symbols_init` more memory",
+            [cparse_Error_TOKENS_END_MISSING] = "the tokens stop before the end of the file",
+            [cparse_Error_TOKENS_FULL] = "too many tokens for one parser",
+            [cparse_Error_TOKEN_MISSING] = 0,
+            [cparse_Error_TYPES_FULL] = "type table is full; give `cparse_types_init` or `cparse_symbols_init` more memory",
+            [cparse_Error_TYPE_INVALID] = "these words do not make a type",
+            [cparse_Error_TYPE_MISSING] = "expected a type",
+        };
+
+        assert(texts[error.kind] != 0);
+        text = string_from_cstring(texts[error.kind]);
+    }
+    return text;
+}
+
+typedef struct {
+    bool applies;
+    const char *name;
+    const char *argument;
+    const char *value;
+} Build_Compiler_Answer;
+
+typedef struct {
+    String path;
+    String contents;
+    u32 folder_index;
+    u32 pass_when_read;
+    bool is_included_once;
+} Build_Source_File;
+
+enum { BUILD_SOURCE_FOLDER_COUNT_MAX = 64 };
+
+typedef struct {
+    Arena *arena;
+
+    const Build_Compiler_Answer *compiler_answers;
+    u64 compiler_answer_count;
+    String_Builder generated_code;
+
+    Build_Source_File *files;
+    u64 file_count;
+    u64 file_capacity;
+
+    const char *folders[BUILD_SOURCE_FOLDER_COUNT_MAX];
+    u32 folder_count;
+    bool has_clang_folders;
+    bool has_windows_folders;
+    bool system_folders_are_known;
+} Build_Source;
+
+static u64 build_source_current_file_index(const Build_Source *source, const cparse_Lexer *lexer) {
+    const char *path = lexer->paths[cparse_location_current(lexer).buffer_index].start;
+
+    u64 file_index = source->file_count;
+    while (file_index > 0 && source->files[file_index].path.data != path) file_index -= 1;
+    return file_index;
+}
+
+static u64 build_source_file_find(META(invalidates) Build_Source *source, const cparse_Lexer *lexer, cparse_String operand, bool search_after_current_folder) {
+    Arena *arena = source->arena;
+    bool include_ok = false;
+    cparse_Include include = cparse_include_operand(operand, &include_ok);
+    String name = base_string_from_cparse_string(include.path);
+
+    source->files = arena_array_reserve(arena, source->files, source->file_count + 1, &source->file_capacity, source->file_count + 2);
+
+    bool must_find_system_folders = include.is_system && !source->system_folders_are_known;
+    if (must_find_system_folders) {
+        if (BASE_OS != BASE_OS_WINDOWS) panic("TODO(felix): Find the system header folders on this OS.");
+
+        String variables[2] = {0};
+        if (source->has_clang_folders) variables[0] = os_environment_variable(arena, "PATH");
+        if (source->has_windows_folders) variables[1] = os_environment_variable(arena, "INCLUDE");
+
+        for (u64 i = 0; i < COUNT_OF(variables); i += 1) {
+            bool is_path = i == 0;
+            String left = variables[i];
+            u64 variable_size = left.count;
+            for (u64 folder_number = 0; folder_number < variable_size && left.count > 0; folder_number += 1) {
+                u64 count = 0;
+                while (count < left.count && left.data[count] != ';') count += 1;
+                String folder = string_range(left, 0, count);
+                left = string_range(left, MIN(count + 1, left.count), left.count);
+
+                const char *found = 0;
+                if (!is_path && folder.count > 0) found = cstring_print(arena, "%S\\", folder);
+
+                bool has_clang = is_path && folder.count > 0 && fs_exists(cstring_print(arena, "%S\\clang.exe", folder));
+                if (has_clang) {
+                    fs_Folder_Iterator it = fs_folder_iterator(cstring_print(arena, "%S\\..\\lib\\clang", folder), 0);
+                    for (u32 entry_number = 0; entry_number < BUILD_FOLDER_ENTRY_COUNT_MAX && fs_folder_iterate(&it); entry_number += 1) found = cstring_print(arena, "%S\\..\\lib\\clang\\%s\\include\\", folder, it.info.name);
+                    fs_folder_iterator_end(&it);
+                    left.count = 0;
+                }
+
+                if (found != 0) {
+                    assert(source->folder_count < BUILD_SOURCE_FOLDER_COUNT_MAX);
+                    source->folders[source->folder_count] = found;
+                    source->folder_count += 1;
+                }
+            }
+        }
+        source->system_folders_are_known = true;
+    }
+
+    u64 current_file_index = build_source_current_file_index(source, lexer);
+    String current_folder = S("src/");
+    u32 first_folder_index = 0;
+    if (current_file_index != 0) {
+        const Build_Source_File *current = &source->files[current_file_index];
+        u64 folder_end = current->path.count;
+        while (folder_end > 0 && current->path.data[folder_end - 1] != '/' && current->path.data[folder_end - 1] != '\\') folder_end -= 1;
+        current_folder = string_range(current->path, 0, folder_end);
+        if (search_after_current_folder) first_folder_index = current->folder_index + 1;
+    }
+
+    u64 found_index = 0;
+    bool searches_current_folder = !include.is_system && !search_after_current_folder;
+    u32 folder_count = source->folder_count;
+    for (u32 i = searches_current_folder ? 0 : first_folder_index + 1; include_ok && found_index == 0 && i <= folder_count; i += 1) {
+        bool is_current_folder = i == 0;
+        u32 folder_index = is_current_folder ? 0 : i - 1;
+        if (is_current_folder && current_file_index != 0) folder_index = source->files[current_file_index].folder_index;
+        String folder = is_current_folder ? current_folder : string_from_cstring(source->folders[folder_index]);
+        String path = string_print(arena, "%S%S", folder, name);
+
+        for (u64 file_index = 1; file_index <= source->file_count && found_index == 0; file_index += 1) {
+            if (string_equals(source->files[file_index].path, path)) found_index = file_index;
+        }
+
+        if (found_index == 0) {
+            bool read_ok = false;
+            String contents = os_read_entire_file(arena, cstring_from_string(arena, path), &read_ok);
+            if (read_ok) {
+                source->file_count += 1;
+                found_index = source->file_count;
+                source->files[found_index] = (Build_Source_File){ .path = path, .contents = contents, .folder_index = folder_index };
+            }
+        }
+    }
+
+    return found_index;
+}
+
+static long long build_source_answer(void *user_data, const cparse_Lexer *lexer, cparse_String name, cparse_String argument) {
+    Build_Source *source = user_data;
+    bool has_argument = argument.start != 0;
+    String argument_string = has_argument ? base_string_from_cparse_string(argument) : (String){0};
+
+    i64 value = 0;
+    String name_string = base_string_from_cparse_string(name);
+    bool is_include_next = string_equals(name_string, S("__has_include_next"));
+    bool is_file_question = is_include_next || string_equals(name_string, S("__has_include"));
+    bool asks_for_file = has_argument && is_file_question;
+    if (asks_for_file) value = build_source_file_find(source, lexer, argument, is_include_next) != 0;
+
+    for (u64 i = 0; has_argument && i < source->compiler_answer_count; i += 1) {
+        Build_Compiler_Answer answer = source->compiler_answers[i];
+        bool matches = answer.applies && answer.argument != 0 && string_equals(string_from_cstring(answer.name), name_string) && string_equals(string_from_cstring(answer.argument), argument_string);
+        if (matches) value = int_from_string_base(string_from_cstring(answer.value), 10);
+    }
+
+    bool is_system_file = !is_include_next && string_starts_with(argument_string, S("<"));
+    bool compiler_can_check = !asks_for_file || is_system_file;
+    if (compiler_can_check) {
+        String_Builder *generated_code = &source->generated_code;
+        const char *question = has_argument ? cstring_print(source->arena, "%S(%S)", name_string, argument_string) : cstring_print(source->arena, "defined(%S)", name_string);
+        string_builder_print(source->arena, generated_code, "#if %s != %lld\n    #error the metaprogram thinks `%s` is %lld\n#endif\n", question, value, question, value);
+    }
+
+    return value;
+}
+
+// https://learn.microsoft.com/en-us/windows/win32/api/d3dcommon/nn-d3dcommon-id3d10blob
+typedef struct ID3DBlob {
+    struct {
+        void *QueryInterface;
+        void *AddRef;
+        void *Release;
+        void *(*GetBufferPointer)(struct ID3DBlob *);
+        size_t (*GetBufferSize)(struct ID3DBlob *);
+    } *lpVtbl;
+} ID3DBlob;
+
+typedef struct {
+    const char *name;
+    const char *target;
+    String text;
+    String bytecode;
+    String error;
+} Build_HLSL_Stage;
+
+typedef struct {
+    Build_HLSL_Stage *stages;
+    u32 stage_count;
+    volatile u32 stage_started_count;
+    long (*D3DCompile)(const void *source, size_t source_size, const char *source_name, const void *defines, void *include, const char *entry_point, const char *target, unsigned flags1, unsigned flags2, ID3DBlob **code, ID3DBlob **error_messages);
+    long (*D3DStripShader)(const void *bytecode, size_t bytecode_size, unsigned strip_flags, ID3DBlob **stripped);
+} Build_HLSL;
+
+static Thread_Result build_hlsl_compile(void *thread) {
+    Build_HLSL *hlsl = thread_entry_start(thread);
+    u32 stage_index = atomic_add_u32(&hlsl->stage_started_count, 1);
+    u32 stage_count = hlsl->stage_count;
+    for (u32 round = 0; round < stage_count && stage_index < stage_count; round += 1) {
+        enum { D3DCOMPILE_ENABLE_STRICTNESS = 1 << 11, D3DCOMPILE_OPTIMIZATION_LEVEL3 = 1 << 15 };
+        ID3DBlob *code = 0;
+        ID3DBlob *messages = 0;
+        Build_HLSL_Stage *stage = &hlsl->stages[stage_index];
+        long result = hlsl->D3DCompile(stage->text.data, size_t_from_u64(stage->text.count), stage->name, 0, 0, "main", stage->target, D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &messages);
+
+        enum { D3DCOMPILER_STRIP_REFLECTION_DATA = 1 << 0, D3DCOMPILER_STRIP_DEBUG_INFO = 1 << 1, D3DCOMPILER_STRIP_TEST_BLOBS = 1 << 2, D3DCOMPILER_STRIP_PRIVATE_DATA = 1 << 3 };
+        ID3DBlob *stripped = 0;
+        bool compile_ok = result >= 0;
+        if (compile_ok) {
+            unsigned strip_flags = D3DCOMPILER_STRIP_REFLECTION_DATA | D3DCOMPILER_STRIP_DEBUG_INFO | D3DCOMPILER_STRIP_TEST_BLOBS | D3DCOMPILER_STRIP_PRIVATE_DATA;
+            result = hlsl->D3DStripShader(code->lpVtbl->GetBufferPointer(code), code->lpVtbl->GetBufferSize(code), strip_flags, &stripped);
+        }
+
+        bool strip_ok = result >= 0;
+        if (strip_ok) stage->bytecode = (String){ .data = stripped->lpVtbl->GetBufferPointer(stripped), .count = stripped->lpVtbl->GetBufferSize(stripped) };
+        else if (!compile_ok && messages != 0) stage->error = string_from_cstring(messages->lpVtbl->GetBufferPointer(messages));
+        else stage->error = S("d3dcompiler failed without a message\n");
+
+        stage_index = atomic_add_u32(&hlsl->stage_started_count, 1);
+    }
+    return thread_entry_finish(thread);
+}
+
+typedef struct {
+    String condition;
+    String group_condition;
+    u32 buffer_index;
+    u32 directive_byte_index;
+    u32 first_byte_index;
+    u32 end_byte_index;
+    u32 group_index;
+    u32 number_in_group;
+    bool is_else;
+    bool tests_definition;
+    bool tests_value;
+    bool differs_between_builds;
+} Build_Preprocessor_Branch;
+
+static bool build_declaration_may_be_absent(const Build_Preprocessor_Branch *branches, const u32 *first_branch_index_from_buffer_index, const cparse_Location *include_location_from_buffer_index, u32 buffer_count, cparse_Location group, cparse_Location declaration) {
+    bool may_be_absent = false;
+    bool is_included = true;
+    for (u32 include_number = 0; include_number < buffer_count && is_included && !may_be_absent; include_number += 1) {
+        u32 branch_end = first_branch_index_from_buffer_index[declaration.buffer_index + 1];
+        for (u32 branch_index = first_branch_index_from_buffer_index[declaration.buffer_index]; branch_index < branch_end && !may_be_absent; branch_index += 1) {
+            Build_Preprocessor_Branch branch = branches[branch_index];
+            bool is_around_declaration = branch.first_byte_index <= declaration.byte_index && declaration.byte_index < branch.end_byte_index;
+            if (is_around_declaration && branch.differs_between_builds) {
+                bool is_around_group = false;
+                bool has_around = true;
+                cparse_Location around = group;
+                for (u32 around_number = 0; around_number < buffer_count && has_around && !is_around_group; around_number += 1) {
+                    u32 other_end = first_branch_index_from_buffer_index[around.buffer_index + 1];
+                    for (u32 other_index = first_branch_index_from_buffer_index[around.buffer_index]; other_index < other_end; other_index += 1) {
+                        Build_Preprocessor_Branch other = branches[other_index];
+                        bool contains_group = other.first_byte_index <= around.byte_index && around.byte_index < other.end_byte_index;
+                        bool is_same = contains_group && other.is_else == branch.is_else && string_equals(other.condition, branch.condition);
+                        if (branch.is_else) is_same = is_same && other.number_in_group == branch.number_in_group && string_equals(other.group_condition, branch.group_condition);
+                        is_around_group = is_around_group || is_same;
+                    }
+                    has_around = around.buffer_index != 0;
+                    around = include_location_from_buffer_index[around.buffer_index];
+                }
+                may_be_absent = !is_around_group;
+            }
+        }
+        declaration = include_location_from_buffer_index[declaration.buffer_index];
+        is_included = declaration.buffer_index != 0;
+    }
+    return may_be_absent;
+}
+
+typedef enum {
+    Build_Meta_ALLOCATES,
+    Build_Meta_ALLOW_IGNORED_RESULT,
+    Build_Meta_APPLIES_TO,
+    Build_Meta_CALLED_BY_OS,
+    Build_Meta_CLOSED_BY,
+    Build_Meta_COMPACT,
+    Build_Meta_COMPILE_AND_LINK_FLAG,
+    Build_Meta_COMPILE_FLAG,
+    Build_Meta_EMBED,
+    Build_Meta_FLAT,
+    Build_Meta_INDISTINCT,
+    Build_Meta_INVALIDATES,
+    Build_Meta_LINK,
+    Build_Meta_LINK_FLAG,
+    Build_Meta_LINK_LIBC,
+    Build_Meta_MAY_NEVER_END,
+    Build_Meta_NEVER_RETURNS,
+    Build_Meta_PARTIAL,
+    Build_Meta_SHADER_CODE,
+    Build_Meta_SHADER_FRAGMENT,
+    Build_Meta_SHADER_LANGUAGE,
+    Build_Meta_SHADER_VERTEX,
+    Build_Meta_SUBSYSTEM,
+    Build_Meta_UNINITIALISED,
+
+    Build_Meta_COUNT,
+} Build_Meta;
+
+typedef struct {
+    u32 token_index;
+    u32 applies_to_identifier_index;
+    u32 value_identifier_index;
+    Build_Meta meta;
+    bool is_used;
+    cparse_Location location;
+} Build_Mark;
+
+typedef struct {
+    u32 first_token_index;
+    u32 end_token_index;
+} Build_Shader_Code;
+
+static u32 build_marked_identifier_index(const cparse_Parser *parser, u32 marked_token_index) {
+    const cparse_Node *nodes = parser->nodes;
+    u32 result = 0;
+    u32 node_count = parser->node_count;
+    for (u32 i = 0; result == 0 && i < node_count; i += 1) {
+        cparse_Node_Kind kind = cparse_node_kind(nodes[i]);
+        bool is_declaration = kind == cparse_Node_DECLARATION || kind == cparse_Node_FUNCTION_DEFINITION;
+        bool is_marked = is_declaration && cparse_node_token_index(nodes[i]) == marked_token_index;
+        u32 declarator_index = 0;
+        u32 child_count_max = nodes[i].subtree_size - 1;
+        for (u32 child_number = 0, child_index = i; child_number < child_count_max && is_marked && cparse_node_child_previous(nodes, i, &child_index); child_number += 1) if (cparse_node_kind(nodes[child_index]) == cparse_Node_DECLARATOR) declarator_index = child_index;
+        if (declarator_index != 0) result = cparse_token_identifier_index(parser, cparse_node_token_index(nodes[declarator_index]));
+    }
+    return result;
+}
+
+typedef struct {
+    String name;
+    String contents;
+} Build_Embedded_File;
+
+typedef struct {
+    const char *library;
+    u32 token_index;
+    cparse_Location end_location;
+    u32 first_function_index;
+    u32 function_count;
+} Build_Link;
+
+enum { BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX = 4 };
+typedef struct {
+    String declared_name;
+    String chosen_name;
+} Build_Shader_Function_Choice;
+
+typedef struct {
+    String name;
+    String function_names[Build_Shader_Stage_COUNT];
+    Build_Shader_Function_Choice function_choices[BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX];
+    u32 function_choice_count;
+    String texts[Build_Shader_Stage_COUNT];
+    GPU_Shader data;
+    u32 token_index;
+    cparse_Location location;
+} Build_Shader;
+
+typedef struct {
+    u32 token_index;
+    u32 struct_index;
+    u32 first_field_index;
+    cparse_Location location;
+} Build_Shader_Flat;
+
+enum {
+    BUILD_LEXED_TOKEN_COUNT_MIN = 2048,
+    BUILD_LEXED_COUNT_MAX = CPARSE_NODE_TOKEN_INDEX_MAX / BUILD_LEXED_TOKEN_COUNT_MIN + 2,
+    BUILD_LEXING_PROGRESS_FINISHED = 1 << 0,
+    BUILD_LEXING_PROGRESS_COUNT_SHIFT = 1,
 };
 
 typedef enum {
-    Build_Meta_Setting_UNSET = 0,
-    Build_Meta_Setting_FALSE,
-    Build_Meta_Setting_TRUE,
-} Build_Meta_Setting;
+    Build_Known_Name_M3 = 0,
+    Build_Known_Name_M4,
+    Build_Known_Name_V2,
+    Build_Known_Name_V2_I32,
+    Build_Known_Name_V2_U32,
+    Build_Known_Name_V3,
+    Build_Known_Name_V4,
+    Build_Known_Name_V4_I32,
+    Build_Known_Name_V4_U32,
+    Build_Known_Name_SHADER_INPUT,
+    Build_Known_Name_SHADER,
+    Build_Known_Name_STRING,
+    Build_Known_Name_TEXTURE,
+    Build_Known_Name_TEXTURE_UNSIGNED,
+    Build_Known_Name_COUNT,
+} Build_Known_Name;
 
 typedef struct {
-    Build_Meta_Setting link_crt;
-    Build_Meta_Setting subsystem_windows;
-} Build_Meta_Settings;
+    const cparse_Token *tokens;
+    const cparse_Token_Source *token_sources;
+    const cparse_Macro_Use *macro_uses;
+    const Build_Mark *marks;
+    const Build_Link *links;
+    const Build_Shader *shaders;
+    const Build_Shader_Flat *shader_flats;
+    const Build_Shader_Code *shader_codes;
+    u32 token_count;
+    u32 macro_use_count;
+    u32 mark_count;
+    u32 link_count;
+    u32 shader_count;
+    u32 shader_flat_count;
+    u32 shader_code_count;
+    Build_Shader_Language shader_language;
+    u32 known_name_identifier_indices[Build_Known_Name_COUNT];
+} Build_Lexed;
 
 typedef struct {
-    const char *location;
-    String directive;
-    Build_Unknown_Reason_Id unknown_reason;
-} Build_Meta_In_Unknown_Group;
+    Arena *arena;
+    Build_Source *source;
+    cparse_Lexer lexer;
+    cparse_Lexer *read_lexer;
+    u32 pass_count;
+    u32 pass_count_max;
+    u32 target_os;
+    bool link_crt;
+    bool link_crt_default;
+    bool subsystem_is_windows;
+    bool subsystem_is_windows_default;
 
-static bool build_flag_changes_preprocessor(String flag) {
-    bool defines = string_starts_with(flag, S("-D")) || string_starts_with(flag, S("/D"));
-    defines = defines || string_starts_with(flag, S("-U")) || string_starts_with(flag, S("/U"));
-    defines = defines || string_starts_with(flag, S("-std")) || string_starts_with(flag, S("/std"));
-    return defines;
+    Build_Arguments compiler_extra_flags;
+    Build_Arguments linker_extra_flags;
+    Build_Embedded_File *files_to_embed;
+    u64 files_to_embed_count;
+    u64 files_to_embed_capacity;
+    String *source_files;
+    u64 source_file_count;
+    u64 source_file_capacity;
+    cparse_Token *tokens;
+    cparse_Token_Source *token_sources;
+    u64 token_capacity;
+    bool link_crt_from_meta;
+    bool subsystem_is_windows_from_meta;
+    bool settings_changed;
+    bool parse_ok;
+    bool rules_apply_from_buffer_index[CPARSE_BUFFER_COUNT_MAX];
+    cparse_Location include_location_from_buffer_index[CPARSE_BUFFER_COUNT_MAX];
+
+    Build_Lexed *snapshots;
+    volatile u32 progress;
+} Build_Lexing;
+
+static Build_Lexed build_lexed_wait(Build_Lexing *lexing, u32 token_index) {
+    Build_Lexed result = {0};
+    bool waiting = true;
+    META(may_never_end)
+    while (waiting) {
+        u32 progress = atomic_load_u32(&lexing->progress);
+        u32 snapshot_count = progress >> BUILD_LEXING_PROGRESS_COUNT_SHIFT;
+        if (snapshot_count > 0) result = lexing->snapshots[snapshot_count - 1];
+        waiting = result.token_count <= token_index && !(progress & BUILD_LEXING_PROGRESS_FINISHED);
+        if (waiting) thread_address_wait_while_equal(&lexing->progress, progress);
+    }
+    return result;
 }
 
-static void build_rebuild_and_rerun_self_if_out_of_date(Arena *scratch_arena, const char **arguments, u64 argument_count) {
+typedef struct {
+    cparse_Parser parser;
+    cparse_Target target;
+    Build_Lexing *lexing;
+    const bool *rules_apply_from_buffer_index;
+    volatile u32 function_count_taken;
+} Build_Function_Rules;
+
+typedef struct {
+    Build_Function_Rules *rules;
+    Arena *arena;
+    Build_Mark *marks;
+    u64 mark_count;
+    Build_Reports *reports;
+    Thread thread;
+    bool is_on_thread;
+} Build_Function_Rules_Lane;
+
+static Thread_Result build_function_rules_check(void *thread) {
+    Build_Function_Rules_Lane *lane = thread_entry_start(thread);
+    Build_Function_Rules *rules = lane->rules;
+    cparse_Parser parser = rules->parser;
+    void *symbols_memory = arena_make_(lane->arena, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT / sizeof(u64), sizeof(u64), false);
+    cparse_Symbols symbols = cparse_symbols_init(parser.lexer, parser.node_capacity, symbols_memory, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT, rules->target);
+    parser.symbols = &symbols;
+    parser.nodes = arena_make(lane->arena, parser.node_capacity, cparse_Node);
+    const cparse_Node *nodes = parser.nodes;
+    u32 *local_index_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, u32);
+    bool *is_pointed_to_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, bool);
+
+    Build_Invalidation *invalidations = 0;
+    u64 invalidation_count = 0;
+    u64 invalidation_capacity = 0;
+    Build_Lexed lexed = {0};
+    Build_Mark *marks = 0;
+    u64 mark_count = 0;
+    u64 mark_capacity = 0;
+    u32 function_number = 0;
+    bool parsing = true;
+    for (u32 parsed_declaration_number = 0; parsing && parsed_declaration_number < CPARSE_NODE_TOKEN_INDEX_MAX; parsed_declaration_number += 1) {
+        if (parser.token_index >= lexed.token_count) {
+            lexed = build_lexed_wait(rules->lexing, parser.token_index);
+            parser.tokens = lexed.tokens;
+            parser.token_sources = lexed.token_sources;
+            parser.token_count = lexed.token_count;
+            parser.macro_uses = lexed.macro_uses;
+            parser.macro_use_count = lexed.macro_use_count;
+        }
+        parsing = parser.token_index < lexed.token_count && cparse_parse(&parser);
+
+        for (; mark_count < lexed.mark_count && lexed.marks[mark_count].token_index < parser.token_index; mark_count += 1) {
+            marks = arena_array_reserve(lane->arena, marks, mark_count, &mark_capacity, mark_count + 1);
+            marks[mark_count] = lexed.marks[mark_count];
+            if (marks[mark_count].applies_to_identifier_index == 0) marks[mark_count].applies_to_identifier_index = build_marked_identifier_index(&parser, marks[mark_count].token_index);
+        }
+
+        bool has_unused_invalidates = false;
+        for (u64 i = 0; i < mark_count; i += 1) {
+            bool is_unused_invalidates = marks[i].meta == Build_Meta_INVALIDATES && !marks[i].is_used;
+            has_unused_invalidates = has_unused_invalidates || is_unused_invalidates;
+        }
+        u32 parsed_node_count = parsing ? parser.node_count : 0;
+        for (u32 node_index = 0; has_unused_invalidates && node_index < parsed_node_count; node_index += 1) if (cparse_node_kind(nodes[node_index]) == cparse_Node_PARAMETER) {
+            u32 token_index = cparse_node_token_index(nodes[node_index]);
+                bool has_name = cparse_node_kind(nodes[node_index - 1]) == cparse_Node_DECLARATOR;
+                u32 name_identifier_index = has_name ? cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[node_index - 1])) : 0;
+                for (u64 i = 0; i < mark_count; i += 1) if (marks[i].meta == Build_Meta_INVALIDATES && !marks[i].is_used) {
+                    bool is_right_before = marks[i].value_identifier_index == 0 && marks[i].token_index == token_index;
+                    bool is_named = has_name && marks[i].value_identifier_index == name_identifier_index;
+                    bool may_be_marked = is_right_before || is_named;
+                    u32 function_index = 0;
+                    for (u32 other_index = node_index + 1; may_be_marked && function_index == 0 && other_index < parser.node_count; other_index += 1) {
+                        bool is_around = cparse_node_kind(nodes[other_index]) == cparse_Node_DECLARATOR && other_index - nodes[other_index].subtree_size < node_index;
+                        if (is_around) function_index = other_index;
+                    }
+                    u32 function_identifier_index = 0;
+                    if (function_index != 0) function_identifier_index = cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[function_index]));
+                    bool is_marked = is_right_before && function_identifier_index != 0;
+                    if (is_named) is_marked = function_identifier_index != 0 && function_identifier_index == marks[i].applies_to_identifier_index;
+                    if (is_marked) {
+                        marks[i].is_used = true;
+                        u32 parameter_position = 0;
+                        for (u32 other_index = function_index + 1 - nodes[function_index].subtree_size; other_index < node_index; other_index += 1) parameter_position += cparse_node_kind(nodes[other_index]) == cparse_Node_PARAMETER;
+                        invalidations = arena_array_reserve(lane->arena, invalidations, invalidation_count, &invalidation_capacity, invalidation_count + 1);
+                        invalidations[invalidation_count] = (Build_Invalidation){ .function_identifier_index = function_identifier_index, .parameter_index = parameter_position };
+                        invalidation_count += 1;
+                    }
+                }
+        }
+
+        u32 node_index = parsed_node_count > 0 ? parsed_node_count - 1 : 0;
+        cparse_Node node = nodes[node_index];
+        u32 token_index = cparse_node_token_index(node);
+        bool is_function = parsed_node_count > 0 && cparse_node_kind(node) == cparse_Node_FUNCTION_DEFINITION && rules->rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+        bool is_taken_here = is_function && atomic_compare_exchange_u32(&rules->function_count_taken, function_number, function_number + 1) == function_number;
+        function_number += is_function;
+        if (is_taken_here) {
+            Scratch scratch = scratch_begin(lane->arena);
+            lane->reports->order = parser.token_index;
+
+            bool is_shader_code = false;
+            for (u64 i = 0; i < lexed.shader_code_count; i += 1) {
+                bool is_inside = lexed.shader_codes[i].first_token_index <= token_index && token_index < lexed.shader_codes[i].end_token_index;
+                is_shader_code = is_shader_code || is_inside;
+            }
+
+            u32 first_node_index = node_index + 1 - node.subtree_size;
+            u32 current_global_identifier_index = 0;
+            bool function_invalidates = false;
+            for (u32 i = first_node_index; i < node_index; i += 1) {
+                cparse_Node_Kind kind = cparse_node_kind(nodes[i]);
+                cparse_Symbol symbol = symbols.symbols[kind == cparse_Node_DECLARATOR ? symbols.symbol_or_type_index_from_node_index[i] : 0];
+                if (symbol.is_at_file_scope && symbol.is_global) current_global_identifier_index = symbol.identifier_index;
+                u32 callee_identifier_index = kind == cparse_Node_CALL ? cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[i]) - 1) : 0;
+                for (u64 invalidation_index = 0; kind == cparse_Node_CALL && invalidation_index < invalidation_count; invalidation_index += 1) {
+                    function_invalidates = function_invalidates || invalidations[invalidation_index].function_identifier_index == callee_identifier_index;
+                }
+            }
+
+            u32 *parents = arena_make(scratch.arena, node_index + 1, u32);
+            u32 local_capacity = 1;
+            u32 ancestor_index = node_index;
+            for (u32 i = node_index; i > first_node_index;) {
+                i -= 1;
+                u32 ancestor_number = 0;
+                while (i < ancestor_index + 1 - nodes[ancestor_index].subtree_size && ancestor_number < parser.node_count) {
+                    ancestor_number += 1;
+                    ancestor_index = parents[ancestor_index];
+                }
+                assert(ancestor_number < parser.node_count);
+                parents[i] = ancestor_index;
+                local_capacity += cparse_node_kind(nodes[i]) == cparse_Node_DECLARATOR;
+                ancestor_index = i;
+            }
+
+            u32 *effect_node_indices = arena_make(scratch.arena, node_index + 1, u32);
+            u32 *effect_count_before_node_index = arena_make(scratch.arena, node_index + 1, u32);
+            for (u32 i = first_node_index; i < node_index; i += 1) {
+                u32 effect_count = effect_count_before_node_index[i];
+                effect_node_indices[effect_count] = i;
+                effect_count_before_node_index[i + 1] = effect_count + (build_effect(&parser, i) != Build_Effect_NONE);
+            }
+
+            Build_Local *locals = arena_make(scratch.arena, local_capacity, Build_Local);
+            u32 local_count = 1;
+            for (u32 i = first_node_index; i < node_index; i += 1) {
+                u32 parent_index = parents[i];
+                switch (cparse_node_kind(nodes[i])) {
+                    case cparse_Node_DECLARATOR: {
+                        u32 symbol_index = symbols.symbol_or_type_index_from_node_index[i];
+                        is_pointed_to_from_symbol_index[symbol_index] = false;
+                        bool is_local = cparse_node_kind(nodes[parent_index]) == cparse_Node_DECLARATION && symbols.symbols[symbol_index].kind == cparse_Symbol_VARIABLE && !symbols.symbols[symbol_index].is_global;
+                        if (is_local) {
+                            bool is_static = false;
+                            u32 child_count_max = nodes[parent_index].subtree_size - 1;
+                            for (u32 child_number = 0, child_index = parent_index; child_number < child_count_max && !is_static && cparse_node_child_previous(nodes, parent_index, &child_index); child_number += 1) {
+                                is_static = cparse_node_is(&parser, child_index, cparse_Node_SPECIFIER, cparse_Token_STATIC);
+                            }
+                            local_index_from_symbol_index[symbol_index] = local_count;
+                            locals[local_count] = (Build_Local){ .declarator_index = i, .is_static = is_static };
+                            local_count += 1;
+                        }
+                    } break;
+                    case cparse_Node_NAME: {
+                        u32 symbol_index = symbols.symbol_or_type_index_from_node_index[i];
+                        Build_Local *local = &locals[local_index_from_symbol_index[symbol_index]];
+                        u32 declaration_index = parents[local->declarator_index];
+                        bool can_be_deeper = local->declarator_index != 0 && i > declaration_index && local->common_body_index < parents[declaration_index];
+                        if (can_be_deeper) {
+                            if (local->first_use_index == 0) local->first_use_index = i;
+                            local->last_use_index = i;
+                        }
+                        if (symbols.symbols[symbol_index].kind == cparse_Symbol_VARIABLE) {
+                            u32 place_index = build_place_whole(&parser, parents, i);
+                            bool is_address = cparse_node_is(&parser, parents[place_index], cparse_Node_PREFIX, '&');
+                            u32 value_index = is_address ? parents[place_index] : place_index;
+                            u32 use_index = i;
+                            bool is_kept = false;
+                            bool is_array = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, place_index))) == cparse_Node_ARRAY;
+                            bool is_measured = cparse_node_is(&parser, parents[place_index], cparse_Node_PREFIX, cparse_Token_SIZEOF);
+                            bool array_becomes_pointer = is_array && !is_measured;
+                            bool searching = is_address || array_becomes_pointer;
+                            for (u32 holder_number = 0; searching && holder_number < parsed_node_count; holder_number += 1) {
+                                u32 holder_index = parents[value_index];
+                                cparse_Node_Kind holder_kind = cparse_node_kind(nodes[holder_index]);
+                                switch (holder_kind) {
+                                    case cparse_Node_CALL: case cparse_Node_CAST: case cparse_Node_COMPOUND_LITERAL: case cparse_Node_INFIX: case cparse_Node_PREFIX: case cparse_Node_STATEMENT_EXPRESSION: case cparse_Node_TERNARY: {
+                                        bool is_set = cparse_node_is(&parser, holder_index, cparse_Node_INFIX, '=') && value_index == holder_index - 1;
+                                        u32 type_index = cparse_node_type_index(&parser, holder_index);
+                                        bool may_hold_pointer = type_index == 0 || cparse_type_has_pointer(&symbols, type_index);
+                                        searching = !is_set && may_hold_pointer;
+                                        if (is_set) {
+                                            is_kept = true;
+                                            u32 set_index = value_index - nodes[value_index].subtree_size;
+                                            use_index = build_pointer_base(&parser, set_index) == 0 ? set_index + 1 - nodes[set_index].subtree_size : 0;
+                                        }
+                                    } break;
+                                    case cparse_Node_INITIALIZER: {
+                                        bool is_declared = cparse_node_kind(nodes[parents[holder_index]]) == cparse_Node_DECLARATION;
+                                        searching = !is_declared;
+                                        if (is_declared) {
+                                            is_kept = true;
+                                            use_index = holder_index - nodes[holder_index].subtree_size;
+                                        }
+                                    } break;
+                                    case cparse_Node_INITIALIZER_LIST: break;
+                                    case cparse_Node_RETURN: {
+                                        searching = false;
+                                        is_kept = true;
+                                        use_index = 0;
+                                    } break;
+                                    default: searching = false; break;
+                                }
+                                value_index = holder_index;
+                            }
+
+                            if (is_kept) is_pointed_to_from_symbol_index[symbol_index] = true;
+                            u32 holder_symbol_index = is_kept && use_index != 0 ? symbols.symbol_or_type_index_from_node_index[use_index] : 0;
+                            u32 holder_local_index = local_index_from_symbol_index[holder_symbol_index];
+                            if (local->is_static) use_index = i;
+                            else if (is_kept && holder_local_index != 0 && !locals[holder_local_index].is_static) {
+                                cparse_Type holder_type = cparse_type_plain(&symbols.types, symbols.symbols[holder_symbol_index].data.type_index);
+                                bool can_point_to_local = true;
+                                if (cparse_type_kind(holder_type) == cparse_Node_POINTER) {
+                                    u32 pointed_type_index = cparse_type_skip(&symbols.types, cparse_type_inner_type_index(holder_type), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                    u32 place_type_index = cparse_type_skip(&symbols.types, cparse_node_type_index(&parser, place_index), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                    cparse_Node_Kind place_kind = cparse_type_kind(symbols.types.types[place_type_index]);
+                                    can_point_to_local = pointed_type_index == place_type_index || place_kind == cparse_Node_ARRAY || place_kind == cparse_Node_STRUCT || place_kind == cparse_Node_UNION;
+                                    cparse_Node_Kind pointed_kind = cparse_type_kind(symbols.types.types[pointed_type_index]);
+                                    can_point_to_local = can_point_to_local || pointed_kind == cparse_Node_VOID || pointed_kind == cparse_Node_CHAR || pointed_kind == cparse_Node_CHAR_UNSIGNED;
+                                }
+                                use_index = can_point_to_local ? locals[holder_local_index].declarator_index : i;
+                            } else if (is_kept) use_index = local->declarator_index;
+
+                            if (can_be_deeper && local->common_body_index == 0) local->common_body_index = parent_index;
+                            for (u32 use = 0; can_be_deeper && use < 2; use += 1) {
+                                u32 inside_index = use == 0 ? i : use_index;
+                                u32 *common = &local->common_body_index;
+                                bool is_outside = true;
+                                for (u32 outer_number = 0; outer_number < parsed_node_count && is_outside; outer_number += 1) {
+                                    is_outside = !build_node_is_body(nodes, parents, *common) || *common < inside_index || inside_index < *common + 1 - nodes[*common].subtree_size;
+                                    if (is_outside) *common = parents[*common];
+                                }
+                            }
+                        }
+                    } break;
+                    default: break;
+                }
+            }
+
+            bool *progresses = arena_make(scratch.arena, node_index + 1, bool);
+            for (u32 loop_index = first_node_index; loop_index < node_index; loop_index += 1) {
+                cparse_Node_Kind loop_kind = cparse_node_kind(nodes[loop_index]);
+                bool is_loop = loop_kind == cparse_Node_DO || loop_kind == cparse_Node_FOR || loop_kind == cparse_Node_WHILE;
+                if (is_loop) {
+                    u32 loop_first_index = loop_index + 1 - nodes[loop_index].subtree_size;
+                    bool is_loop_open = false;
+                    for (u32 i = loop_first_index; i < loop_index && !is_loop_open; i += 1) {
+                        is_loop_open = cparse_node_kind(nodes[i]) == cparse_Node_LOOP_OPEN && parents[i] == loop_index;
+                        loop_first_index = i;
+                    }
+                    u32 condition_index = loop_index;
+                    if (loop_kind == cparse_Node_DO) condition_index -= 1;
+                    else {
+                        bool is_loop_condition = false;
+                        for (u32 i = loop_index; i > 0 && !is_loop_condition; i -= 1) {
+                            is_loop_condition = cparse_node_kind(nodes[i]) == cparse_Node_LOOP_CONDITION && parents[i] == loop_index;
+                            condition_index = i;
+                        }
+                        condition_index -= 1;
+                    }
+
+                    bool is_endless = !is_shader_code && cparse_node_kind(nodes[condition_index]) == cparse_Node_EMPTY;
+                    cparse_Constant condition_value = cparse_constant_value(&parser, condition_index);
+                    bool never_runs = condition_value.is_known && condition_value.bits == 0;
+                    bool is_proven = is_endless || never_runs;
+                    for (u32 part_index = condition_index + 1 - nodes[condition_index].subtree_size; !is_proven && part_index <= condition_index; part_index += 1) {
+                        typedef struct {
+                            u32 place_index;
+                            bool wants_up;
+                            bool is_unsigned;
+                        } Moving_Place;
+
+                        enum { MOVING_PLACE_COUNT_MAX = 16 };
+
+                        bool must_hold = cparse_node_kind(nodes[part_index]) != cparse_Node_SHORT_CIRCUIT_LEFT;
+                        u32 holder_index = part_index;
+                        for (u32 outer_number = 0; outer_number < parsed_node_count && must_hold && holder_index != condition_index; outer_number += 1) {
+                            holder_index = parents[holder_index];
+                            must_hold = cparse_node_is(&parser, holder_index, cparse_Node_INFIX, cparse_Token_AND);
+                        }
+
+                        cparse_Node part = nodes[part_index];
+                        bool is_comparison = cparse_node_kind(part) == cparse_Node_INFIX;
+                        u32 right_index = is_comparison ? part_index - 1 : 0;
+                        cparse_Token_Kind operator_kind = cparse_node_token_kind(&parser, part_index);
+                        bool wants_zero = !is_comparison;
+                        bool wants_stop_value = !is_comparison;
+                        if (is_comparison && operator_kind == cparse_Token_NOT_EQUALS) {
+                            cparse_Constant right = cparse_constant_value(&parser, right_index);
+                            wants_zero = right.is_known && right.bits == 0;
+                            wants_stop_value = right.is_known;
+                        }
+
+                        u32 left_index = is_comparison ? right_index - nodes[right_index].subtree_size : part_index;
+                        bool is_less = operator_kind == '<' || operator_kind == cparse_Token_LESS_THAN_OR_EQUAL;
+                        bool wants_up = is_comparison && is_less;
+                        bool is_greater = operator_kind == '>' || operator_kind == cparse_Token_GREATER_THAN_OR_EQUAL;
+                        bool wants_down = is_comparison && is_greater;
+                        bool has_limit = wants_up || wants_down || wants_stop_value;
+                        bool can_prove = must_hold && has_limit;
+                        Moving_Place moving_places[MOVING_PLACE_COUNT_MAX] = {0};
+                        u32 moving_place_count = 0;
+                        for (u32 i = part_index + 1 - part.subtree_size; can_prove && i <= part_index; i += 1) if (build_node_is_place(&parser, i)) {
+                            u32 side_index = i;
+                            bool is_added = true;
+                            bool is_subtracted = false;
+                            for (u32 outer_number = 0; outer_number < parsed_node_count && is_added && side_index != left_index && side_index != right_index; outer_number += 1) {
+                                cparse_Node outer = nodes[parents[side_index]];
+                                cparse_Token_Kind outer_operator = cparse_node_token_kind(&parser, parents[side_index]);
+                                bool adds_or_subtracts = outer_operator == '+' || outer_operator == '-';
+                                is_added = !wants_stop_value && cparse_node_kind(outer) == cparse_Node_INFIX && adds_or_subtracts;
+                                if (outer_operator == '-' && side_index == parents[side_index] - 1) is_subtracted = !is_subtracted;
+                                side_index = parents[side_index];
+                            }
+                            cparse_Node_Kind type_kind = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, i)));
+                            bool is_unsigned = cparse_Node_CHAR_UNSIGNED <= type_kind && type_kind <= cparse_Node_INT128_UNSIGNED;
+                            bool is_signed = cparse_Node_CHAR_SIGNED <= type_kind && type_kind <= cparse_Node_INT128;
+                            bool is_whole_number = is_unsigned || type_kind == cparse_Node_ENUM || is_signed;
+                            bool is_stop_value_type = wants_stop_value && type_kind == cparse_Node_BOOL;
+                            bool type_can_move = is_whole_number || is_stop_value_type || type_kind == cparse_Node_POINTER;
+                            bool can_move = is_added && type_can_move && moving_place_count < MOVING_PLACE_COUNT_MAX;
+                            if (can_move) {
+                                bool place_wants_up = ((side_index == left_index) == wants_up) != is_subtracted;
+                                moving_places[moving_place_count] = (Moving_Place){ .place_index = i, .wants_up = place_wants_up, .is_unsigned = is_unsigned };
+                                moving_place_count += 1;
+                            }
+                        }
+                        can_prove = can_prove && moving_place_count > 0;
+
+                        for (u32 i = loop_first_index; can_prove && i < loop_index; i += 1) {
+                            u32 children[8] = {0};
+                            bool some_child_progresses = false;
+                            u32 child_count = cparse_node_child_count(nodes, i);
+                            u32 child_position = child_count;
+                            cparse_Node inner = nodes[i];
+                            u32 child_count_max = inner.subtree_size - 1;
+                            for (u32 child_number = 0, child_index = i; child_number < child_count_max && cparse_node_child_previous(nodes, i, &child_index); child_number += 1) {
+                                child_position -= 1;
+                                if (child_position < COUNT_OF(children)) children[child_position] = child_index;
+                                some_child_progresses = some_child_progresses || progresses[child_index];
+                            }
+
+                            bool result = some_child_progresses;
+                            cparse_Node_Kind inner_kind = cparse_node_kind(inner);
+                            cparse_Token_Kind inner_operator = cparse_token_kind(lexed.tokens[cparse_node_token_index(inner)]);
+                            switch (inner_kind) {
+                                case cparse_Node_IF: case cparse_Node_TERNARY: {
+                                    bool both_sides_progress = child_count > 4 && progresses[children[2]] && progresses[children[4]];
+                                    result = progresses[children[0]] || both_sides_progress;
+                                } break;
+                                case cparse_Node_INFIX: if (inner_operator == cparse_Token_AND || inner_operator == cparse_Token_OR) result = progresses[children[0]]; break;
+                                case cparse_Node_WHILE: result = progresses[children[1]]; break;
+                                case cparse_Node_DO: result = progresses[children[1]] || progresses[children[3]]; break;
+                                case cparse_Node_FOR: result = progresses[children[1]] || progresses[children[3]]; break;
+                                case cparse_Node_SWITCH: result = progresses[children[0]]; break;
+                                case cparse_Node_RETURN: result = true; break;
+                                default: break;
+                            }
+
+                            Build_Effect effect = build_effect(&parser, i);
+                            bool is_own_change = false;
+                            if (effect == Build_Effect_SETS) {
+                                bool is_infix = inner_kind == cparse_Node_INFIX;
+                                u32 value_index = i - 1;
+                                u32 set_index = is_infix ? value_index - nodes[value_index].subtree_size : value_index;
+                                for (u32 place = 0; place < moving_place_count && !is_own_change; place += 1) if (build_pointer_expression_is_same(&parser, set_index, moving_places[place].place_index)) {
+                                    is_own_change = true;
+                                    cparse_Constant amount = { .bits = 1, .is_unsigned = true, .is_known = true };
+                                    cparse_Type amount_type = {0};
+                                    if (is_infix) {
+                                        amount = cparse_constant_value(&parser, value_index);
+                                        amount_type = cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, value_index));
+                                    }
+
+                                    u64 lowest = 0;
+                                    Moving_Place moving = moving_places[place];
+                                    if (moving.place_index == left_index && !wants_stop_value) {
+                                        cparse_Constant limit = cparse_constant_value(&parser, right_index);
+                                        if (limit.is_known) lowest = limit.bits;
+                                    }
+                                    if (moving.place_index == left_index && operator_kind != cparse_Token_GREATER_THAN_OR_EQUAL) lowest += 1;
+                                    bool goes_to_zero = inner_operator == cparse_Token_DIVIDE_ASSIGN || inner_operator == cparse_Token_RIGHT_SHIFT_ASSIGN;
+                                    bool wants_low = wants_zero || !moving.wants_up;
+                                    bool reaches_zero = goes_to_zero && wants_low && amount.bits > (inner_operator == cparse_Token_DIVIDE_ASSIGN ? 1u : 0);
+                                    if (goes_to_zero && !wants_zero) {
+                                        cparse_Constant limit = cparse_constant_value(&parser, right_index);
+                                        reaches_zero = reaches_zero && limit.is_known && (i64)limit.bits >= (operator_kind == '>' ? 0 : 1);
+                                    }
+                                    bool stops = false;
+                                    if (inner_operator == '=' && wants_stop_value) {
+                                        cparse_Constant stop_value = is_comparison ? cparse_constant_value(&parser, right_index) : (cparse_Constant){ .is_known = true };
+                                        stops = amount.is_known && amount.bits == stop_value.bits;
+                                    }
+                                    bool goes_up = inner_operator == cparse_Token_PLUS_PLUS || inner_operator == cparse_Token_PLUS_ASSIGN;
+                                    bool goes_down = inner_operator == cparse_Token_MINUS_MINUS || inner_operator == cparse_Token_MINUS_ASSIGN;
+                                    bool is_never_negative = amount.is_known ? (i64)amount.bits >= 0 : cparse_Node_CHAR_UNSIGNED <= cparse_type_kind(amount_type) && cparse_type_kind(amount_type) <= cparse_Node_INT128_UNSIGNED;
+                                    bool is_positive = amount.is_known && (i64)amount.bits > 0;
+                                    if (inner_operator == '=' && !wants_stop_value) {
+                                        u32 sum_index = value_index;
+                                        while (sum_index > 0 && cparse_node_kind(nodes[sum_index]) == cparse_Node_CAST) sum_index -= 1;
+                                        cparse_Token_Kind sum_operator = cparse_node_token_kind(&parser, sum_index);
+                                        bool operator_is_sum = sum_operator == '+' || sum_operator == '-';
+                                        bool is_sum = cparse_node_kind(nodes[sum_index]) == cparse_Node_INFIX && operator_is_sum;
+                                        if (is_sum) {
+                                            u32 before_index = sum_index - 1 - nodes[sum_index - 1].subtree_size;
+                                            while (before_index > 0 && cparse_node_kind(nodes[before_index]) == cparse_Node_CAST) before_index -= 1;
+                                            bool is_same_place = build_pointer_expression_is_same(&parser, before_index, moving.place_index);
+                                            amount = cparse_constant_value(&parser, sum_index - 1);
+                                            is_never_negative = is_same_place && amount.is_known && (i64)amount.bits >= 0;
+                                            is_positive = is_never_negative && amount.bits > 0;
+                                            goes_up = sum_operator == '+';
+                                            goes_down = sum_operator == '-';
+                                        }
+                                    }
+                                    bool lands_on_limit = amount.is_known && amount.bits <= lowest;
+                                    bool can_wrap = !wants_stop_value && moving.is_unsigned && goes_down && !lands_on_limit;
+                                    bool is_whole_step = amount.is_known && amount.bits == 1;
+                                    bool is_right_way = wants_stop_value ? (wants_zero && goes_down && moving.is_unsigned && is_whole_step) : moving.wants_up ? goes_up : goes_down;
+                                    bool reaches_limit = is_right_way && !can_wrap;
+                                    bool gets_closer = reaches_limit || reaches_zero;
+                                    bool moves_right = is_never_negative && gets_closer;
+                                    can_prove = stops || moves_right;
+                                    bool always_moves = stops || is_positive;
+                                    bool change_progresses = can_prove && always_moves;
+                                    result = result || change_progresses;
+                                }
+                            }
+                            if (effect != Build_Effect_NONE && !is_own_change) {
+                                if (!cparse_constant_value(&parser, left_index).is_known) can_prove = !build_effect_can_change(&parser, parents, is_pointed_to_from_symbol_index, i, left_index + 1 - nodes[left_index].subtree_size, left_index + 1);
+                                if (can_prove && is_comparison && !cparse_constant_value(&parser, right_index).is_known) can_prove = !build_effect_can_change(&parser, parents, is_pointed_to_from_symbol_index, i, right_index + 1 - nodes[right_index].subtree_size, right_index + 1);
+                            }
+                            progresses[i] = result;
+                        }
+
+                        bool progresses_every_round = false;
+                        u32 child_number_max = nodes[loop_index].subtree_size - 1;
+                        for (u32 child_number = 0, child_index = loop_index; child_number < child_number_max && can_prove && cparse_node_child_previous(nodes, loop_index, &child_index); child_number += 1) if (child_index > loop_first_index) progresses_every_round = progresses_every_round || progresses[child_index];
+                        is_proven = can_prove && progresses_every_round;
+                    }
+
+                    // TODO(felix): Disallow calls in a loop that give the same result every time.
+                    u32 loop_token_index = cparse_node_token_index(nodes[loop_index]);
+                    bool is_marked = false;
+                    for (u64 i = 0; !is_proven && i < mark_count; i += 1) if (marks[i].meta == Build_Meta_MAY_NEVER_END) {
+                        bool is_right_before = marks[i].applies_to_identifier_index == 0 && marks[i].token_index == loop_token_index;
+                        bool is_named = marks[i].applies_to_identifier_index != 0 && marks[i].applies_to_identifier_index == current_global_identifier_index;
+                        if (is_right_before || is_named) {
+                            marks[i].is_used = true;
+                            is_marked = true;
+                        }
+                    }
+                    if (!is_proven && !is_marked) {
+                        cparse_Location report_location = cparse_token_use_location(&parser, loop_token_index);
+                        build_report(lane->reports, parser.lexer, report_location, "can't prove that this loop ends. Either count toward a limit, or use `META(may_never_end)` if it waits for something, or `for (;;)` if it runs forever\n");
+                    }
+                }
+            }
+
+            for (u32 local_index = 1; local_index < local_count; local_index += 1) {
+                Build_Local local = locals[local_index];
+                u32 declaration_index = parents[local.declarator_index];
+                u32 outer_block_index = parents[declaration_index];
+                bool is_used_deeper = local.first_use_index != 0 && cparse_node_kind(nodes[outer_block_index]) == cparse_Node_BLOCK && local.common_body_index < outer_block_index;
+
+                u32 set_block_index = 0;
+                if (is_used_deeper) {
+                    u32 set_index = parents[local.first_use_index];
+                    bool is_set_first = cparse_node_is(&parser, set_index, cparse_Node_INFIX, '=');
+                    is_set_first = is_set_first && local.first_use_index == set_index + 1 - nodes[set_index].subtree_size && cparse_node_kind(nodes[parents[set_index]]) == cparse_Node_STATEMENT;
+                    u32 symbol_index = symbols.symbol_or_type_index_from_node_index[local.declarator_index];
+                    for (u32 i = local.first_use_index + 1; is_set_first && i < set_index; i += 1) is_set_first = cparse_node_kind(nodes[i]) != cparse_Node_NAME || symbols.symbol_or_type_index_from_node_index[i] != symbol_index;
+                    if (is_set_first) set_block_index = parents[parents[set_index]];
+                }
+
+                u32 inner_index = 0;
+                u32 inner_last_index = 0;
+                u32 block_number_max = parser.node_count;
+                u32 block_number = 0;
+                for (u32 i = is_used_deeper ? local.common_body_index : outer_block_index; i != outer_block_index && block_number < block_number_max; i = parents[i]) {
+                    block_number += 1;
+                    cparse_Node_Kind part_kind = cparse_node_kind(nodes[i]);
+                    bool is_loop = part_kind == cparse_Node_DO || part_kind == cparse_Node_FOR || part_kind == cparse_Node_WHILE;
+                    if (is_loop && !local.is_static && inner_index != set_block_index) inner_index = 0;
+
+                    bool is_in_switch = part_kind == cparse_Node_BLOCK && cparse_node_kind(nodes[parents[i]]) == cparse_Node_SWITCH;
+                    if (inner_index == 0 && is_in_switch) {
+                        u32 first_index = local.first_use_index;
+                        u32 first_ancestor_number = 0;
+                        while (parents[first_index] != i && first_ancestor_number < parser.node_count) {
+                            first_ancestor_number += 1;
+                            first_index = parents[first_index];
+                        }
+                        assert(first_ancestor_number < parser.node_count);
+                        u32 last_index = local.last_use_index;
+                        u32 last_ancestor_number = 0;
+                        while (parents[last_index] != i && last_ancestor_number < parser.node_count) {
+                            last_ancestor_number += 1;
+                            last_index = parents[last_index];
+                        }
+                        assert(last_ancestor_number < parser.node_count);
+                        bool is_one_case = true;
+                        u32 child_count_max = nodes[i].subtree_size - 1;
+                        for (u32 child_number = 0, child_index = i; child_number < child_count_max && is_one_case && cparse_node_child_previous(nodes, i, &child_index); child_number += 1) {
+                            bool is_inside_range = first_index <= child_index && child_index <= last_index;
+                            cparse_Node_Kind child_kind = cparse_node_kind(nodes[child_index]);
+                            bool is_case = child_kind == cparse_Node_CASE || child_kind == cparse_Node_DEFAULT;
+                            is_one_case = !(is_inside_range && is_case);
+                        }
+                        if (is_one_case) {
+                            inner_index = first_index;
+                            inner_last_index = last_index;
+                        }
+                    } else if (inner_index == 0 && build_node_is_body(nodes, parents, i)) {
+                        u32 inner_token_index = cparse_node_token_index(nodes[i]);
+                        for (u32 k = i + 1 - nodes[i].subtree_size; k < i; k += 1) inner_token_index = MIN(inner_token_index, cparse_node_token_index(nodes[k]));
+                        u32 token_indices[2] = { inner_token_index, part_kind != cparse_Node_BLOCK && cparse_node_kind(nodes[parents[i]]) == cparse_Node_IF ? cparse_node_token_index(nodes[parents[i]]) : inner_token_index };
+                        bool is_from_macro = false;
+                        for (u32 k = 0; k < 2; k += 1) {
+                            cparse_Location location = cparse_token_location(&parser, token_indices[k]);
+                            cparse_Location use_location = cparse_token_use_location(&parser, token_indices[k]);
+                            is_from_macro = is_from_macro || location.buffer_index != use_location.buffer_index || location.byte_index != use_location.byte_index;
+                        }
+                        if (!is_from_macro) {
+                            inner_index = i;
+                            inner_last_index = i;
+                        }
+                    }
+                }
+                assert(block_number < block_number_max);
+
+                u32 value_end_index = local.declarator_index + 1;
+                while (value_end_index < declaration_index && cparse_node_kind(nodes[value_end_index]) != cparse_Node_INITIALIZER && value_end_index - nodes[value_end_index].subtree_size >= local.declarator_index) value_end_index += 1;
+                bool has_value = cparse_node_kind(nodes[value_end_index]) == cparse_Node_INITIALIZER && value_end_index - nodes[value_end_index].subtree_size == local.declarator_index;
+
+                bool must_stay = false;
+                for (u32 i = local.declarator_index + 1; inner_index != 0 && has_value && !local.is_static && i < value_end_index; i += 1) must_stay = must_stay || build_effect(&parser, i) != 0;
+
+                bool value_is_read = has_value && !local.is_static && inner_index != set_block_index;
+                u32 inner_first_index = inner_index + 1 - nodes[inner_index].subtree_size;
+                for (u32 i = declaration_index + 1; inner_index != 0 && value_is_read && !must_stay && i < inner_first_index; i += 1) {
+                    u32 common_index = parents[i];
+                    u32 child_index = i;
+                    for (u32 outer_number = 0; outer_number < parsed_node_count && common_index < inner_index; outer_number += 1) {
+                        child_index = common_index;
+                        common_index = parents[common_index];
+                    }
+                    Build_Effect effect = build_effect(&parser, i);
+                    bool runs_before = effect != 0;
+                    if (cparse_node_kind(nodes[common_index]) == cparse_Node_IF) runs_before = runs_before && cparse_node_kind(nodes[child_index + 1]) == cparse_Node_IF_CONDITION;
+                    bool is_in_switch = cparse_node_kind(nodes[common_index]) == cparse_Node_BLOCK && cparse_node_kind(nodes[parents[common_index]]) == cparse_Node_SWITCH;
+                    u32 child_count_max = nodes[common_index].subtree_size - 1;
+                    for (u32 child_number = 0, other_index = common_index; child_number < child_count_max && is_in_switch && cparse_node_child_previous(nodes, common_index, &other_index); child_number += 1) {
+                        bool is_break_between = child_index < other_index && other_index < inner_index && cparse_node_kind(nodes[other_index]) == cparse_Node_BREAK;
+                        runs_before = runs_before && !is_break_between;
+                    }
+
+                    must_stay = runs_before && build_effect_can_change(&parser, parents, is_pointed_to_from_symbol_index, i, local.declarator_index + 1, value_end_index);
+                }
+
+                bool can_move = inner_index != 0 && !must_stay;
+                if (can_move) {
+                    bool has_braces = cparse_node_kind(nodes[inner_index]) == cparse_Node_BLOCK;
+                    u32 inner_token_index = cparse_node_token_index(nodes[inner_index]);
+                    u32 inner_last_token_index = inner_token_index;
+                    for (u32 i = inner_index + 1 - nodes[inner_index].subtree_size; !has_braces && i <= inner_last_index; i += 1) {
+                        inner_token_index = MIN(inner_token_index, cparse_node_token_index(nodes[i]));
+                        inner_last_token_index = MAX(inner_last_token_index, cparse_node_token_index(nodes[i]));
+                    }
+                    u32 local_token_index = cparse_node_token_index(nodes[local.declarator_index]);
+                    String name = base_string_from_cparse_string(cparse_token_string_at(&parser, local_token_index));
+
+                    bool is_in_skipped_code = false;
+                    u32 depth = 1;
+                    u32 inner_depth = 0;
+                    u32 token_index_before = local_token_index;
+                    for (u32 i = local_token_index + 1; i < parser.token_count && depth > 0; i += 1) {
+                        bool is_outside = has_braces ? inner_depth == 0 : i <= inner_token_index || inner_last_token_index < i;
+                        if (is_outside && !is_in_skipped_code) is_in_skipped_code = build_skipped_code_name_find(&parser, token_index_before, i, name) != 0;
+                        if (build_token_is_written_after(&parser, token_index_before, i)) token_index_before = i;
+
+                        cparse_Token_Kind token_kind = cparse_token_kind(lexed.tokens[i]);
+                        if (token_kind == '{') depth += 1;
+                        bool is_in_braces = inner_depth > 0 || i == inner_token_index;
+                        bool is_in_inner = has_braces && is_in_braces;
+                        if (token_kind == '{' && is_in_inner) inner_depth += 1;
+                        if (token_kind == '}') depth -= 1;
+                        if (token_kind == '}' && is_in_inner) inner_depth -= 1;
+                    }
+
+                    locals[local_index].is_in_wrong_block = !is_in_skipped_code;
+                    if (!is_in_skipped_code) {
+                        int column = 0;
+                        int line = cparse_location_line(parser.lexer, cparse_token_use_location(&parser, inner_token_index), &column);
+                        cparse_Location report_location = cparse_token_use_location(&parser, local_token_index);
+                        if (has_braces) build_report(lane->reports, parser.lexer, report_location, "`%S` is only used in the block on line %d. Declare it there\n", name, line);
+                        else build_report(lane->reports, parser.lexer, report_location, "`%S` is only used by the statement on line %d. Give it `{ }` and declare it there\n", name, line);
+                    }
+                }
+            }
+
+            for (u32 local_index = 1; local_index < local_count; local_index += 1) {
+                Build_Local *local = &locals[local_index];
+                u32 declaration_index = parents[local->declarator_index];
+                u32 value_end_index = local->declarator_index + 1;
+                while (value_end_index < declaration_index && cparse_node_kind(nodes[value_end_index]) != cparse_Node_INITIALIZER && value_end_index - nodes[value_end_index].subtree_size >= local->declarator_index) value_end_index += 1;
+                bool has_value = cparse_node_kind(nodes[value_end_index]) == cparse_Node_INITIALIZER && value_end_index - nodes[value_end_index].subtree_size == local->declarator_index;
+                u32 block_index = parents[declaration_index];
+                local->value_end_index = has_value ? value_end_index : local->declarator_index + 1;
+
+                bool is_changed = false;
+                u32 first_use_index = local->first_use_index;
+                u32 change_index = declaration_index + 1;
+                bool may_be_changed = has_value && !local->is_static && change_index < first_use_index;
+                u32 effect_end = may_be_changed ? effect_count_before_node_index[first_use_index] : 0;
+                for (u32 i = effect_count_before_node_index[change_index]; !is_changed && i < effect_end; i += 1) {
+                    change_index = effect_node_indices[i];
+                    is_changed = build_effect_can_change(&parser, parents, is_pointed_to_from_symbol_index, change_index, local->declarator_index + 1, value_end_index);
+                }
+                local->limit_index = is_changed ? change_index : first_use_index;
+                u32 ancestor_number_max = parser.node_count;
+                u32 ancestor_number = 0;
+                while (local->limit_index != 0 && local->limit_index < block_index && parents[local->limit_index] != block_index && ancestor_number < ancestor_number_max) {
+                    ancestor_number += 1;
+                    local->limit_index = parents[local->limit_index];
+                }
+                assert(ancestor_number < ancestor_number_max);
+            }
+
+            for (u32 local_index = 1; local_index < local_count; local_index += 1) {
+                Build_Local local = locals[local_index];
+                u32 declaration_index = parents[local.declarator_index];
+                u32 block_index = parents[declaration_index];
+                bool must_stay = local.is_in_wrong_block || local.limit_index == 0 || cparse_node_kind(nodes[block_index]) != cparse_Node_BLOCK;
+                for (u32 i = local.declarator_index + 1; !local.is_static && i < local.value_end_index; i += 1) must_stay = must_stay || build_effect(&parser, i) != 0;
+
+                u32 other_local_index = local_index + 1;
+                u32 crossed_index = 0;
+                for (u32 i = declaration_index + 1; !must_stay && crossed_index == 0 && i < local.limit_index; i += 1) if (parents[i] == block_index) {
+                    bool can_be_between = false;
+                    for (; other_local_index < local_count && locals[other_local_index].declarator_index < i; other_local_index += 1) {
+                        Build_Local other = locals[other_local_index];
+                        can_be_between = parents[other.declarator_index] == i && other.limit_index <= local.limit_index;
+                    }
+                    if (!can_be_between) crossed_index = i;
+                }
+
+                if (crossed_index != 0) {
+                    u32 crossed_last_token_index = 0;
+                    for (u32 i = crossed_index + 1 - nodes[crossed_index].subtree_size; i <= crossed_index; i += 1) crossed_last_token_index = MAX(crossed_last_token_index, cparse_node_token_index(nodes[i]));
+
+                    u32 limit_token_index = cparse_node_token_index(nodes[local.limit_index]);
+                    for (u32 i = local.limit_index + 1 - nodes[local.limit_index].subtree_size; i < local.limit_index; i += 1) limit_token_index = MIN(limit_token_index, cparse_node_token_index(nodes[i]));
+                    cparse_Location limit_location = cparse_token_use_location(&parser, limit_token_index);
+
+                    u32 skipped_token_index = 0;
+                    u32 local_token_index = cparse_node_token_index(nodes[local.declarator_index]);
+                    String name = base_string_from_cparse_string(cparse_token_string_at(&parser, local_token_index));
+                    u32 token_index_before = local_token_index;
+                    for (u32 i = local_token_index + 1; skipped_token_index == 0 && i <= limit_token_index; i += 1) {
+                        u32 name_byte_index = build_skipped_code_name_find(&parser, token_index_before, i, name);
+                        if (name_byte_index != 0) {
+                            skipped_token_index = i;
+                            limit_location = cparse_token_location(&parser, i);
+                            limit_location.byte_index = name_byte_index;
+                        }
+                        if (build_token_is_written_after(&parser, token_index_before, i)) token_index_before = i;
+                    }
+
+                    bool can_cross = skipped_token_index == 0 || skipped_token_index > crossed_last_token_index;
+                    if (can_cross) {
+                        bool limit_is_use = local.limit_index + 1 - nodes[local.limit_index].subtree_size <= local.first_use_index && local.first_use_index <= local.limit_index;
+                        const char *reason = limit_is_use ? "uses it" : "may change what it's calculated from";
+                        if (skipped_token_index != 0) reason = "names it, in `#if` code this build skips";
+                        int column = 0;
+                        int line = cparse_location_line(parser.lexer, limit_location, &column);
+                        cparse_Location report_location = cparse_token_use_location(&parser, local_token_index);
+                        build_report(lane->reports, parser.lexer, report_location, "declare `%S` lower. Line %d is the first that %s\n", name, line, reason);
+                    }
+                }
+            }
+            for (u32 i = 1; i < local_count; i += 1) local_index_from_symbol_index[symbols.symbol_or_type_index_from_node_index[locals[i].declarator_index]] = 0;
+
+            if (function_invalidates) {
+                Build_Pointers pointers = {
+                    .arena = scratch.arena,
+                    .reports = lane->reports,
+                    .parser = &parser,
+                    .invalidations = invalidations,
+                    .invalidation_count = invalidation_count,
+                    .node_indices = arena_make(scratch.arena, BUILD_POINTER_COUNT_MAX, u32),
+                    .symbol_bits = arena_make(scratch.arena, BUILD_POINTER_COUNT_MAX, u64),
+                    .is_known_from_symbol_index = arena_make(scratch.arena, symbols.symbol_capacity, bool),
+                    .is_static_from_symbol_index = arena_make(scratch.arena, symbols.symbol_capacity, bool),
+                    .can_point_to_local_from_symbol_index = arena_make(scratch.arena, symbols.symbol_capacity, bool),
+                    .can_point_elsewhere_from_symbol_index = arena_make(scratch.arena, symbols.symbol_capacity, bool),
+                    .adds_origins_from_node_index = arena_make(scratch.arena, node_index + 1, bool),
+                    .flow.pointers = arena_make(scratch.arena, BUILD_POINTER_COUNT_MAX, Build_Pointer),
+                };
+                for (u32 i = first_node_index; i < node_index; i += 1) if (cparse_node_kind(nodes[i]) == cparse_Node_CALL) {
+                    bool owner_stays = false;
+                    u32 invalidated_node_index = build_pointer_invalidated_node(&pointers, i, &owner_stays);
+                    u32 origin_index = invalidated_node_index != 0 ? build_pointer_add(&pointers, invalidated_node_index) : 0;
+                    ensure(origin_index < BUILD_POINTER_ORIGIN_COUNT_MAX);
+                    if (owner_stays) pointers.owner_origins |= (u64)1 << origin_index;
+                }
+
+                for (u32 i = first_node_index; pointers.count > 0 && i < node_index; i += 1) if (cparse_node_kind(nodes[i]) == cparse_Node_DECLARATION) {
+                    bool is_static = false;
+                    u32 child_count_max = nodes[i].subtree_size - 1;
+                    for (u32 child_number = 0, child_index = i; child_number < child_count_max && cparse_node_child_previous(nodes, i, &child_index); child_number += 1) {
+                        bool is_static_word = cparse_node_is(&parser, child_index, cparse_Node_SPECIFIER, cparse_Token_STATIC);
+                        is_static = is_static || is_static_word;
+                    }
+                    for (u32 child_number = 0, child_index = i; child_number < child_count_max && is_static && cparse_node_child_previous(nodes, i, &child_index); child_number += 1) {
+                        if (cparse_node_kind(nodes[child_index]) == cparse_Node_DECLARATOR) pointers.is_static_from_symbol_index[symbols.symbol_or_type_index_from_node_index[child_index]] = true;
+                    }
+                }
+
+                enum { ORIGIN_COUNT_MAX = 64 };
+                bool origins_change = pointers.count > 0;
+                for (u64 round = 0; origins_change && round < (u64)parsed_node_count * ORIGIN_COUNT_MAX; round += 1) {
+                    origins_change = false;
+                    for (u32 i = first_node_index; i < node_index; i += 1) {
+                        cparse_Node_Kind part_kind = cparse_node_kind(nodes[i]);
+                        bool is_assignment = cparse_node_is(&parser, i, cparse_Node_INFIX, '=');
+                        u32 value_index = i - 1;
+                        u32 set_index = is_assignment ? value_index - nodes[value_index].subtree_size : 0;
+                        if (part_kind == cparse_Node_DECLARATOR && cparse_node_kind(nodes[i + 1]) != cparse_Node_INITIALIZER) {
+                            value_index = i + 1;
+                            while (value_index < node_index && cparse_node_kind(nodes[value_index]) != cparse_Node_INITIALIZER && value_index - nodes[value_index].subtree_size >= i) value_index += 1;
+                            bool has_value = cparse_node_kind(nodes[value_index]) == cparse_Node_INITIALIZER && value_index - nodes[value_index].subtree_size == i;
+                            set_index = has_value ? i : 0;
+                        }
+                        cparse_Node_Kind set_kind = cparse_node_kind(nodes[set_index]);
+                        bool sets_variable = set_kind == cparse_Node_NAME || set_kind == cparse_Node_DECLARATOR;
+                        if (set_index != 0 && sets_variable) {
+                            u32 pointed_to_index = value_index;
+                            bool is_wrapper = true;
+                            for (u32 inner_index = value_index; inner_index > 0 && is_wrapper; inner_index -= 1) {
+                                is_wrapper = cparse_node_kind(nodes[inner_index]) == cparse_Node_CAST || cparse_node_kind(nodes[inner_index]) == cparse_Node_INITIALIZER;
+                                pointed_to_index = inner_index;
+                            }
+                            cparse_Node_Kind pointed_to_kind = cparse_node_kind(nodes[pointed_to_index]);
+                            bool takes_address = cparse_node_is(&parser, pointed_to_index, cparse_Node_PREFIX, '&');
+                            bool is_place = takes_address || pointed_to_kind == cparse_Node_NAME || pointed_to_kind == cparse_Node_INDEX || pointed_to_kind == cparse_Node_MEMBER;
+                            bool is_array = is_place && !takes_address && cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, pointed_to_index))) == cparse_Node_ARRAY;
+                            bool makes_pointer = takes_address || is_array;
+                            bool is_local = makes_pointer && !build_pointer_outlives_function(&pointers, pointed_to_index - takes_address);
+                            u32 set_symbol_index = symbols.symbol_or_type_index_from_node_index[set_index];
+                            if (is_local) pointers.can_point_to_local_from_symbol_index[set_symbol_index] = true;
+                            else if (pointed_to_kind != cparse_Node_LITERAL) pointers.can_point_elsewhere_from_symbol_index[set_symbol_index] = true;
+                        }
+                        bool set_is_place = set_kind == cparse_Node_DECLARATOR || build_node_is_place(&parser, set_index);
+                        bool can_be_known = set_index != 0 && set_is_place;
+                        u64 origins = can_be_known ? build_pointer_origins(&pointers, value_index) : 0;
+                        if (origins != 0) {
+                            Build_Pointer *pointer = &pointers.flow.pointers[build_pointer_add(&pointers, set_index)];
+                            origins_change = origins_change || (origins & ~pointer->origins) != 0;
+                            pointer->origins |= origins;
+                        }
+                    }
+                }
+
+                u32 pointer_count = pointers.count;
+                for (u32 i = 0; i < pointer_count; i += 1) pointers.flow.pointers[i] = (Build_Pointer){0};
+                if (pointers.count > 0) {
+                    pointers.found_from_node_index = arena_make(scratch.arena, node_index + 1, u16);
+                    pointers.known_count_before_node_index = arena_make(scratch.arena, node_index + 1, u32);
+                    for (u32 i = first_node_index; i < node_index; i += 1) {
+                        cparse_Node_Kind part_kind = cparse_node_kind(nodes[i]);
+                        bool is_symbol = part_kind == cparse_Node_NAME || part_kind == cparse_Node_DECLARATOR;
+                        bool is_known = is_symbol && pointers.is_known_from_symbol_index[symbols.symbol_or_type_index_from_node_index[i]];
+                        is_known = is_known || part_kind == cparse_Node_BREAK || part_kind == cparse_Node_CASE || part_kind == cparse_Node_CONTINUE;
+                        is_known = is_known || part_kind == cparse_Node_DEFAULT || part_kind == cparse_Node_RETURN;
+                        pointers.known_count_before_node_index[i + 1] = pointers.known_count_before_node_index[i] + is_known;
+                    }
+                }
+
+                if (pointers.count > 0) {
+                    u32 *children_of_all = arena_make(pointers.arena, node_index, u32);
+                    u32 *first_child_positions = arena_make(pointers.arena, node_index + 1, u32);
+                    u32 *level_depths = arena_make(pointers.arena, node_index, u32);
+                    u32 *flow_depths = arena_make(pointers.arena, node_index, u32);
+                    u32 child_position = node_index;
+                    first_child_positions[node_index] = child_position;
+                    u32 level_capacity = 1;
+                    for (u32 i = node_index; i > first_node_index;) {
+                        i -= 1;
+                        u32 flow_depth = flow_depths[i];
+                        switch (cparse_node_kind(nodes[i])) {
+                            case cparse_Node_DO: case cparse_Node_FOR: case cparse_Node_WHILE: flow_depth += 3; break;
+                            case cparse_Node_IF: case cparse_Node_SWITCH: case cparse_Node_TERNARY: flow_depth += 2; break;
+                            case cparse_Node_INFIX: flow_depth += 1; break;
+                            default: break;
+                        }
+                        level_capacity = MAX(level_capacity, level_depths[i] + 1);
+                        pointers.flow_capacity = MAX(pointers.flow_capacity, flow_depth);
+                        u32 child_count_max = nodes[i].subtree_size - 1;
+                        for (u32 child_number = 0, child_index = i; child_number < child_count_max && cparse_node_child_previous(nodes, i, &child_index); child_number += 1) {
+                            child_position -= 1;
+                            children_of_all[child_position] = child_index;
+                            level_depths[child_index] = level_depths[i] + 1;
+                            flow_depths[child_index] = flow_depth;
+                        }
+                        first_child_positions[i] = child_position;
+                    }
+
+                    pointers.flow_capacity += 2;
+                    pointers.saved_pointers = arena_make_(scratch.arena, (size_t)pointers.flow_capacity * pointers.count, sizeof(Build_Pointer), false);
+                    pointers.flow_at_break = build_pointer_flow_copy(&pointers);
+                    pointers.flow_at_switch = build_pointer_flow_copy(&pointers);
+
+                    enum { STEP_COUNT_MAX = 1 << 30 };
+                    Build_Level *levels = arena_make(pointers.arena, level_capacity, Build_Level);
+                    u32 level_count = 0;
+                    u32 next_index = node_index - 1;
+                    bool following = true;
+                    for (u32 step_number = 0; following && step_number < STEP_COUNT_MAX; step_number += 1) {
+                        bool has_known = next_index != 0 && pointers.known_count_before_node_index[next_index + 1] > pointers.known_count_before_node_index[next_index + 1 - nodes[next_index].subtree_size];
+                        cparse_Node_Kind next_kind = cparse_node_kind(nodes[next_index]);
+                        bool is_switch_body = level_count > 0 && cparse_node_kind(nodes[levels[level_count - 1].node_index]) == cparse_Node_SWITCH;
+                        bool is_reachable = !pointers.flow.is_unreachable || is_switch_body || next_kind == cparse_Node_CASE || next_kind == cparse_Node_DEFAULT;
+                        bool enters = has_known && is_reachable;
+                        if (enters) {
+                            ensure(level_count < level_capacity);
+                            levels[level_count] = (Build_Level){ .node_index = next_index, .flow_count_before = pointers.flow_count };
+                            level_count += 1;
+                        }
+
+                        following = level_count > 0;
+                        if (following) {
+                            Build_Level *level = &levels[level_count - 1];
+                            u32 followed_index = level->node_index;
+                            cparse_Node followed = nodes[followed_index];
+                            u32 followed_token_index = cparse_node_token_index(followed);
+                            cparse_Token_Kind followed_token_kind = cparse_token_kind(lexed.tokens[followed_token_index]);
+                            u32 child_count = first_child_positions[followed_index + 1] - first_child_positions[followed_index];
+                            const u32 *children = &children_of_all[first_child_positions[followed_index]];
+                            Build_Pointer *states = pointers.flow.pointers;
+                            u32 step = level->step;
+                            level->step += 1;
+                            next_index = 0;
+
+                            if (step == 0) {
+                                u32 pointer_index = build_pointer_find(&pointers, followed_index);
+                                u32 invalid_token_index = pointer_index < pointers.count ? states[pointer_index].invalid_token_index : 0;
+                                for (u32 i = 0; i < pointers.report_count; i += 1) if (pointers.reported_token_indices[i] == followed_token_index) invalid_token_index = 0;
+                                if (invalid_token_index != 0 && pointers.report_count < BUILD_POINTER_REPORT_COUNT_MAX) {
+                                    pointers.reported_token_indices[pointers.report_count] = followed_token_index;
+                                    pointers.report_count += 1;
+
+                                    int column = 0;
+                                    int line = cparse_location_line(parser.lexer, cparse_token_use_location(&parser, invalid_token_index), &column);
+                                    String function = base_string_from_cparse_string(cparse_token_string_at(&parser, invalid_token_index - 1));
+                                    while (function.count > 1 && function.data[function.count - 1] == '_') function.count -= 1;
+                                    cparse_Location report_location = cparse_token_use_location(&parser, followed_token_index);
+                                    String name = base_string_from_cparse_string(cparse_token_string_at(&parser, followed_token_index));
+                                    build_report(lane->reports, parser.lexer, report_location, "`%S` may be invalid here, because of `%S` on line %d. Set it again after that call\n", name, function, line);
+                                }
+                            }
+
+                            cparse_Node_Kind followed_kind = cparse_node_kind(followed);
+                            bool is_done = false;
+                            switch (followed_kind) {
+                                case cparse_Node_NAME: case cparse_Node_INDEX: case cparse_Node_MEMBER: {
+                                    if (step == 0) {
+                                        u32 object_index = followed_index;
+                                        bool reads_plain_member = followed_kind == cparse_Node_MEMBER && !cparse_type_has_pointer(&symbols, cparse_node_type_index(&parser, followed_index));
+                                        while (object_index > 0 && reads_plain_member && cparse_node_kind(nodes[object_index]) == cparse_Node_MEMBER) {
+                                            object_index -= 1;
+                                            u32 object_type_index = cparse_type_skip(&symbols.types, cparse_node_type_index(&parser, object_index), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                            reads_plain_member = cparse_type_kind(symbols.types.types[object_type_index]) != cparse_Node_POINTER;
+                                        }
+                                        u32 owner_index = followed_kind == cparse_Node_MEMBER ? build_pointer_find(&pointers, followed_index - 1) : pointers.count;
+                                        bool has_replaced = owner_index < pointers.count && states[owner_index].replaced_fields != 0;
+                                        bool is_replaced = has_replaced && !!(states[owner_index].replaced_fields & build_pointer_field_bit(&parser, followed_index));
+                                        bool reads_named_member = reads_plain_member && cparse_node_kind(nodes[object_index]) == cparse_Node_NAME;
+                                        level->follows_children = !is_replaced && !reads_named_member;
+                                    }
+                                    is_done = !level->follows_children || step == child_count;
+                                    if (!is_done) next_index = children[step];
+                                } break;
+                                case cparse_Node_BREAK: case cparse_Node_CONTINUE: {
+                                    build_pointer_flow_join(&pointers, &pointers.flow_at_break, pointers.flow);
+                                    pointers.flow.is_unreachable = true;
+                                    is_done = true;
+                                } break;
+                                case cparse_Node_CALL: {
+                                    is_done = step == child_count;
+                                    if (!is_done) next_index = children[step];
+                                    else {
+                                        for (u32 i = 1; i < child_count; i += 1) {
+                                            bool takes_address = cparse_node_is(&parser, children[i], cparse_Node_PREFIX, '&');
+                                            cparse_Node_Kind argument_kind = cparse_node_kind(nodes[children[i]]);
+                                            bool is_place = argument_kind == cparse_Node_NAME || argument_kind == cparse_Node_INDEX || argument_kind == cparse_Node_MEMBER;
+                                            bool is_array = is_place && cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, children[i]))) == cparse_Node_ARRAY;
+                                            bool can_be_set = takes_address || is_array;
+                                            for (u32 path = 0; can_be_set && path < pointer_count; path += 1) {
+                                                if (states[path].outliving_invalid_token_index != 0 && build_pointer_is_inside(&parser, pointers.node_indices[path], children[i] - takes_address)) {
+                                                    states[path].outliving_invalid_token_index = 0;
+                                                    build_pointer_flow_changed(&pointers);
+                                                }
+                                            }
+                                        }
+
+                                        bool owner_stays = false;
+                                        u32 invalidated_node_index = build_pointer_invalidated_node(&pointers, followed_index, &owner_stays);
+                                        u32 origin_index = invalidated_node_index != 0 ? build_pointer_find(&pointers, invalidated_node_index) : pointers.count;
+                                        if (origin_index < pointers.count) {
+                                            build_pointer_flow_changed(&pointers);
+                                            u64 origin = (u64)1 << origin_index;
+                                            for (u32 i = 0; i < pointer_count; i += 1) {
+                                                if (!!(states[i].origins & origin)) states[i].invalid_token_index = followed_token_index;
+                                                if (!!(states[i].outliving_origins & origin)) states[i].outliving_invalid_token_index = followed_token_index;
+                                                if (!!(states[i].outliving_owner_origins & origin)) states[i].outliving_invalid_token_index = 0;
+                                                states[i].origins &= ~origin;
+                                                states[i].outliving_origins &= ~origin;
+                                            }
+                                            if (!owner_stays) {
+                                                states[origin_index].invalid_token_index = followed_token_index;
+                                                if (build_pointer_outlives_function(&pointers, invalidated_node_index)) {
+                                                    u32 base_index = build_pointer_base(&parser, invalidated_node_index);
+                                                    states[origin_index].outliving_owner_origins = base_index != 0 ? build_pointer_origins(&pointers, base_index) : 0;
+                                                    states[origin_index].outliving_invalid_token_index = followed_token_index;
+                                                }
+                                            }
+                                        }
+                                    }
+                                } break;
+                                case cparse_Node_CASE: case cparse_Node_DEFAULT: {
+                                    build_pointer_flow_join(&pointers, &pointers.flow, pointers.flow_at_switch);
+                                    if (followed_kind == cparse_Node_DEFAULT) pointers.switch_has_default = true;
+                                    is_done = true;
+                                } break;
+                                case cparse_Node_DECLARATION: {
+                                    bool has_value = step < child_count && cparse_node_kind(nodes[children[step]]) == cparse_Node_INITIALIZER;
+                                    bool sets_previous = step > 0 && cparse_node_kind(nodes[children[step - 1]]) == cparse_Node_DECLARATOR;
+                                    if (sets_previous && has_value) next_index = children[step];
+                                    if (sets_previous && !has_value) build_pointer_assign(&pointers, children[step - 1], 0);
+                                    bool sets_to_value = step > 1 && cparse_node_kind(nodes[children[step - 1]]) == cparse_Node_INITIALIZER;
+                                    if (sets_to_value) build_pointer_assign(&pointers, children[step - 2], build_pointer_origins(&pointers, children[step - 1]));
+                                    is_done = step == child_count;
+                                } break;
+                                case cparse_Node_DO: case cparse_Node_FOR: case cparse_Node_WHILE: {
+                                    enum { DO_BODY = 1, DO_CONDITION = 3, FOR_START = 1, FOR_CONDITION = 3, FOR_STEP = 5, FOR_BODY = 7, WHILE_CONDITION = 1, WHILE_BODY = 3 };
+                                    enum { START = 0, END, OUTER_BREAK };
+                                    enum { STEP_FIRST = 0, STEP_ENTER, STEP_LOOP, STEP_SECOND, STEP_THIRD, STEP_REPEAT };
+                                    bool is_do = followed_kind == cparse_Node_DO;
+                                    bool is_for = followed_kind == cparse_Node_FOR;
+                                    switch (step) {
+                                        case STEP_FIRST: if (is_for) next_index = children[FOR_START]; break;
+                                        case STEP_ENTER: {
+                                            level->flows[OUTER_BREAK] = pointers.flow_at_break;
+                                            pointers.flow_at_break = build_pointer_flow_copy(&pointers);
+                                            pointers.flow_at_break.is_unreachable = true;
+                                        } break;
+                                        case STEP_LOOP: {
+                                            level->flows[START] = build_pointer_flow_copy(&pointers);
+                                            u32 condition = is_for ? FOR_CONDITION : WHILE_CONDITION;
+                                            next_index = children[is_do ? (u32)DO_BODY : condition];
+                                        } break;
+                                        case STEP_SECOND: {
+                                            if (!is_do) level->flows[END] = build_pointer_flow_copy(&pointers);
+                                            u32 body = is_for ? FOR_BODY : WHILE_BODY;
+                                            next_index = children[is_do ? (u32)DO_CONDITION : body];
+                                        } break;
+                                        case STEP_THIRD: {
+                                            if (is_do) level->flows[END] = build_pointer_flow_copy(&pointers);
+                                            if (is_for) next_index = children[FOR_STEP];
+                                        } break;
+                                        default: {
+                                            build_pointer_flow_join(&pointers, &pointers.flow, level->flows[START]);
+                                            bool changes = false;
+                                            for (u32 i = 0; i < pointers.count && level->flows[START].version != pointers.flow.version; i += 1) {
+                                                Build_Pointer before = level->flows[START].pointers[i];
+                                                Build_Pointer after = states[i];
+                                                changes = changes || before.origins != after.origins || before.invalid_token_index != after.invalid_token_index;
+                                                changes = changes || before.outliving_origins != after.outliving_origins || before.outliving_owner_origins != after.outliving_owner_origins;
+                                                changes = changes || before.replaced_fields != after.replaced_fields;
+                                                changes = changes || before.outliving_invalid_token_index != after.outliving_invalid_token_index;
+                                            }
+                                            if (changes) {
+                                                level->step = STEP_LOOP;
+                                                pointers.flow_count = level->flow_count_before + 1;
+                                            }
+                                            else {
+                                                build_pointer_flow_join(&pointers, &level->flows[END], pointers.flow_at_break);
+                                                memcpy(states, level->flows[END].pointers, pointers.count * sizeof(Build_Pointer));
+                                                pointers.flow.version = level->flows[END].version;
+                                                pointers.flow.is_unreachable = level->flows[END].is_unreachable;
+                                                pointers.flow_at_break = level->flows[OUTER_BREAK];
+                                                is_done = true;
+                                            }
+                                        } break;
+                                    }
+                                } break;
+                                case cparse_Node_IF: case cparse_Node_TERNARY: {
+                                    enum { CONDITION = 0, THEN = 2, ELSE = 4 };
+                                    enum { FLOW_OF_ELSE = 0, FLOW_OF_THEN };
+                                    enum { STEP_CONDITION = 0, STEP_THEN, STEP_ELSE };
+                                    switch (step) {
+                                        case STEP_CONDITION: next_index = children[CONDITION]; break;
+                                        case STEP_THEN: {
+                                            level->flows[FLOW_OF_ELSE] = build_pointer_flow_copy(&pointers);
+                                            next_index = children[THEN];
+                                        } break;
+                                        case STEP_ELSE: {
+                                            level->flows[FLOW_OF_THEN] = build_pointer_flow_copy(&pointers);
+                                            memcpy(states, level->flows[FLOW_OF_ELSE].pointers, pointers.count * sizeof(Build_Pointer));
+                                            pointers.flow.version = level->flows[FLOW_OF_ELSE].version;
+                                            pointers.flow.is_unreachable = level->flows[FLOW_OF_ELSE].is_unreachable;
+                                            if (child_count > ELSE) next_index = children[ELSE];
+                                        } break;
+                                        default: {
+                                            build_pointer_flow_join(&pointers, &pointers.flow, level->flows[FLOW_OF_THEN]);
+                                            is_done = true;
+                                        } break;
+                                    }
+                                } break;
+                                case cparse_Node_INFIX: {
+                                    enum { LEFT = 0, RIGHT = 1, SHORT_CIRCUIT_RIGHT = 2 };
+                                    enum { FLOW_AFTER_LEFT = 0 };
+                                    bool is_short_circuit = followed_token_kind == cparse_Token_AND || followed_token_kind == cparse_Token_OR;
+                                    if (is_short_circuit) {
+                                        enum { STEP_LEFT = 0, STEP_RIGHT };
+                                        is_done = step > STEP_RIGHT;
+                                        if (step == STEP_LEFT) next_index = children[LEFT];
+                                        if (step == STEP_RIGHT) {
+                                            level->flows[FLOW_AFTER_LEFT] = build_pointer_flow_copy(&pointers);
+                                            next_index = children[SHORT_CIRCUIT_RIGHT];
+                                        }
+                                        if (is_done) build_pointer_flow_join(&pointers, &pointers.flow, level->flows[FLOW_AFTER_LEFT]);
+                                    } else if (followed_token_kind == '=') {
+                                        u32 left_index = children[LEFT];
+                                        u32 object_index = left_index;
+                                        bool object_is_pointer = false;
+                                        while (object_index > 0 && cparse_node_kind(nodes[object_index]) == cparse_Node_MEMBER && !object_is_pointer) {
+                                            object_index -= 1;
+                                            u32 object_type_index = cparse_type_skip(&symbols.types, cparse_node_type_index(&parser, object_index), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                            object_is_pointer = cparse_type_kind(symbols.types.types[object_type_index]) == cparse_Node_POINTER;
+                                        }
+                                        bool sets_field_of_variable = !object_is_pointer && cparse_node_kind(nodes[object_index]) == cparse_Node_NAME;
+                                        bool is_known = build_pointer_find(&pointers, left_index) < pointers.count;
+                                        cparse_Node_Kind left_kind = cparse_node_kind(nodes[left_index]);
+                                        bool is_index = left_kind == cparse_Node_INDEX;
+                                        if (is_index && is_known) object_index = left_index - 1 - nodes[left_index - 1].subtree_size;
+                                        if (left_kind == cparse_Node_PREFIX && is_known) object_index = left_index - 1;
+                                        enum { STEP_RIGHT = 0, STEP_LEFT_INDEX, STEP_LEFT_OBJECT };
+                                        switch (step) {
+                                            case STEP_RIGHT: next_index = children[RIGHT]; break;
+                                            case STEP_LEFT_INDEX: if (is_index && is_known) next_index = left_index - 1; break;
+                                            case STEP_LEFT_OBJECT: if (!sets_field_of_variable) next_index = object_index; break;
+                                            default: {
+                                                build_pointer_assign(&pointers, left_index, build_pointer_origins(&pointers, children[RIGHT]));
+                                                is_done = true;
+                                            } break;
+                                        }
+                                    } else {
+                                        is_done = step == child_count;
+                                        if (!is_done) next_index = children[step];
+                                    }
+                                } break;
+                                case cparse_Node_PREFIX: {
+                                    if (step == 0) {
+                                        u32 inner_index = followed_index - 1;
+                                        bool takes_address = followed_token_kind == '&';
+                                        u32 address_index = takes_address ? build_pointer_find(&pointers, inner_index) : pointers.count;
+                                        if (address_index < pointers.count) {
+                                            states[address_index].invalid_token_index = 0;
+                                            build_pointer_flow_changed(&pointers);
+                                        }
+                                        level->follows_children = followed_token_kind != cparse_Token_SIZEOF && followed_token_kind != cparse_Token_ALIGNOF;
+                                    }
+                                    is_done = !level->follows_children || step == child_count;
+                                    if (!is_done) next_index = children[step];
+                                } break;
+                                case cparse_Node_RETURN: {
+                                    is_done = step == child_count;
+                                    if (!is_done) next_index = children[step];
+                                    else {
+                                        build_pointers_check_outliving(&pointers);
+                                        pointers.flow.is_unreachable = true;
+                                    }
+                                } break;
+                                case cparse_Node_SWITCH: {
+                                    enum { VALUE = 0, BODY = 2 };
+                                    enum { OUTER_BREAK = 0, OUTER_SWITCH };
+                                    enum { STEP_VALUE = 0, STEP_BODY };
+                                    switch (step) {
+                                        case STEP_VALUE: next_index = children[VALUE]; break;
+                                        case STEP_BODY: {
+                                            level->flows[OUTER_BREAK] = pointers.flow_at_break;
+                                            level->flows[OUTER_SWITCH] = pointers.flow_at_switch;
+                                            level->outer_switch_has_default = pointers.switch_has_default;
+                                            pointers.flow_at_switch = build_pointer_flow_copy(&pointers);
+                                            pointers.flow_at_break = build_pointer_flow_copy(&pointers);
+                                            pointers.flow_at_break.is_unreachable = true;
+                                            pointers.flow.is_unreachable = true;
+                                            pointers.switch_has_default = false;
+                                            next_index = children[BODY];
+                                        } break;
+                                        default: {
+                                            build_pointer_flow_join(&pointers, &pointers.flow, pointers.flow_at_break);
+                                            if (!pointers.switch_has_default) build_pointer_flow_join(&pointers, &pointers.flow, pointers.flow_at_switch);
+                                            pointers.flow_at_break = level->flows[OUTER_BREAK];
+                                            pointers.flow_at_switch = level->flows[OUTER_SWITCH];
+                                            pointers.switch_has_default = level->outer_switch_has_default;
+                                            is_done = true;
+                                        } break;
+                                    }
+                                } break;
+                                default: {
+                                    is_done = step == child_count;
+                                    if (!is_done) next_index = children[step];
+                                } break;
+                            }
+
+                            if (is_done) {
+                                bool changes_left = false;
+                                if (followed_kind == cparse_Node_INFIX) switch (followed_token_kind) {
+                                    case cparse_Token_BIT_AND_ASSIGN: case cparse_Token_BIT_OR_ASSIGN: case cparse_Token_DIVIDE_ASSIGN: case cparse_Token_LEFT_SHIFT_ASSIGN:
+                                    case cparse_Token_MINUS_ASSIGN: case cparse_Token_MODULO_ASSIGN: case cparse_Token_MULTIPLY_ASSIGN: case cparse_Token_PLUS_ASSIGN:
+                                    case cparse_Token_RIGHT_SHIFT_ASSIGN: case cparse_Token_XOR_ASSIGN: changes_left = true; break;
+                                    default: break;
+                                }
+                                bool is_prefix_or_postfix = followed_kind == cparse_Node_PREFIX || followed_kind == cparse_Node_POSTFIX;
+                                bool steps_by_one = followed_token_kind == cparse_Token_PLUS_PLUS || followed_token_kind == cparse_Token_MINUS_MINUS;
+                                bool changes_number = is_prefix_or_postfix && steps_by_one;
+                                if (changes_number || changes_left) {
+                                    u32 changed_index = children[0];
+                                    build_pointer_assign(&pointers, changed_index, build_pointer_origins(&pointers, changed_index));
+                                }
+                                pointers.flow_count = level->flow_count_before;
+                                level_count -= 1;
+                            }
+                        }
+                    }
+                    ensure(!following);
+                }
+                // TODO(felix): Try disallowing functions from keeping a pointer they were given, unless the parameter has META(kept).
+                build_pointers_check_outliving(&pointers);
+            }
+            scratch_end(scratch);
+        }
+
+        parser.node_count = 0;
+    }
+
+    lane->marks = marks;
+    lane->mark_count = mark_count;
+    return thread_entry_finish(thread);
+}
+
+typedef struct {
+    u32 identifier_index;
+    u32 symbol_index;
+    u32 user_identifier_index;
+    u32 use_count;
+    bool is_variable;
+    bool calls_itself;
+    bool must_stay;
+    bool may_move;
+} Build_Global;
+
+enum { BUILD_TEXT_PATH_COUNT_MAX = 4096, BUILD_TEXT_EVENT_KIND_SHIFT = 30 };
+
+typedef enum {
+    Build_Text_Event_NAME_OUTSIDE_BRACES = 0,
+    Build_Text_Event_UNPARSED_USE,
+    Build_Text_Event_MACRO_USE,
+    Build_Text_Event_USER_END,
+} Build_Text_Event;
+
+typedef struct {
+    const cparse_Lexer *lexer;
+    const String *source_files;
+    u64 source_file_count;
+    const u8 *const *was_parsed_bits_from_file_index;
+    const char **paths;
+    u32 **events_from_path_index;
+    u32 *event_count_from_path_index;
+    u32 path_count;
+    volatile u32 path_count_taken;
+} Build_Text_Rules;
+
+typedef struct {
+    Build_Text_Rules *rules;
+    Arena *arena;
+    Build_Reports *reports;
+    Thread thread;
+    bool is_on_thread;
+    bool depth_ok;
+} Build_Text_Rules_Lane;
+
+static Thread_Result build_text_rules_check(void *thread) {
+    Build_Text_Rules_Lane *lane = thread_entry_start(thread);
+    Build_Text_Rules *rules = lane->rules;
+    u32 *macro_with_parameter_from_identifier_index = arena_make(lane->arena, rules->lexer->identifier_capacity, u32);
+
+    typedef struct {
+        u32 indentation;
+        bool holds_statements;
+    } Text_Brace;
+
+    typedef struct {
+        int brace_depth;
+        int parenthesis_depth;
+        u32 indentation;
+        bool is_in_function;
+        bool must_have_scopes;
+        bool scope_was_opened;
+        bool scope_was_closed;
+        bool was_reported;
+    } Text_If;
+
+    enum { TEXT_DEPTH_MAX = 256 };
+    Text_Brace *braces = arena_make(lane->arena, TEXT_DEPTH_MAX, Text_Brace);
+    Text_If *ifs = arena_make(lane->arena, TEXT_DEPTH_MAX, Text_If);
+    bool *parenthesis_follows_name = arena_make(lane->arena, TEXT_DEPTH_MAX, bool);
+
+    bool depth_ok = true;
+    u32 macro_count = 0;
+    u32 path_count = rules->path_count;
+    u32 path_index = atomic_add_u32(&rules->path_count_taken, 1);
+    for (u32 round = 0; round < path_count && path_index < path_count; round += 1) {
+        lane->reports->order = path_index;
+        const char *path = rules->paths[path_index];
+
+        bool read_ok = false;
+        String text = os_read_entire_file(lane->arena, path, &read_ok);
+
+        u64 parsed_file_index = 0;
+        while (parsed_file_index < rules->source_file_count && !string_equals(rules->source_files[parsed_file_index], text)) parsed_file_index += 1;
+        const u8 *was_parsed_bits = rules->was_parsed_bits_from_file_index[parsed_file_index];
+
+        cparse_Lexer text_lexer = cparse_init(cparse_string_from_base_string(string_from_cstring(path)), cparse_string_from_base_string(text), 0, 0, 0);
+        int brace_depth = 0;
+        int parenthesis_depth = 0;
+        int if_depth = 0;
+        bool previous_is_name = false;
+        bool previous_is_else_or_do = false;
+        cparse_Token_Kind previous_kind = 0;
+        u32 *events = 0;
+        u64 event_count = 0;
+        u64 event_capacity = 0;
+        for (u64 token_number = 0; token_number <= text.count && read_ok && depth_ok && cparse_lex(&text_lexer); token_number += 1) {
+            u32 line_indentation = 0;
+            cparse_Token_Kind kind = cparse_token_kind(text_lexer.token);
+            bool is_directive = cparse_Token_ERROR < kind && kind <= cparse_Token__DIRECTIVE_LAST;
+            cparse_Location location = { .buffer_index = 0, .byte_index = cparse_token_byte_index(text_lexer.token) };
+            if (is_directive || kind == '{') {
+                u64 line_start = location.byte_index;
+                while (line_start > 0 && text.data[line_start - 1] != '\n') line_start -= 1;
+                while (line_start + line_indentation < text.count && text.data[line_start + line_indentation] == ' ') line_indentation += 1;
+            }
+
+            Text_If *innermost_if = &ifs[if_depth];
+            bool is_next_branch = kind == cparse_Token_ELIF || kind == cparse_Token_ELSE;
+            bool continues_if = if_depth > 0 && is_next_branch;
+            bool closes_if = if_depth > 0 && kind == cparse_Token_ENDIF;
+            if (continues_if || closes_if) {
+                if (continues_if) brace_depth = innermost_if->brace_depth;
+                if (continues_if) parenthesis_depth = innermost_if->parenthesis_depth;
+                innermost_if->scope_was_opened = false;
+                innermost_if->scope_was_closed = false;
+            }
+
+            enum { INDENTATION_STEP = 4 };
+            u32 indentation = braces[brace_depth].indentation + INDENTATION_STEP;
+            bool is_right_inside_if = if_depth > 0 && !continues_if && !closes_if && brace_depth == innermost_if->brace_depth;
+            bool is_outside_scope_in_branch = is_right_inside_if && !innermost_if->scope_was_opened;
+            if (is_outside_scope_in_branch) indentation += INDENTATION_STEP;
+            bool is_in_function = brace_depth > 0 && braces[1].holds_statements;
+            if (continues_if || closes_if) {
+                is_in_function = innermost_if->is_in_function;
+                indentation = innermost_if->indentation;
+            }
+            if (is_directive && is_in_function && line_indentation != indentation) {
+                build_report(lane->reports, &text_lexer, location, "this directive is indented by %u spaces, but the code around it by %u. Indent it like the code\n", line_indentation, indentation);
+            }
+
+            bool opens_if = kind == cparse_Token_IF || kind == cparse_Token_IFDEF || kind == cparse_Token_IFNDEF;
+            bool is_code = !is_directive || opens_if;
+            bool is_code_in_branch = is_right_inside_if && is_code;
+            bool opens_scope = kind == '{' && previous_kind <= cparse_Token__DIRECTIVE_LAST;
+            bool is_unscoped = !opens_scope || innermost_if->scope_was_closed;
+            bool is_outside_scope = is_code_in_branch && innermost_if->must_have_scopes && is_unscoped;
+            if (is_outside_scope && !innermost_if->was_reported) {
+                innermost_if->was_reported = true;
+                build_report(lane->reports, &text_lexer, location, "put the code of this preprocessor branch in `{ }`\n");
+            }
+            if (is_code_in_branch) innermost_if->scope_was_opened = true;
+
+            if (opens_if) {
+                if_depth += 1;
+                ifs[if_depth] = (Text_If){
+                    .brace_depth = brace_depth,
+                    .parenthesis_depth = parenthesis_depth,
+                    .indentation = indentation,
+                    .is_in_function = is_in_function,
+                    .must_have_scopes = is_in_function && braces[brace_depth].holds_statements && parenthesis_depth == 0,
+                };
+            }
+            if_depth -= closes_if;
+
+            if (kind == '(') {
+                parenthesis_depth += 1;
+                parenthesis_follows_name[parenthesis_depth] = previous_is_name;
+            }
+            if (kind == ')' && parenthesis_depth > 0) parenthesis_depth -= 1;
+
+            if (kind == '{') {
+                bool starts_statement = previous_kind <= cparse_Token__DIRECTIVE_LAST || previous_is_else_or_do;
+                starts_statement = starts_statement || previous_kind == '{' || previous_kind == '}' || previous_kind == ';' || previous_kind == ':' || previous_kind == '(';
+                bool is_nested_statement = brace_depth > 0 && braces[brace_depth].holds_statements && starts_statement;
+                brace_depth += 1;
+                bool follows_head = previous_kind == ')' && parenthesis_follows_name[parenthesis_depth + 1];
+                bool holds_statements = follows_head || is_nested_statement;
+                braces[brace_depth] = (Text_Brace){ .indentation = line_indentation, .holds_statements = holds_statements };
+            }
+            if (kind == '}' && brace_depth > 0) {
+                brace_depth -= 1;
+                bool closes_scope = if_depth > 0 && brace_depth == ifs[if_depth].brace_depth;
+                if (closes_scope) ifs[if_depth].scope_was_closed = true;
+            }
+            bool ends_user = kind == '}' && brace_depth == 0;
+            if (ends_user) {
+                events = arena_array_reserve(lane->arena, events, event_count, &event_capacity, event_count + 1);
+                events[event_count] = (u32)Build_Text_Event_USER_END << BUILD_TEXT_EVENT_KIND_SHIFT;
+                event_count += 1;
+            }
+
+            previous_is_else_or_do = false;
+            previous_is_name = false;
+            if (kind == cparse_Token_IDENTIFIER) {
+                cparse_String word = cparse_token_string_current(&text_lexer);
+                previous_is_else_or_do = string_equals(base_string_from_cparse_string(word), S("else")) || string_equals(base_string_from_cparse_string(word), S("do"));
+                previous_is_name = !string_equals(base_string_from_cparse_string(word), S("return"));
+
+                u32 byte_index = cparse_token_byte_index(text_lexer.token);
+                bool was_parsed = was_parsed_bits != 0 && !!(was_parsed_bits[byte_index / 8] & (1u << (byte_index % 8)));
+                bool may_be_counted = brace_depth == 0 || !was_parsed;
+                bool is_field = previous_kind == '.' || previous_kind == cparse_Token_ARROW;
+                bool is_field_in_braces = brace_depth > 0 && is_field;
+                bool makes_event = may_be_counted && !is_field_in_braces;
+                u32 identifier_index = makes_event ? cparse_identifier_index(rules->lexer, word) : 0;
+                if (identifier_index != 0) {
+                    events = arena_array_reserve(lane->arena, events, event_count, &event_capacity, event_count + 1);
+                    Build_Text_Event event = brace_depth > 0 ? Build_Text_Event_UNPARSED_USE : Build_Text_Event_NAME_OUTSIDE_BRACES;
+                    events[event_count] = (u32)event << BUILD_TEXT_EVENT_KIND_SHIFT | identifier_index;
+                    event_count += 1;
+                }
+            }
+            previous_kind = kind;
+            depth_ok = brace_depth < TEXT_DEPTH_MAX - 1 && parenthesis_depth < TEXT_DEPTH_MAX - 1 && if_depth < TEXT_DEPTH_MAX - 1;
+
+            if (kind == cparse_Token_DEFINE) {
+                cparse_String macro = cparse_directive_operand(&text_lexer);
+                cparse_Lexer macro_lexer = cparse_init((cparse_String){0}, macro, 0, 0, 0);
+                macro_count += 1;
+                bool is_in_parameters = macro.start < macro.end && *macro.start == '(';
+                cparse_Token_Kind macro_previous_kind = 0;
+                u64 macro_size = (u64)(macro.end - macro.start);
+                for (u64 macro_token_number = 0; macro_token_number <= macro_size && cparse_lex(&macro_lexer); macro_token_number += 1) {
+                    cparse_Token_Kind macro_kind = cparse_token_kind(macro_lexer.token);
+                    bool is_name = macro_kind == cparse_Token_IDENTIFIER;
+                    u32 identifier_index = is_name ? cparse_identifier_index(rules->lexer, cparse_token_string_current(&macro_lexer)) : 0;
+                    if (is_in_parameters) macro_with_parameter_from_identifier_index[identifier_index] = macro_count;
+                    bool is_field = macro_previous_kind == '.' || macro_previous_kind == cparse_Token_ARROW;
+                    bool is_parameter = macro_with_parameter_from_identifier_index[identifier_index] == macro_count;
+                    bool is_use = identifier_index != 0 && !is_field && !is_parameter;
+                    if (is_use) {
+                        events = arena_array_reserve(lane->arena, events, event_count, &event_capacity, event_count + 1);
+                        events[event_count] = (u32)Build_Text_Event_MACRO_USE << BUILD_TEXT_EVENT_KIND_SHIFT | identifier_index;
+                        event_count += 1;
+                    }
+                    is_in_parameters = is_in_parameters && macro_kind != ')';
+                    macro_previous_kind = macro_kind;
+                }
+            }
+        }
+        rules->events_from_path_index[path_index] = events;
+        rules->event_count_from_path_index[path_index] = (u32)event_count;
+        path_index = atomic_add_u32(&rules->path_count_taken, 1);
+    }
+    lane->depth_ok = depth_ok;
+    return thread_entry_finish(thread);
+}
+
+typedef struct {
+    cparse_Location location;
+    u32 identifier_index;
+} Build_Macro_Definition;
+
+typedef struct {
+    u32 byte_index;
+    int depth_change;
+} Build_Conditional_Edge;
+
+typedef struct {
+    Arena *arena;
+    Build_Lexing *lexing;
+    u8 **was_parsed_bits_from_file_index;
+    Build_Preprocessor_Branch *branches;
+    u32 *first_branch_index_from_buffer_index;
+    Build_Conditional_Edge *edges;
+    u32 *first_edge_index_from_buffer_index;
+    Build_Macro_Definition *definitions;
+    u64 definition_count;
+    u32 *definition_count_from_identifier_index;
+    u32 *switch_definition_count_from_identifier_index;
+    bool *is_read_again_from_buffer_index;
+    u32 branch_count;
+    Build_Text_Rules_Lane *text_rules_lanes;
+    u32 text_rules_lane_count;
+} Build_Source_Scan;
+
+static Thread_Result build_source_scan(void *thread) {
+    Build_Source_Scan *scan = thread_entry_start(thread);
+    Build_Lexing *lexing = scan->lexing;
+    Build_Lexed lexed = build_lexed_wait(lexing, CPARSE_NODE_TOKEN_INDEX_MAX);
+    u64 source_file_count = lexing->source_file_count;
+    const cparse_Lexer *lexer = &lexing->lexer;
+    u32 source_buffer_count = lexing->parse_ok ? lexer->buffer_count : 0;
+
+    u8 **was_parsed_bits_from_file_index = arena_make(scan->arena, (size_t)source_file_count + 1, u8 *);
+    u8 *was_parsed_bits_from_buffer_index[CPARSE_BUFFER_COUNT_MAX] = {0};
+    for (u32 buffer_index = 0; buffer_index < source_buffer_count; buffer_index += 1) {
+        u64 file_index = lexing->rules_apply_from_buffer_index[buffer_index] ? 0 : source_file_count;
+        while (file_index < source_file_count && lexing->source_files[file_index].data != lexer->buffers[buffer_index]) file_index += 1;
+
+        if (file_index < source_file_count) {
+            u8 **was_parsed_bits = &was_parsed_bits_from_file_index[file_index];
+            if (*was_parsed_bits == 0) *was_parsed_bits = arena_make(scan->arena, (size_t)lexing->source_files[file_index].count / 8 + 1, u8);
+            was_parsed_bits_from_buffer_index[buffer_index] = *was_parsed_bits;
+        }
+    }
+
+    for (u64 token_index = 0; token_index < lexed.token_count; token_index += 1) {
+        u8 *was_parsed_bits = was_parsed_bits_from_buffer_index[cparse_token_source_buffer_index(lexed.token_sources[token_index])];
+        if (was_parsed_bits != 0) {
+            u32 byte_index = cparse_token_byte_index(lexed.tokens[token_index]);
+            was_parsed_bits[byte_index / 8] |= (u8)(1u << (byte_index % 8));
+        }
+    }
+
+    if (lexing->parse_ok) {
+        Build_Text_Rules *text_rules = scan->text_rules_lanes[0].rules;
+        text_rules->lexer = lexer;
+        text_rules->source_files = lexing->source_files;
+        text_rules->source_file_count = source_file_count;
+        text_rules->was_parsed_bits_from_file_index = (const u8 *const *)was_parsed_bits_from_file_index;
+        const char **paths = arena_make(scan->arena, BUILD_TEXT_PATH_COUNT_MAX, const char *);
+        u32 path_count = 0;
+        fs_Folder_Iterator it = fs_folder_iterator("src", fs_Folder_Iterator_Flag_RECURSIVE);
+        for (u32 entry_number = 0; entry_number < BUILD_FOLDER_ENTRY_COUNT_MAX && fs_folder_iterate(&it); entry_number += 1) {
+            String path = string_from_cstring(it.info.path);
+            String extension = string_cut_last(path, '.').tail;
+            bool has_checked_extension = string_equals(extension, S("c")) || string_equals(extension, S("h"));
+            bool is_checked_file = !it.info.is_folder && has_checked_extension;
+            for (u64 i = 0; i < path.count; i += 1) is_checked_file = is_checked_file && !string_starts_with(string_range(path, i, path.count), S("third_party"));
+
+            if (is_checked_file) {
+                ensure(path_count < BUILD_TEXT_PATH_COUNT_MAX);
+                paths[path_count] = cstring_print(scan->arena, "%s", it.info.path);
+                path_count += 1;
+            }
+        }
+        fs_folder_iterator_end(&it);
+        text_rules->paths = paths;
+        text_rules->path_count = path_count;
+        text_rules->events_from_path_index = arena_make(scan->arena, BUILD_TEXT_PATH_COUNT_MAX, u32 *);
+        text_rules->event_count_from_path_index = arena_make(scan->arena, BUILD_TEXT_PATH_COUNT_MAX, u32);
+
+        u32 lane_count = scan->text_rules_lane_count;
+        for (u32 i = 0; i < lane_count; i += 1) {
+            Build_Text_Rules_Lane *lane = &scan->text_rules_lanes[i];
+            lane->is_on_thread = thread_start(&lane->thread, build_text_rules_check, lane);
+            if (!lane->is_on_thread) (void)build_text_rules_check(&(Thread){ .data = lane });
+        }
+    }
+
+    Build_Macro_Definition *definitions = 0;
+    u64 definition_count = 0;
+    u64 definition_capacity = 0;
+    u32 *definition_count_from_identifier_index = arena_make(scan->arena, lexer->identifier_capacity, u32);
+    u32 *switch_definition_count_from_identifier_index = arena_make(scan->arena, lexer->identifier_capacity, u32);
+    bool *is_read_again_from_buffer_index = arena_make(scan->arena, CPARSE_BUFFER_COUNT_MAX, bool);
+    Build_Preprocessor_Branch *branches = arena_make(scan->arena, 1, Build_Preprocessor_Branch);
+    u32 branch_count = 1;
+    u64 branch_capacity = 1;
+    u32 *first_branch_index_from_buffer_index = arena_make(scan->arena, CPARSE_BUFFER_COUNT_MAX + 1, u32);
+    Build_Conditional_Edge *edges = 0;
+    u64 edge_count = 0;
+    u64 edge_capacity = 0;
+    u32 *first_edge_index_from_buffer_index = arena_make(scan->arena, CPARSE_BUFFER_COUNT_MAX + 1, u32);
+
+    for (u32 buffer_index = 0; buffer_index < source_buffer_count; buffer_index += 1) {
+        first_branch_index_from_buffer_index[buffer_index] = branch_count;
+        first_edge_index_from_buffer_index[buffer_index] = (u32)edge_count;
+        const char *text = lexer->buffers[buffer_index];
+        bool is_source = text != 0 && !string_equals(base_string_from_cparse_string(lexer->paths[buffer_index]), S("<predefined>"));
+        for (u32 earlier_index = 0; earlier_index < buffer_index; earlier_index += 1) {
+            if (lexer->buffers[earlier_index] == text) is_read_again_from_buffer_index[buffer_index] = true;
+        }
+        u64 text_size = is_source ? cstring_length(text) : 0;
+        cparse_Lexer text_lexer = cparse_init((cparse_String){0}, (cparse_String){ .start = text, .end = text + text_size }, 0, 0, 0);
+
+        enum { OPEN_COUNT_MAX = 64 };
+        u32 open_branch_indices[OPEN_COUNT_MAX] = {0};
+        u32 open_count = 0;
+        for (u64 directive_number = 0; directive_number <= text_size && is_source && cparse_lex_directive(&text_lexer); directive_number += 1) {
+            cparse_Token_Kind kind = cparse_token_kind(text_lexer.token);
+            bool opens = kind == cparse_Token_IF || kind == cparse_Token_IFDEF || kind == cparse_Token_IFNDEF;
+            bool continues = kind == cparse_Token_ELIF || kind == cparse_Token_ELSE;
+            bool ends_branch = continues || kind == cparse_Token_ENDIF;
+
+            if (opens || ends_branch) {
+                u32 directive_byte_index = cparse_token_byte_index(text_lexer.token);
+                while (directive_byte_index > 0 && text[directive_byte_index] != '#') directive_byte_index -= 1;
+                String operand = base_string_from_cparse_string(cparse_directive_operand(&text_lexer));
+
+                if (!continues) {
+                    edges = arena_array_reserve(scan->arena, edges, edge_count, &edge_capacity, edge_count + 1);
+                    edges[edge_count] = (Build_Conditional_Edge){ .byte_index = directive_byte_index, .depth_change = opens ? 1 : -1 };
+                    edge_count += 1;
+                }
+
+                Build_Preprocessor_Branch previous = {0};
+                if (ends_branch) {
+                    ensure(open_count > 0);
+                    Build_Preprocessor_Branch *ended = &branches[open_branch_indices[open_count - 1]];
+                    ended->end_byte_index = directive_byte_index;
+                    previous = *ended;
+                    open_count -= kind == cparse_Token_ENDIF;
+                }
+
+                if (opens || continues) {
+                    ensure(open_count < OPEN_COUNT_MAX);
+                    open_count += opens;
+                    open_branch_indices[open_count - 1] = branch_count;
+
+                    branches = arena_array_reserve(scan->arena, branches, branch_count, &branch_capacity, (u64)branch_count + 1);
+                    branches[branch_count] = (Build_Preprocessor_Branch){
+                        .condition = operand,
+                        .group_condition = opens ? operand : previous.group_condition,
+                        .buffer_index = buffer_index,
+                        .directive_byte_index = directive_byte_index,
+                        .first_byte_index = (u32)(operand.data + operand.count - text),
+                        .group_index = opens ? branch_count : previous.group_index,
+                        .number_in_group = opens ? 0 : previous.number_in_group + 1,
+                        .is_else = kind == cparse_Token_ELSE,
+                        .tests_definition = kind == cparse_Token_IFDEF || kind == cparse_Token_IFNDEF,
+                    };
+                    branch_count += 1;
+                }
+            }
+
+            if (kind == cparse_Token_DEFINE && !is_read_again_from_buffer_index[buffer_index]) {
+                u32 name_start = cparse_token_byte_index(text_lexer.token);
+                u32 name_end = name_start;
+                while (name_end < text_size && build_character_is_in_name(text[name_end])) name_end += 1;
+                String value = base_string_from_cparse_string(cparse_directive_operand(&text_lexer));
+                u64 value_start = 0;
+                while (value_start < value.count && value.data[value_start] == ' ') value_start += 1;
+                value = string_range(value, value_start, value.count);
+                char first = value.count > 0 ? value.data[0] : 0;
+                bool is_switch = first == '0' || first == '1';
+                for (u64 i = 1; i < value.count && value.data[i] != '/'; i += 1) is_switch = is_switch && value.data[i] == ' ';
+
+                u32 identifier_index = cparse_identifier_index(lexer, (cparse_String){ .start = text + name_start, .end = text + name_end });
+                definition_count_from_identifier_index[identifier_index] += 1;
+                switch_definition_count_from_identifier_index[identifier_index] += is_switch;
+                definitions = arena_array_reserve(scan->arena, definitions, definition_count, &definition_capacity, definition_count + 1);
+                definitions[definition_count] = (Build_Macro_Definition){ .location = { .buffer_index = buffer_index, .byte_index = name_start }, .identifier_index = identifier_index };
+                definition_count += 1;
+            }
+        }
+        ensure(open_count == 0);
+    }
+    first_branch_index_from_buffer_index[source_buffer_count] = branch_count;
+    first_edge_index_from_buffer_index[source_buffer_count] = (u32)edge_count;
+    definition_count_from_identifier_index[0] = 0;
+
+    scan->was_parsed_bits_from_file_index = was_parsed_bits_from_file_index;
+    scan->branches = branches;
+    scan->branch_count = branch_count;
+    scan->first_branch_index_from_buffer_index = first_branch_index_from_buffer_index;
+    scan->edges = edges;
+    scan->first_edge_index_from_buffer_index = first_edge_index_from_buffer_index;
+    scan->definitions = definitions;
+    scan->definition_count = definition_count;
+    scan->definition_count_from_identifier_index = definition_count_from_identifier_index;
+    scan->switch_definition_count_from_identifier_index = switch_definition_count_from_identifier_index;
+    scan->is_read_again_from_buffer_index = is_read_again_from_buffer_index;
+
+    u32 lane_count = scan->text_rules_lane_count;
+    for (u32 i = 0; i < lane_count; i += 1) {
+        Build_Text_Rules_Lane *lane = &scan->text_rules_lanes[i];
+        if (lane->is_on_thread) thread_join(&lane->thread);
+    }
+    return thread_entry_finish(thread);
+}
+
+static u32 build_reports_print(Build_Reports *reports, u32 reports_count) {
+    enum { REPORT_COUNT_MAX = 1 << 20 };
+    u32 count = 0;
+    bool printing = true;
+    for (u32 round = 0; printing && round < REPORT_COUNT_MAX; round += 1) {
+        const Build_Report *next = 0;
+        u32 next_reports_index = 0;
+        for (u32 reports_index = 0; reports_index < reports_count; reports_index += 1) {
+            const Build_Reports *found = &reports[reports_index];
+            bool has_report = found->printed_count < found->count;
+            const Build_Report *report = has_report ? &found->items[found->printed_count] : 0;
+            bool is_earlier = has_report;
+            if (has_report && next != 0) is_earlier = report->order < next->order;
+            if (is_earlier) {
+                next = report;
+                next_reports_index = reports_index;
+            }
+        }
+        printing = next != 0;
+        if (printing) {
+            print("%S", next->text);
+            reports[next_reports_index].printed_count += 1;
+            count += 1;
+        }
+    }
+    return count;
+}
+
+typedef enum {
+    Build_Meta_Value_NONE = 0,
+    Build_Meta_Value_NAME,
+    Build_Meta_Value_TEXT,
+    Build_Meta_Value_WORD,
+} Build_Meta_Value;
+
+enum { BUILD_META_WORD_COUNT = 2 };
+
+#define BUILD_META_SHADER_FORMAT "META(vertex_shader = function_name, fragment_shader = function_name)`; `vertex_shader` is optional, and `declared_function = function_name"
+static const struct {
+    const char *name;
+    const char *format;
+    const char *place_if_apart;
+    Build_Meta_Value value;
+    const char *words[BUILD_META_WORD_COUNT];
+} build_metas[Build_Meta_COUNT] = {
+    [Build_Meta_ALLOCATES]             = { "allocates", "META(allocates)", "a function", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_ALLOW_IGNORED_RESULT]  = { "allow_ignored_result", "META(allow_ignored_result)", "a function", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_APPLIES_TO]            = { "applies_to", "META(applies_to = name: ...)", 0, Build_Meta_Value_NAME, {0} },
+    [Build_Meta_CALLED_BY_OS]          = { "called_by_os", "META(called_by_os)", "a `typedef` of a function", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_CLOSED_BY]             = { "closed_by", "META(closed_by = function_name)", "a function", Build_Meta_Value_NAME, {0} },
+    [Build_Meta_COMPACT]               = { "compact", "META(compact)", "the definition of a struct", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_COMPILE_AND_LINK_FLAG] = { "compile_and_link_flag", "META(compile_and_link_flag = \"...\")", 0, Build_Meta_Value_TEXT, {0} },
+    [Build_Meta_COMPILE_FLAG]          = { "compile_flag", "META(compile_flag = \"...\")", 0, Build_Meta_Value_TEXT, {0} },
+    [Build_Meta_EMBED]                 = { "embed", "META(embed = \"path/to/file\")", 0, Build_Meta_Value_TEXT, {0} },
+    [Build_Meta_FLAT]                  = { "flat", "META(flat)", 0, Build_Meta_Value_NONE, {0} },
+    [Build_Meta_INDISTINCT]            = { "indistinct", "META(indistinct)", "a `typedef` of a number", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_INVALIDATES]           = { "invalidates", "META(invalidates)` or `META(invalidates = parameter_name)", "a function", Build_Meta_Value_NAME, {0} },
+    [Build_Meta_LINK]                  = { "link", "META(link = \"Library\")", 0, Build_Meta_Value_TEXT, {0} },
+    [Build_Meta_LINK_FLAG]             = { "link_flag", "META(link_flag = \"...\")", 0, Build_Meta_Value_TEXT, {0} },
+    [Build_Meta_LINK_LIBC]             = { "link_libc", "META(link_libc = false/true)", 0, Build_Meta_Value_WORD, { "false", "true" } },
+    [Build_Meta_MAY_NEVER_END]         = { "may_never_end", "META(may_never_end)", "a function with a loop", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_NEVER_RETURNS]         = { "never_returns", "META(never_returns)", "a function", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_PARTIAL]               = { "partial", "META(partial)", "a table", Build_Meta_Value_NONE, {0} },
+    // TODO(felix): META(same_as = slow_function) to check SIMD versions against the plain C ones at build time. Try every input if it fits in 32 bits.
+    [Build_Meta_SHADER_CODE]           = { "shader_code", "META(shader_code ...)", 0, Build_Meta_Value_NONE, {0} },
+    [Build_Meta_SHADER_FRAGMENT]       = { "fragment_shader", BUILD_META_SHADER_FORMAT, 0, Build_Meta_Value_NAME, {0} },
+    [Build_Meta_SHADER_LANGUAGE]       = { "shader_language", "META(shader_language = glsl/hlsl)", 0, Build_Meta_Value_WORD, { [(u32)Build_Shader_Language_GLSL] = "glsl", [(u32)Build_Shader_Language_HLSL] = "hlsl" } },
+    [Build_Meta_SHADER_VERTEX]         = { "vertex_shader", BUILD_META_SHADER_FORMAT, 0, Build_Meta_Value_NAME, {0} },
+    [Build_Meta_SUBSYSTEM]             = { "subsystem", "META(subsystem = console/windows)", 0, Build_Meta_Value_WORD, { "console", "windows" } },
+    [Build_Meta_UNINITIALISED]         = { "uninitialised", "META(uninitialised)", 0, Build_Meta_Value_NONE, {0} },
+};
+#undef BUILD_META_SHADER_FORMAT
+
+static bool build_rules_apply(String path) {
+    bool result = string_starts_with(path, S("src"));
+    for (u64 i = 0; i < path.count; i += 1) result = result && !string_starts_with(string_range(path, i, path.count), S("third_party"));
+    return result;
+}
+
+static void *build_array_grow_keeping_old(Arena *arena, void *items, size_t item_size, u64 count, u64 *capacity) {
+    void *result = items;
+    if (count == *capacity) {
+        *capacity = ds_array_grow_capacity(*capacity, count + 1);
+        result = arena_make_(arena, size_t_from_u64(*capacity), item_size, false);
+        if (count > 0) memcpy(result, items, size_t_from_u64(count) * item_size);
+    }
+    return result;
+}
+
+static Thread_Result build_lex(void *thread) {
+    Build_Lexing *lexing = thread_entry_start(thread);
+    u64 token_count = 0;
+    u64 published_token_count = 0;
+    cparse_Macro_Use *macro_uses = 0;
+    u64 macro_use_count = 0;
+    u64 macro_use_capacity = 0;
+    Build_Mark *marks = 0;
+    u64 mark_count = 0;
+    u64 mark_capacity = 0;
+    Build_Link *links = 0;
+    u64 link_count = 0;
+    u64 link_capacity = 0;
+    Build_Shader *shaders = 0;
+    u64 shader_count = 0;
+    u64 shader_capacity = 0;
+    Build_Shader_Code *shader_codes = 0;
+    u64 shader_code_count = 0;
+    u64 shader_code_capacity = 0;
+    Build_Shader_Language shader_language = 0;
+    u32 known_name_identifier_indices[Build_Known_Name_COUNT] = {0};
+    bool *is_used_from_identifier_index = arena_make(lexing->arena, lexing->lexer.identifier_capacity, bool);
+    u32 bracket_depth = 0;
+    u32 snapshot_count = 0;
+    u32 meta_counts[Build_Meta_COUNT] = {0};
+    String meta_name = S("META");
+    u32 meta_identifier_index = 0;
+    bool settings_changed = false;
+    u32 shader_code_parenthesis_depth = 0;
+    cparse_Location shader_code_location = {0};
+    Build_Shader_Flat *shader_flats = 0;
+    u64 shader_flat_count = 0;
+    u64 shader_flat_capacity = 0;
+    cparse_Location last_macro_use_location = {0};
+
+    cparse_Lexer lexer = lexing->lexer;
+    cparse_Lexer *read_lexer = lexing->read_lexer;
+    u32 pass_count = lexing->pass_count;
+    u32 target_os = lexing->target_os;
+    bool link_crt = lexing->link_crt;
+    bool subsystem_is_windows = lexing->subsystem_is_windows;
+    Build_Arguments compiler_extra_flags = lexing->compiler_extra_flags;
+    Build_Arguments linker_extra_flags = lexing->linker_extra_flags;
+    Build_Embedded_File *files_to_embed = lexing->files_to_embed;
+    u64 files_to_embed_count = lexing->files_to_embed_count;
+    u64 files_to_embed_capacity = lexing->files_to_embed_capacity;
+    String *source_files = lexing->source_files;
+    u64 source_file_count = lexing->source_file_count;
+    u64 source_file_capacity = lexing->source_file_capacity;
+    cparse_Token *tokens = lexing->tokens;
+    cparse_Token_Source *token_sources = lexing->token_sources;
+    u64 token_capacity = lexing->token_capacity;
+    bool link_crt_from_meta = lexing->link_crt_from_meta;
+    bool subsystem_is_windows_from_meta = lexing->subsystem_is_windows_from_meta;
+    Build_Source *source = lexing->source;
+    bool parse_ok = lexing->parse_ok;
+    bool reading = parse_ok;
+    for (u32 lexed_token_number = 0; reading && lexed_token_number <= CPARSE_NODE_TOKEN_INDEX_MAX; lexed_token_number += 1) {
+        reading = cparse_lex(&lexer);
+        cparse_Token_Kind kind = cparse_token_kind(lexer.token);
+        switch (kind) {
+            case cparse_Token_IMPORT: case cparse_Token_INCLUDE: case cparse_Token_INCLUDE_NEXT: {
+                cparse_String operand = cparse_directive_operand(&lexer);
+                u64 file_index = build_source_file_find(source, &lexer, operand, kind == cparse_Token_INCLUDE_NEXT);
+                parse_ok = file_index != 0;
+                if (!parse_ok) build_log_error(&lexer, "can't find or read %S", base_string_from_cparse_string(operand));
+
+                Build_Source_File *file = parse_ok ? &source->files[file_index] : 0;
+                bool is_read_already = parse_ok && file->is_included_once && file->pass_when_read == pass_count;
+                bool must_read = parse_ok && !is_read_already;
+                if (must_read) {
+                    file->is_included_once = file->is_included_once || kind == cparse_Token_IMPORT;
+                    file->pass_when_read = pass_count;
+
+                    source_files = arena_array_reserve(lexing->arena, source_files, source_file_count, &source_file_capacity, source_file_count + 1);
+                    source_files[source_file_count] = file->contents;
+                    source_file_count += 1;
+
+                    lexing->include_location_from_buffer_index[lexer.buffer_count % CPARSE_BUFFER_COUNT_MAX] = cparse_location_current(&lexer);
+                    u32 buffer_index = lexer.buffer_count;
+                    parse_ok = cparse_push_file(&lexer, cparse_string_from_base_string(file->path), cparse_string_from_base_string(file->contents));
+                    if (!parse_ok) build_log_error(&lexer, "%S", build_cparse_error_text(lexing->arena, lexer.error));
+                    if (parse_ok) {
+                        lexing->rules_apply_from_buffer_index[buffer_index] = build_rules_apply(file->path);
+                        read_lexer->buffers[buffer_index] = lexer.buffers[buffer_index];
+                        read_lexer->paths[buffer_index] = lexer.paths[buffer_index];
+                    }
+                }
+            } break;
+            case cparse_Token_PRAGMA: {
+                if (string_equals(base_string_from_cparse_string(cparse_directive_operand(&lexer)), S("once"))) {
+                    u64 file_index = build_source_current_file_index(source, &lexer);
+                    source->files[file_index].is_included_once = true;
+                }
+            } break;
+            case cparse_Token_ERROR_DIRECTIVE: {
+                build_log_error(&lexer, "#error %S", base_string_from_cparse_string(cparse_directive_operand(&lexer)));
+                parse_ok = false;
+            } break;
+            default: break;
+        }
+
+        bool token_is_name_from_macro = kind == cparse_Token_IDENTIFIER && lexer.macro_use.end_byte_index != 0;
+        bool meta_name_is_unknown = token_is_name_from_macro && meta_identifier_index == 0;
+        if (meta_name_is_unknown && string_equals(base_string_from_cparse_token(&lexer), meta_name)) meta_identifier_index = lexer.identifier_index;
+        bool token_is_meta = parse_ok && token_is_name_from_macro && lexer.identifier_index == meta_identifier_index;
+        bool token_ends_shader_code = shader_code_parenthesis_depth == 1 && kind == ')';
+        if (token_ends_shader_code) shader_codes[shader_code_count - 1].end_token_index = (u32)token_count;
+        if (shader_code_parenthesis_depth > 0) {
+            shader_code_parenthesis_depth += kind == '(';
+            shader_code_parenthesis_depth -= kind == ')';
+        }
+
+        bool token_is_code = parse_ok && kind > cparse_Token__DIRECTIVE_LAST && !token_is_meta && !token_ends_shader_code;
+        if (token_is_code) {
+            if (token_count == token_capacity) {
+                u64 token_source_capacity = token_capacity;
+                token_sources = build_array_grow_keeping_old(lexing->arena, token_sources, sizeof *token_sources, token_count, &token_source_capacity);
+                tokens = build_array_grow_keeping_old(lexing->arena, tokens, sizeof *tokens, token_count, &token_capacity);
+                assert(token_source_capacity == token_capacity);
+            }
+            tokens[token_count] = lexer.token;
+            token_sources[token_count].bits = lexer.identifier_index << CPARSE_TOKEN_SOURCE_IDENTIFIER_INDEX_SHIFT | lexer.token_buffer_index << CPARSE_TOKEN_SOURCE_PACK_BITS | lexer.pack_bits;
+
+            bool macro_use_changes = lexer.macro_use.location.byte_index != last_macro_use_location.byte_index || lexer.macro_use.location.buffer_index != last_macro_use_location.buffer_index;
+            if (macro_use_changes) {
+                last_macro_use_location = lexer.macro_use.location;
+                macro_uses = build_array_grow_keeping_old(lexing->arena, macro_uses, sizeof *macro_uses, macro_use_count, &macro_use_capacity);
+                macro_uses[macro_use_count] = lexer.macro_use;
+                macro_uses[macro_use_count].first_token_index = (u32)token_count;
+                macro_use_count += 1;
+            }
+            token_count += 1;
+
+            u32 identifier_index = lexer.identifier_index;
+            if (kind == cparse_Token_IDENTIFIER && !is_used_from_identifier_index[identifier_index]) {
+                is_used_from_identifier_index[identifier_index] = true;
+                if (read_lexer->identifiers[identifier_index].name.bits == 0) read_lexer->identifiers[identifier_index] = lexer.identifiers[identifier_index];
+            }
+
+            static const i8 bracket_depth_change_from_kind[256] = { ['('] = 1, ['['] = 1, ['{'] = 1, [')'] = -1, [']'] = -1, ['}'] = -1 };
+            bracket_depth += (u32)bracket_depth_change_from_kind[(u32)kind];
+
+            bool is_from_macro = lexer.macro_use.end_byte_index != 0;
+            if (kind == ',' && !is_from_macro) {
+                u32 value_count = cparse_lex_values(&lexer, tokens + token_count, (u32)(token_capacity - token_count));
+                u32 value_source_bits = lexer.token_buffer_index << CPARSE_TOKEN_SOURCE_PACK_BITS | lexer.pack_bits;
+                for (u32 i = 0; i < value_count; i += 1) token_sources[token_count + i].bits = value_source_bits;
+                token_count += value_count;
+            }
+        }
+
+        if (token_is_meta) {
+            enum { META_PAIR_COUNT_MAX = (int)Build_Shader_Stage_COUNT + BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX };
+
+            parse_ok = build_eat_token(&lexer, '(', "expected `(` after `META`");
+            struct {
+                String key;
+                String value;
+                Build_Meta meta;
+                u32 word_index;
+                cparse_Location location;
+            } meta_pairs[META_PAIR_COUNT_MAX] = {0};
+            u32 meta_pair_count = 0;
+            bool has_pair = parse_ok;
+            for (u32 pair_number = 0; has_pair && pair_number <= META_PAIR_COUNT_MAX; pair_number += 1) {
+                bool has_space = meta_pair_count < META_PAIR_COUNT_MAX;
+                if (!has_space) build_log_error(&lexer, "`META(...)` can have at most %u directives", (u32)META_PAIR_COUNT_MAX);
+                parse_ok = has_space && build_eat_token(&lexer, cparse_Token_IDENTIFIER, "expected a directive in `META(...)`");
+
+                Build_Meta meta = 0;
+                String key = parse_ok ? base_string_from_cparse_token(&lexer) : (String){0};
+                while (meta < Build_Meta_COUNT && !string_equals(key, string_from_cstring(build_metas[meta].name))) meta = (Build_Meta)((u32)meta + 1);
+                bool is_shader = meta == Build_Meta_SHADER_FRAGMENT || meta == Build_Meta_SHADER_VERTEX;
+                bool first_is_shader = meta_pairs[0].meta == Build_Meta_SHADER_FRAGMENT || meta_pairs[0].meta == Build_Meta_SHADER_VERTEX;
+                bool is_in_shader = meta_pair_count > 0 && first_is_shader;
+                if (is_in_shader && !is_shader) meta = Build_Meta_COUNT;
+
+                bool is_known = meta < Build_Meta_COUNT;
+                bool is_apart = meta_pair_count > 0 && meta_pairs[0].meta == Build_Meta_APPLIES_TO;
+                cparse_Location location = cparse_location_current(&lexer);
+                if (parse_ok) {
+                    parse_ok = false;
+                    bool starts_directive = is_shader || meta == Build_Meta_APPLIES_TO || meta == Build_Meta_SHADER_CODE;
+                    bool must_be_first = !is_in_shader && starts_directive;
+                    if (!is_known && !is_in_shader) build_log_error(&lexer, "there is no `META` directive `%S`", key);
+                    else if (is_apart && is_known && build_metas[meta].place_if_apart == 0) build_log_error(&lexer, "`%S` can't be used with `applies_to`", key);
+                    else if (must_be_first && meta_pair_count > 0) build_log_error(&lexer, "`%S` must be first in `META(...)`", key);
+                    else parse_ok = true;
+                }
+
+                bool value_is_optional = is_known && meta == Build_Meta_INVALIDATES && !is_apart;
+                if (parse_ok && value_is_optional) (void)cparse_lex(&lexer);
+                bool value_is_left_out = value_is_optional && cparse_token_kind(lexer.token) != '=';
+                const char *format = is_known ? build_metas[meta].format : build_metas[Build_Meta_SHADER_FRAGMENT].format;
+                Build_Meta_Value value_kind = is_known ? build_metas[meta].value : Build_Meta_Value_NAME;
+                String value = {0};
+                if (parse_ok && value_kind != Build_Meta_Value_NONE && !value_is_left_out) {
+                    parse_ok = value_is_optional || build_eat_token(&lexer, '=', "expected `%s`", format);
+                    if (parse_ok && value_kind == Build_Meta_Value_WORD) (void)cparse_lex(&lexer);
+                    else parse_ok = parse_ok && build_eat_token(&lexer, value_kind == Build_Meta_Value_TEXT ? cparse_Token_STRING : cparse_Token_IDENTIFIER, "expected `%s`", format);
+                    if (parse_ok) value = base_string_from_cparse_token(&lexer);
+
+                    bool is_empty = parse_ok && value.count == 0;
+                    if (is_empty) build_log_error(&lexer, "the text in `%s` is empty", format);
+                    parse_ok = parse_ok && !is_empty;
+                }
+                if (parse_ok && is_known) meta_counts[meta] += 1;
+                u32 word_index = 0;
+                if (parse_ok && value_kind == Build_Meta_Value_WORD) {
+                    if (meta == Build_Meta_LINK_LIBC && string_equals(value, S("0"))) value = S("false");
+                    if (meta == Build_Meta_LINK_LIBC && string_equals(value, S("1"))) value = S("true");
+                    while (word_index < BUILD_META_WORD_COUNT && !string_equals(value, string_from_cstring(build_metas[meta].words[word_index]))) word_index += 1;
+                    bool word_ok = word_index < BUILD_META_WORD_COUNT;
+                    bool is_only = meta_counts[meta] == 1;
+                    if (!word_ok) build_log_error(&lexer, "expected `%s`; got '%S'", format, value);
+                    else if (!is_only) build_log_error(&lexer, "`%s` can only be set once", build_metas[meta].name);
+                    parse_ok = word_ok && is_only;
+                }
+
+                if (parse_ok) {
+                    meta_pairs[meta_pair_count].key = key;
+                    meta_pairs[meta_pair_count].value = value;
+                    meta_pairs[meta_pair_count].meta = meta;
+                    meta_pairs[meta_pair_count].word_index = word_index;
+                    meta_pairs[meta_pair_count].location = location;
+                    meta_pair_count += 1;
+                }
+
+                has_pair = false;
+                if (parse_ok && meta != Build_Meta_SHADER_CODE) {
+                    if (!value_is_left_out) (void)cparse_lex(&lexer);
+                    bool is_applies_to = meta == Build_Meta_APPLIES_TO;
+                    has_pair = cparse_token_kind(lexer.token) == (is_applies_to ? cparse_Token_COLON : cparse_Token_COMMA);
+                    bool ends_list = !is_applies_to && cparse_token_kind(lexer.token) == ')';
+                    parse_ok = has_pair || ends_list;
+                    if (!parse_ok && is_applies_to) build_log_error(&lexer, "expected `:` and a directive after `applies_to = %S`; got '%S'", value, base_string_from_cparse_token(&lexer));
+                    else if (!parse_ok) build_log_error(&lexer, "expected `)` to close `%s`; got '%S'", format, base_string_from_cparse_token(&lexer));
+                }
+            }
+
+            u32 meta_applies_to_identifier_index = 0;
+            for (u32 meta_pair_index = 0; parse_ok && meta_pair_index < meta_pair_count; meta_pair_index += 1) {
+                bool first_is_shader = meta_pairs[0].meta == Build_Meta_SHADER_FRAGMENT || meta_pairs[0].meta == Build_Meta_SHADER_VERTEX;
+                bool belongs_to_first = meta_pair_index > 0 && first_is_shader;
+                if (!belongs_to_first) {
+                    Build_Meta meta = meta_pairs[meta_pair_index].meta;
+                    String meta_value = meta_pairs[meta_pair_index].value;
+                    u32 meta_word_index = meta_pairs[meta_pair_index].word_index;
+                    cparse_Location meta_location = meta_pairs[meta_pair_index].location;
+                    switch (meta) {
+                        case Build_Meta_ALLOCATES: case Build_Meta_ALLOW_IGNORED_RESULT: case Build_Meta_CALLED_BY_OS: case Build_Meta_CLOSED_BY: case Build_Meta_COMPACT: case Build_Meta_INDISTINCT: case Build_Meta_INVALIDATES: case Build_Meta_MAY_NEVER_END: case Build_Meta_NEVER_RETURNS: case Build_Meta_PARTIAL: case Build_Meta_UNINITIALISED: {
+                            u32 value_identifier_index = meta_value.count > 0 ? cparse_identifier_index(&lexer, cparse_string_from_base_string(meta_value)) : 0;
+                            u32 named_identifier_indices[] = { meta_applies_to_identifier_index, value_identifier_index };
+                            for (u32 i = 0; i < COUNT_OF(named_identifier_indices); i += 1) {
+                                u32 identifier_index = named_identifier_indices[i];
+                                if (read_lexer->identifiers[identifier_index].name.bits == 0) read_lexer->identifiers[identifier_index] = lexer.identifiers[identifier_index];
+                            }
+                            marks = build_array_grow_keeping_old(lexing->arena, marks, sizeof *marks, mark_count, &mark_capacity);
+                            marks[mark_count] = (Build_Mark){
+                                .token_index = (u32)token_count,
+                                .applies_to_identifier_index = meta_applies_to_identifier_index,
+                                .value_identifier_index = value_identifier_index,
+                                .meta = meta,
+                                .location = meta_location,
+                            };
+                            mark_count += 1;
+                        } break;
+                        case Build_Meta_APPLIES_TO: {
+                            meta_applies_to_identifier_index = cparse_identifier_index(&lexer, cparse_string_from_base_string(meta_value));
+                            parse_ok = !is_used_from_identifier_index[meta_applies_to_identifier_index];
+                            if (!parse_ok) build_log_error(&lexer, "`META(applies_to = %S: ...)` must come before the first use of `%S`", meta_value, meta_value);
+                        } break;
+                        case Build_Meta_COMPILE_AND_LINK_FLAG: {
+                            const char *flag = cstring_from_string(lexing->arena, meta_value);
+                            build_push_argument(&compiler_extra_flags, flag);
+                            build_push_argument(&linker_extra_flags, flag);
+                        } break;
+                        case Build_Meta_COMPILE_FLAG: build_push_argument(&compiler_extra_flags, cstring_from_string(lexing->arena, meta_value)); break;
+                        case Build_Meta_EMBED: {
+                            String contents = os_read_entire_file(lexing->arena, cstring_from_string(lexing->arena, meta_value), &parse_ok);
+                            if (!parse_ok) build_log_error(&lexer, "can't read '%S' for `META(embed)`", meta_value);
+                            files_to_embed = arena_array_reserve(lexing->arena, files_to_embed, files_to_embed_count, &files_to_embed_capacity, files_to_embed_count + 1);
+                            files_to_embed[files_to_embed_count] = (Build_Embedded_File){ .name = meta_value, .contents = contents };
+                            files_to_embed_count += 1;
+                        } break;
+                        case Build_Meta_FLAT: {
+                            shader_flats = build_array_grow_keeping_old(lexing->arena, shader_flats, sizeof *shader_flats, shader_flat_count, &shader_flat_capacity);
+                            shader_flats[shader_flat_count] = (Build_Shader_Flat){ .token_index = (u32)token_count, .location = meta_location };
+                            shader_flat_count += 1;
+                        } break;
+                        case Build_Meta_LINK: {
+                            links = build_array_grow_keeping_old(lexing->arena, links, sizeof *links, link_count, &link_capacity);
+                            links[link_count] = (Build_Link){
+                                .library = cstring_from_string(lexing->arena, meta_value),
+                                .token_index = (u32)token_count,
+                                .end_location = { .buffer_index = lexer.token_buffer_index, .byte_index = cparse_token_byte_index(lexer.token) },
+                            };
+                            link_count += 1;
+                        } break;
+                        case Build_Meta_LINK_FLAG: build_push_argument(&linker_extra_flags, cstring_from_string(lexing->arena, meta_value)); break;
+                        case Build_Meta_LINK_LIBC: {
+                            link_crt_from_meta = meta_word_index == 1;
+                            parse_ok = !link_crt_from_meta || target_os != BASE_OS_WASM;
+                            if (!parse_ok) build_log_error(&lexer, "`META(link_libc = true)` can't work on wasm, which has no libc");
+                        } break;
+                        case Build_Meta_SHADER_CODE: {
+                            parse_ok = shader_code_parenthesis_depth == 0;
+                            if (!parse_ok) build_log_error(&lexer, "`META(shader_code ...)` can't contain another `META(shader_code ...)`");
+                            shader_code_parenthesis_depth = 1;
+                            shader_code_location = meta_location;
+
+                            shader_codes = build_array_grow_keeping_old(lexing->arena, shader_codes, sizeof *shader_codes, shader_code_count, &shader_code_capacity);
+                            shader_codes[shader_code_count] = (Build_Shader_Code){ .first_token_index = (u32)token_count };
+                            shader_code_count += 1;
+                        } break;
+                        case Build_Meta_SHADER_FRAGMENT: case Build_Meta_SHADER_VERTEX: {
+                            Build_Shader shader = { .location = meta_location, .token_index = (u32)token_count };
+                            const char *error = 0;
+                            for (u32 pair_index = 0; pair_index < meta_pair_count; pair_index += 1) {
+                                String key = meta_pairs[pair_index].key;
+                                for (u32 earlier_index = 0; earlier_index < pair_index; earlier_index += 1) if (string_equals(meta_pairs[earlier_index].key, key)) error = "`META(...)` has the same name twice";
+
+                                bool is_stage = false;
+                                String value = meta_pairs[pair_index].value;
+                                for (Build_Shader_Stage stage = 0; stage < Build_Shader_Stage_COUNT; stage += 1) {
+                                    static const Build_Meta stage_metas[Build_Shader_Stage_COUNT] = {
+                                        [Build_Shader_Stage_VERTEX] = Build_Meta_SHADER_VERTEX,
+                                        [Build_Shader_Stage_FRAGMENT] = Build_Meta_SHADER_FRAGMENT,
+                                    };
+
+                                    if (string_equals(key, string_from_cstring(build_metas[stage_metas[stage]].name))) {
+                                        is_stage = true;
+                                        shader.function_names[stage] = value;
+                                    }
+                                }
+
+                                bool has_space = shader.function_choice_count < BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX;
+                                if (!is_stage && !has_space) error = "a shader chooses too many functions; raise BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX";
+                                if (!is_stage && has_space) {
+                                    shader.function_choices[shader.function_choice_count] = (Build_Shader_Function_Choice){ .declared_name = key, .chosen_name = value };
+                                    shader.function_choice_count += 1;
+                                }
+                            }
+                            if (error == 0 && shader.function_names[Build_Shader_Stage_FRAGMENT].count == 0) error = "a shader needs `fragment_shader = function_name`";
+                            parse_ok = error == 0;
+                            if (!parse_ok) build_log_error(&lexer, "%s", error);
+
+                            shaders = build_array_grow_keeping_old(lexing->arena, shaders, sizeof *shaders, shader_count, &shader_capacity);
+                            shaders[shader_count] = shader;
+                            shader_count += 1;
+                        } break;
+                        case Build_Meta_SHADER_LANGUAGE: shader_language = (Build_Shader_Language)meta_word_index; break;
+                        case Build_Meta_SUBSYSTEM: subsystem_is_windows_from_meta = meta_word_index == 1; break;
+                        case Build_Meta_COUNT: default: unreachable;
+                    }
+                }
+            }
+        }
+
+        settings_changed = link_crt_from_meta != link_crt || subsystem_is_windows_from_meta != subsystem_is_windows;
+        reading = reading && parse_ok && !settings_changed;
+
+        bool may_publish = kind == ';' || kind == cparse_Token_END_OK;
+        if (may_publish) {
+            bool declaration_has_ended = kind == ';' && bracket_depth == 0;
+            bool has_enough_tokens = token_count >= published_token_count + BUILD_LEXED_TOKEN_COUNT_MIN;
+            bool must_publish = declaration_has_ended && has_enough_tokens;
+            if (kind == cparse_Token_END_OK) must_publish = true;
+            bool shader_language_is_known = shader_code_count == 0 || meta_counts[Build_Meta_SHADER_LANGUAGE] > 0;
+            bool can_publish = parse_ok && !settings_changed && token_is_code && shader_language_is_known && shader_code_parenthesis_depth == 0;
+            if (can_publish && must_publish) {
+                published_token_count = token_count;
+                lexing->snapshots[snapshot_count] = (Build_Lexed){
+                    .tokens = tokens,
+                    .token_sources = token_sources,
+                    .macro_uses = macro_uses,
+                    .marks = marks,
+                    .links = links,
+                    .shaders = shaders,
+                    .shader_flats = shader_flats,
+                    .shader_codes = shader_codes,
+                    .token_count = (u32)token_count,
+                    .macro_use_count = (u32)macro_use_count,
+                    .mark_count = (u32)mark_count,
+                    .link_count = (u32)link_count,
+                    .shader_count = (u32)shader_count,
+                    .shader_flat_count = (u32)shader_flat_count,
+                    .shader_code_count = (u32)shader_code_count,
+                    .shader_language = shader_language,
+                };
+                for (Build_Known_Name i = 0; i < Build_Known_Name_COUNT; i = (Build_Known_Name)((u32)i + 1)) {
+                    if (known_name_identifier_indices[i] == 0) {
+                        static const char *known_names[Build_Known_Name_COUNT] = {
+                            [Build_Known_Name_M3] = "M3",
+                            [Build_Known_Name_M4] = "M4",
+                            [Build_Known_Name_V2] = "V2",
+                            [Build_Known_Name_V2_I32] = "V2_i32",
+                            [Build_Known_Name_V2_U32] = "V2_u32",
+                            [Build_Known_Name_V3] = "V3",
+                            [Build_Known_Name_V4] = "V4",
+                            [Build_Known_Name_V4_I32] = "V4_i32",
+                            [Build_Known_Name_V4_U32] = "V4_u32",
+                            [Build_Known_Name_SHADER_INPUT] = "GPU_Shader_Input",
+                            [Build_Known_Name_SHADER] = "GPU_Shader",
+                            [Build_Known_Name_STRING] = "String",
+                            [Build_Known_Name_TEXTURE] = "GPU_Texture_Id",
+                            [Build_Known_Name_TEXTURE_UNSIGNED] = "GPU_Texture_Unsigned_Id",
+                        };
+                        known_name_identifier_indices[i] = cparse_identifier_index(&lexer, cparse_string_from_base_string(string_from_cstring(known_names[i])));
+                    }
+                }
+                memcpy(lexing->snapshots[snapshot_count].known_name_identifier_indices, known_name_identifier_indices, sizeof known_name_identifier_indices);
+                snapshot_count += 1;
+                atomic_store_u32(&lexing->progress, snapshot_count << BUILD_LEXING_PROGRESS_COUNT_SHIFT);
+                thread_address_wake_all(&lexing->progress);
+            }
+        }
+    }
+    ensure(!reading);
+
+    bool lexing_failed = parse_ok && !settings_changed && cparse_token_kind(lexer.token) != cparse_Token_END_OK;
+    if (lexing_failed) {
+        build_log_error(&lexer, "%S", build_cparse_error_text(lexing->arena, lexer.error));
+        parse_ok = false;
+    }
+
+    bool shader_code_not_closed = parse_ok && !settings_changed && shader_code_parenthesis_depth > 0;
+    if (shader_code_not_closed) {
+        build_log_error_start(&lexer, shader_code_location);
+        print("expected `)` to close `META(shader_code ...)`\n");
+        parse_ok = false;
+    }
+
+    bool read_everything = parse_ok && !settings_changed;
+    if (read_everything && meta_counts[Build_Meta_LINK_LIBC] == 0) link_crt_from_meta = lexing->link_crt_default;
+    if (read_everything && meta_counts[Build_Meta_SUBSYSTEM] == 0) subsystem_is_windows_from_meta = lexing->subsystem_is_windows_default;
+    settings_changed = link_crt_from_meta != link_crt || subsystem_is_windows_from_meta != subsystem_is_windows;
+
+    if (parse_ok && settings_changed && pass_count == lexing->pass_count_max) {
+        build_log_error(&lexer, "`META(link_libc)` or `META(subsystem)` is inside an `#if` that depends on it. Move it out");
+        parse_ok = false;
+    }
+
+    bool shader_language_missing = parse_ok && !settings_changed && shader_count > 0 && meta_counts[Build_Meta_SHADER_LANGUAGE] == 0;
+    if (shader_language_missing) {
+        build_log_error_start(&lexer, shaders[0].location);
+        print("shaders need `META(shader_language = glsl/hlsl)` in the platform file\n");
+        parse_ok = false;
+    }
+
+    lexing->lexer = lexer;
+    lexing->compiler_extra_flags = compiler_extra_flags;
+    lexing->linker_extra_flags = linker_extra_flags;
+    lexing->files_to_embed = files_to_embed;
+    lexing->files_to_embed_count = files_to_embed_count;
+    lexing->files_to_embed_capacity = files_to_embed_capacity;
+    lexing->source_files = source_files;
+    lexing->source_file_count = source_file_count;
+    lexing->source_file_capacity = source_file_capacity;
+    lexing->tokens = tokens;
+    lexing->token_sources = token_sources;
+    lexing->token_capacity = token_capacity;
+    lexing->link_crt_from_meta = link_crt_from_meta;
+    lexing->subsystem_is_windows_from_meta = subsystem_is_windows_from_meta;
+    lexing->settings_changed = settings_changed;
+    lexing->parse_ok = parse_ok;
+    atomic_store_u32(&lexing->progress, snapshot_count << BUILD_LEXING_PROGRESS_COUNT_SHIFT | BUILD_LEXING_PROGRESS_FINISHED);
+    thread_address_wake_all(&lexing->progress);
+    return thread_entry_finish(thread);
+}
+
+static u32 build_default_everything(Arena *scratch_arena, const char *program_name, const Build_Options *options) {
+    enum {
+        LANE_COUNT = 4,
+        LANE_ARENA_SIZE = 32 * 1024 * 1024,
+        LEXING_ARENA_SIZE = 128 * 1024 * 1024,
+        REPORT_ARENA_SIZE = 1024 * 1024,
+        SCAN_ARENA_SIZE = 16 * 1024 * 1024,
+        TEXT_ARENA_SIZE = 16 * 1024 * 1024,
+        REPORTS_COUNT = 1 + LANE_COUNT,
+        THREAD_ARENA_COUNT = 2 + LANE_COUNT + REPORTS_COUNT + 2 * LANE_COUNT,
+    };
+    Arena lexing_arena = {0};
+    Arena scan_arena = {0};
+    arena_Need thread_arena_needs[THREAD_ARENA_COUNT] = { { &lexing_arena, LEXING_ARENA_SIZE }, { &scan_arena, SCAN_ARENA_SIZE } };
+    Arena lane_arenas[LANE_COUNT] = {0};
+    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[2 + i] = (arena_Need){ &lane_arenas[i], LANE_ARENA_SIZE };
+    Arena report_arenas[REPORTS_COUNT] = {0};
+    for (u32 i = 0; i < REPORTS_COUNT; i += 1) thread_arena_needs[2 + LANE_COUNT + i] = (arena_Need){ &report_arenas[i], REPORT_ARENA_SIZE };
+    Arena text_arenas[LANE_COUNT] = {0};
+    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[2 + LANE_COUNT + REPORTS_COUNT + i] = (arena_Need){ &text_arenas[i], TEXT_ARENA_SIZE };
+    Arena text_report_arenas[LANE_COUNT] = {0};
+    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[2 + LANE_COUNT + REPORTS_COUNT + LANE_COUNT + i] = (arena_Need){ &text_report_arenas[i], REPORT_ARENA_SIZE };
+    bool thread_memory_ok = arenas_grow(thread_arena_needs, THREAD_ARENA_COUNT);
+    ensure(thread_memory_ok);
+
+    Scratch scratch = scratch_begin(scratch_arena);
+
+    u64 argument_count = 0;
+    const char **arguments = os_get_arguments(scratch.arena, &argument_count);
+
     #if BASE_OS == BASE_OS_WINDOWS
     {
-        Scratch scratch = scratch_begin(scratch_arena);
-
         char executable_path[4096] = {0};
         bool executable_path_ok = fs_executable_path(executable_path, sizeof executable_path);
         String_Cut executable_path_parts = string_cut_last(string_from_cstring(executable_path), '\\');
         String executable_folder = executable_path_parts.head;
-        String executable_name = executable_path_parts.tail;
 
         const char *build_source_path = cstring_print(scratch.arena, "%S\\build.c", executable_folder);
         const char *base_folder_path = cstring_print(scratch.arena, "%S\\src\\base", executable_folder);
@@ -2897,7 +6546,6 @@ static void build_rebuild_and_rerun_self_if_out_of_date(Arena *scratch_arena, co
         fs_File_Info executable_info = {0};
         bool executable_info_ok = executable_path_ok && fs_file_info(executable_path, &executable_info);
 
-        // TODO(felix): Check the timestamps of only the files that build.c recursively depends on, once the parser supports this.
         fs_File_Info build_source_info = {0};
         bool build_source_ok = executable_info_ok && fs_file_info(build_source_path, &build_source_info);
         u64 newest_source_time = build_source_info.modification_time;
@@ -2906,7 +6554,7 @@ static void build_rebuild_and_rerun_self_if_out_of_date(Arena *scratch_arena, co
         bool base_folder_ok = false;
         if (build_source_ok) {
             fs_Folder_Iterator it = fs_folder_iterator(base_folder_path, fs_Folder_Iterator_Flag_RECURSIVE);
-            while (fs_folder_iterate(&it)) {
+            for (u32 entry_number = 0; entry_number < BUILD_FOLDER_ENTRY_COUNT_MAX && fs_folder_iterate(&it); entry_number += 1) {
                 bool is_newer_file = !it.info.is_folder && it.info.modification_time > newest_source_time;
                 if (is_newer_file) {
                     newest_source_time = it.info.modification_time;
@@ -2921,11 +6569,12 @@ static void build_rebuild_and_rerun_self_if_out_of_date(Arena *scratch_arena, co
         if (!sources_ok) log_error("can't check if '%s' is out of date against '%s' and '%s'", executable_path, build_source_path, base_folder_path);
 
         bool out_of_date = sources_ok && newest_source_time > executable_info.modification_time;
-        if (!out_of_date){
+        if (!out_of_date) {
             print("info: reusing '%s'\n", executable_path);
         } else {
             print("info: rebuilding '%s' because '%s' is newer\n", executable_path, newest_source_path);
 
+            String executable_name = executable_path_parts.tail;
             String executable_stem = string_cut_last(executable_name, '.').head;
             const char *executable_folder_cstring = cstring_from_string(scratch.arena, executable_folder);
             const char *old_executable_path = cstring_print(scratch.arena, "%S\\%S.old.exe", executable_folder, executable_stem);
@@ -2936,7 +6585,7 @@ static void build_rebuild_and_rerun_self_if_out_of_date(Arena *scratch_arena, co
 
             const char *compile[] = {
                 "cl", "-nologo", "-FC", "-diagnostics:column", "-std:c11", "-Oi", "build.c", "-Z7", "-MTd", "-DBUILD_DEBUG", "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_CONSOLE", "-Isrc",
-                "-link", "-subsystem:console", "-incremental:no", "-entry:entrypoint", "Kernel32.lib", "Ntdll.lib", output_flag,
+                "-link", "-subsystem:console", "-incremental:no", "-entry:entrypoint", "Kernel32.lib", "Ntdll.lib", "Synchronization.lib", output_flag,
                 0,
             };
             OS_Process_Flags compile_flags = OS_Process_Flag_PRINT_COMMAND_BEFORE_RUNNING | OS_Process_Flag_PRINT_EXIT_CODE | OS_Process_Flag_PRINT_EXECUTION_TIME;
@@ -2960,194 +6609,20 @@ static void build_rebuild_and_rerun_self_if_out_of_date(Arena *scratch_arena, co
             if (rebuilt_is_current) {
                 const char **rerun_arguments = arena_make(scratch.arena, argument_count + 1, const char *);
                 rerun_arguments[0] = executable_path;
-                for (u64 i = 1; i < argument_count; i += 1) rerun_arguments[i] = arguments[i];
+                u64 rerun_argument_count = argument_count;
+                for (u64 i = 1; i < rerun_argument_count; i += 1) rerun_arguments[i] = arguments[i];
                 rebuild_exit_code = os_process_run(scratch.arena, rerun_arguments, 0, 0).exit_code;
             }
 
             os_exit(rebuild_exit_code);
         }
-
-        scratch_end(scratch);
     }
     #else
     {
-        (void)scratch_arena;
         (void)arguments;
         (void)argument_count;
     }
     #endif
-}
-
-static u32 build_default_everything(Arena *scratch_arena, const char *program_name, const Build_Options *options) {
-    static const char *const build_os_macro_names[BASE_OS_COUNT] = {
-        [BASE_OS_WINDOWS]       = "BASE_OS_WINDOWS",
-        [BASE_OS_MACOS]         = "BASE_OS_MACOS",
-        [BASE_OS_IOS_DEVICE]    = "BASE_OS_IOS_DEVICE",
-        [BASE_OS_IOS_SIMULATOR] = "BASE_OS_IOS_SIMULATOR",
-        [BASE_OS_LINUX]         = "BASE_OS_LINUX",
-        [BASE_OS_WASM]          = "BASE_OS_WASM",
-    };
-    static const Build_Platform_Macro build_platform_macros[] = {
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "_WIN32", "1" },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, BASE_ARCH_X86_64 | BASE_ARCH_ARM64, Build_Macro_State_DEFINED, "_WIN64", "1" },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED_VALUE_UNKNOWN, "_MSC_VER", 0 },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, BASE_ARCH_X86_64, Build_Macro_State_DEFINED, "_M_X64", "100" },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, BASE_ARCH_X86_64, Build_Macro_State_DEFINED, "_M_AMD64", "100" },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, BASE_ARCH_ARM64, Build_Macro_State_DEFINED, "_M_ARM64", "1" },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, BASE_ARCH_ARM64, Build_Macro_State_UNKNOWN, "_M_ARM64EC", 0 },
-        { BASE_OS_WINDOWS, Build_Platform_ANY_COMPILER, Build_Platform_ANY_ARCH, Build_Macro_State_UNKNOWN, "__STDC__", 0 },
-        { Build_Platform_ANY_OS & ~BASE_OS_WINDOWS, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__STDC__", "1" },
-        { Build_Platform_ANY_OS, Build_Platform_ANY_COMPILER, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__STDC_VERSION__", "201112L" },
-        { Build_Platform_ANY_OS, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__clang__", "1" },
-        { Build_Platform_ANY_OS & ~BASE_OS_WINDOWS, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__GNUC__", "4" },
-        { Build_Platform_ANY_OS, Build_Platform_CLANG, BASE_ARCH_X86_64, Build_Macro_State_DEFINED, "__x86_64__", "1" },
-        { Build_Platform_ANY_OS, Build_Platform_CLANG, BASE_ARCH_ARM64, Build_Macro_State_DEFINED, "__aarch64__", "1" },
-        { BASE_OS_WASM, Build_Platform_CLANG, BASE_ARCH_WASM32, Build_Macro_State_DEFINED, "__wasm__", "1" },
-        { BASE_OS_WASM, Build_Platform_CLANG, BASE_ARCH_WASM32, Build_Macro_State_DEFINED, "__wasm32__", "1" },
-        { BASE_OS_WASM, Build_Platform_CLANG, BASE_ARCH_WASM32, Build_Macro_State_DEFINED, "__wasm_simd128__", "1" },
-        { Build_Platform_ANY_OS, Build_Platform_CLANG, BASE_ARCH_X86_64, Build_Macro_State_DEFINED, "__SSE2__", "1" },
-        { Build_Platform_ANY_OS, Build_Platform_CLANG, BASE_ARCH_ARM64, Build_Macro_State_DEFINED, "__ARM_NEON", "1" },
-        { BASE_OS_ANY_APPLE, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__APPLE__", "1" },
-        { BASE_OS_ANY_APPLE, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__MACH__", "1" },
-        { BASE_OS_LINUX, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_DEFINED, "__linux__", "1" },
-        { BASE_OS_LINUX, Build_Platform_CLANG, Build_Platform_ANY_ARCH, Build_Macro_State_UNKNOWN, "__gnu_linux__", 0 },
-    };
-    static const char *build_binary_extension[BASE_OS_COUNT] = {
-        [BASE_OS_WINDOWS]       = "exe",
-        [BASE_OS_MACOS]         = "bin",
-        [BASE_OS_IOS_DEVICE]    = "bin",
-        [BASE_OS_IOS_SIMULATOR] = "bin",
-        [BASE_OS_WASM]          = "wasm",
-    };
-    static const char *build_object_extension[BASE_OS_COUNT] = {
-        [BASE_OS_WINDOWS]       = "obj",
-        [BASE_OS_MACOS]         = "o",
-        [BASE_OS_IOS_DEVICE]    = "o",
-        [BASE_OS_IOS_SIMULATOR] = "o",
-        [BASE_OS_WASM]          = "o",
-    };
-    static const char *build_compiler_out[Build_Compiler_COUNT] = {
-        [Build_Compiler_MSVC] = "-Fo:",
-        [Build_Compiler_CLANG] = "-o",
-    };
-    static const char *build_compiler_disabled_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-        [Build_Compiler_MSVC] = {
-            "-wd4127", // conditional expression is constant
-        },
-        [Build_Compiler_CLANG] = {
-            "-Wno-dollar-in-identifier-extension", // for raddbg_type_view
-            "-Wno-unused-function",
-            "-Wno-assume",
-            "-Wno-deprecated-declarations",
-            "-Wno-overlength-strings",
-        },
-    };
-    static const char *build_compiler_extra_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-        [Build_Compiler_MSVC] = { "-W4", "-WX", 0 },
-        [Build_Compiler_CLANG] = {
-            // https://clang.llvm.org/docs/DiagnosticsReference.html
-            "-Wall",
-            "-Werror",
-            "-Wextra",
-            "-Wshadow",
-            "-Wconversion",
-            "-Wfloat-equal",
-            "-Wswitch-default",
-            "-Wundef",
-            "-Wshift-overflow",
-            0,
-        },
-    };
-    static const char *build_compiler_mode_flags[Build_Mode_COUNT][Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-        [Build_Mode_DEBUG] = {
-            [Build_Compiler_MSVC] = { "-MTd", "-Z7", 0 },
-            // NOTE(felix): With clang for wasm, ubsan traps with no stack trace, which at the stage in WASM platform development I'm at while writing this, gets in the way of the stack traces for my `panic()`s in C code.
-            // TODO(felix): Make this configurable - the sanitisers are helpful too.
-            [Build_Compiler_CLANG] = {
-                "-g3",
-                "-fsanitize=undefined",
-                "-fsanitize-trap",
-                "-O0",
-                0,
-            },
-        },
-        [Build_Mode_RELEASE] = {
-            [Build_Compiler_MSVC]  = { "-MT", "-O2", 0 },
-            [Build_Compiler_CLANG] = { "-O3", 0 },
-        },
-    };
-    static const char *build_linker_initial_command[Build_Linker_COUNT][BASE_OS_COUNT][BUILD_FLAGS_MAX] = {
-        [Build_Linker_MSVC][BASE_OS_WINDOWS] = {
-            "link",
-            "-nologo",
-            "-machine:X64",
-            "-incremental:no",
-            "-fixed",
-            0,
-        },
-        [Build_Linker_CLANG][BASE_OS_WINDOWS] = {
-            "clang",
-            "-Xlinker", "-machine:X64",
-            "-Xlinker", "-incremental:no", // incremental PDBs are buggy
-            0,
-        },
-        [Build_Linker_CLANG][BASE_OS_MACOS] = {
-            "clang",
-            // TODO(felix): Move to META(framework "") directive (see what the Odin syntax is).
-            0,
-        },
-        [Build_Linker_CLANG][BASE_OS_IOS_DEVICE] = {
-            "clang",
-            0,
-        },
-        [Build_Linker_CLANG][BASE_OS_IOS_SIMULATOR] = {
-            "clang",
-            0,
-        },
-        [Build_Linker_CLANG][BASE_OS_WASM] = {
-            "clang",
-            "--target=wasm32",
-            "-nostdlib",
-            "-Wl,--no-entry",
-            "-Wl,--allow-undefined", // TODO(felix): Consider --allow-undefined-file for an explicit list.
-            "-Wl,--stack-first",
-            "-Wl,-z,stack-size=1048576", // NOTE(felix): 1mb matches windows. I ran into stack overflow on macOS but not on Windows for some reason--on the same project, in the same browser
-            "-Wl,--import-memory",
-            "-Wl,--initial-memory=67108864", // NOTE(felix): Must match WASM_MEMORY_INITIAL_PAGES in base_platform_wasm.js.
-            "-Wl,--max-memory=4294967296",
-            "-Wl,--export=__stack_pointer",
-            0,
-        },
-    };
-    static const char *build_compiler_initial_command[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-        [Build_Compiler_MSVC] = {
-            "cl",
-            "-c",
-            "-nologo",
-            "-FC",
-            "-diagnostics:column",
-            "-std:c11",
-            "-Oi",
-            0,
-        },
-        [Build_Compiler_CLANG] = {
-            "clang",
-            "-c",
-            "-std=c11",
-            "-fdiagnostics-absolute-paths",
-            "-ferror-limit=1",
-            "-pedantic",
-            "-fno-strict-aliasing",
-            0,
-        },
-    };
-    Scratch scratch = scratch_begin(scratch_arena);
-
-    u32 exit_code = 1;
-
-    u64 argument_count = 0;
-    const char **arguments = os_get_arguments(scratch.arena, &argument_count);
-    build_rebuild_and_rerun_self_if_out_of_date(scratch.arena, arguments, argument_count);
 
     if (program_name == 0 || program_name[0] == 0) {
         log_error("build_default_everything needs a program name");
@@ -3189,511 +6664,4317 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         os_exit(1);
     }
 
-    Build_Objects objects = {0};
-
-    Build_Arguments compiler_extra_flags = {0};
-    Build_Arguments linker_extra_flags = {0};
-    Build_Arguments link_libraries = {0};
-
-    const char *object_extension = build_object_extension[target_os];
-
     const char *build_folder = "build";
     bool build_folder_ok = fs_exists(build_folder);
     if (!build_folder_ok) {
         build_folder_ok = fs_make_folder(build_folder);
-        if (!build_folder_ok) log_error("failure creating folder '%s'", build_folder);
+        if (!build_folder_ok) log_error("can't create folder '%s'", build_folder);
     }
 
     bool ok = false;
     String code = os_read_entire_file(scratch.arena, &c_file_path[3], &ok);
     assert(ok);
 
-    String_Builder metaprogram_code = {0};
-    String metaprogram_output_file = {0};
-
-    String generate_here_directive = S("generate_here");
-
-    typedef struct {
-        String name;
-        String contents;
-    } Build_Embedded_File;
-
-    Build_Embedded_File *files_to_embed = 0;
-    u64 files_to_embed_count = 0;
-    u64 files_to_embed_capacity = 0;
-
-    String *source_files = 0;
-    u64 source_file_count = 0;
-    u64 source_file_capacity = 0;
-
-    enum { BUILD_CONDITIONAL_DEPTH_MAX = 64, BUILD_PASS_COUNT_MAX = 8 };
-    Build_Conditional conditionals[BUILD_CONDITIONAL_DEPTH_MAX] = {0};
-    u32 conditional_depth = 0;
-    Build_Macros *macros = 0;
-    clex_Lexer lexer = {0};
-
-    Build_Meta_Settings settings_from_earlier_passes = {0};
-    bool collect_unknown_reasons = false;
-    const char *link_libc_meta_location = 0;
-    const char *subsystem_meta_location = 0;
-    u32 pass_count = 0;
-    f64 time_at_parse_start = time_relative_timestamp();
-    bool parse_ok = build_folder_ok;
-
-    for (bool parsing = parse_ok; parsing;) {
-        pass_count += 1;
-        assert(pass_count <= BUILD_PASS_COUNT_MAX);
-
-        compiler_extra_flags = (Build_Arguments){0};
-        linker_extra_flags = (Build_Arguments){0};
-        link_libraries = (Build_Arguments){0};
-        metaprogram_output_file = (String){0};
-        files_to_embed_count = 0;
-        conditional_depth = 0;
-
-        Build_Meta_Settings settings_this_pass = {0};
-        Build_Meta_In_Unknown_Group *metas_in_unknown_groups = 0;
-        u64 meta_in_unknown_group_count = 0;
-        u64 meta_in_unknown_group_capacity = 0;
-        Build_Unknown_Reason_Id link_crt_unset_reason = 0;
-        Build_Unknown_Reason_Id address_sanitiser_unset_reason = 0;
-        Build_Unknown_Reason_Id subsystem_unset_reason = 0;
-
-        macros = arena_make(scratch.arena, 1, Build_Macros);
-        macros->collect_unknown_reasons = collect_unknown_reasons;
-        {
-            u8 target_arch = BASE_ARCH;
-            if (target_os == BASE_OS_WASM) target_arch = BASE_ARCH_WASM32;
-            if (target_os == BASE_OS_IOS_DEVICE) target_arch = BASE_ARCH_ARM64;
-            u8 compiler_bit = (u8)(1 << compiler);
-
-            u64 platform_macro_count = COUNT_OF(build_platform_macros);
-            for (u64 i = 0; i < platform_macro_count; i += 1) {
-                Build_Platform_Macro macro = build_platform_macros[i];
-                bool applies = (macro.os_mask & target_os) && (macro.compiler_mask & compiler_bit) && (macro.arch_mask & target_arch);
-                if (applies) {
-                    Build_Unknown_Reason_Id unknown_reason = 0;
-                    if (macro.state == Build_Macro_State_DEFINED_VALUE_UNKNOWN) unknown_reason = build_unknown_reason(scratch.arena, macros, cstring_print(scratch.arena, "`%s` is defined, but the metaprogram does not know its value", macro.name), 0);
-                    if (macro.state == Build_Macro_State_UNKNOWN) unknown_reason = build_unknown_reason(scratch.arena, macros, cstring_print(scratch.arena, "the metaprogram does not know if the compiler defines `%s`", macro.name), 0);
-                    build_macros_predefine(macros, macro.name, macro.state, macro.definition, unknown_reason);
-                }
-            }
-
-            for (u64 i = 0; i < platform_macro_count; i += 1) {
-                const char *name = build_platform_macros[i].name;
-                bool is_listed_for_target = macros->slots[build_macros_find(macros, string_from_cstring(name))].name.data != 0;
-                if (!is_listed_for_target) build_macros_predefine(macros, name, Build_Macro_State_UNDEFINED, 0, 0);
-            }
-
-            build_macros_predefine(macros, "BASE_OS", Build_Macro_State_DEFINED, build_os_macro_names[target_os], 0);
-            build_macros_predefine(macros, "BUILD_DEBUG", Build_Macro_State_DEFINED, build_mode == Build_Mode_DEBUG ? "1" : "0", 0);
-            if (settings_from_earlier_passes.link_crt != Build_Meta_Setting_UNSET) {
-                build_macros_predefine(macros, "LINK_CRT", Build_Macro_State_DEFINED, settings_from_earlier_passes.link_crt == Build_Meta_Setting_TRUE ? "1" : "0", 0);
-            } else {
-                link_crt_unset_reason = build_unknown_reason_for_unset_setting(scratch.arena, macros, "`LINK_CRT`", "link_libc", link_libc_meta_location);
-                build_macros_predefine(macros, "LINK_CRT", Build_Macro_State_DEFINED_VALUE_UNKNOWN, 0, link_crt_unset_reason);
-            }
-
-            if (target_os == BASE_OS_WINDOWS) {
-                if (settings_from_earlier_passes.subsystem_windows != Build_Meta_Setting_UNSET) {
-                    bool subsystem_is_windows_so_far = settings_from_earlier_passes.subsystem_windows == Build_Meta_Setting_TRUE;
-                    build_macros_predefine(macros, "WINDOWS_SUBSYSTEM", Build_Macro_State_DEFINED, subsystem_is_windows_so_far ? "WINDOWS_SUBSYSTEM_WINDOWS" : "WINDOWS_SUBSYSTEM_CONSOLE", 0);
-                } else {
-                    subsystem_unset_reason = build_unknown_reason_for_unset_setting(scratch.arena, macros, "the Windows subsystem", "subsystem", subsystem_meta_location);
-                    build_macros_predefine(macros, "WINDOWS_SUBSYSTEM", Build_Macro_State_DEFINED_VALUE_UNKNOWN, 0, subsystem_unset_reason);
-                }
-            }
-
-            if (compiler == Build_Compiler_MSVC) {
-                bool address_sanitiser_is_known = build_mode == Build_Mode_RELEASE || settings_from_earlier_passes.link_crt != Build_Meta_Setting_UNSET;
-                bool uses_address_sanitiser = build_mode == Build_Mode_DEBUG && settings_from_earlier_passes.link_crt == Build_Meta_Setting_TRUE;
-                if (address_sanitiser_is_known) {
-                    build_macros_predefine(macros, "__SANITIZE_ADDRESS__", uses_address_sanitiser ? Build_Macro_State_DEFINED : Build_Macro_State_UNDEFINED, uses_address_sanitiser ? "1" : 0, 0);
-                } else {
-                    address_sanitiser_unset_reason = build_unknown_reason_for_unset_setting(scratch.arena, macros, "the address sanitiser", "link_libc", link_libc_meta_location);
-                    build_macros_predefine(macros, "__SANITIZE_ADDRESS__", Build_Macro_State_UNKNOWN, 0, address_sanitiser_unset_reason);
-                }
-            }
-        }
-
-        source_files = arena_array_reserve(scratch.arena, source_files, 0, &source_file_capacity, 1);
-        source_files[0] = code;
-        source_file_count = 1;
-
-        lexer = clex_init(&c_file_path[3], &c_file_path[cstring_length(c_file_path)], code.data, &code.data[code.count], 0);
-        String meta_name = S("META");
-        while (parse_ok && clex_lex(&lexer)) {
-            bool skip_group = false;
-            Build_Unknown_Reason_Id group_unknown_reason = conditional_depth > 0 ? conditionals[conditional_depth - 1].group_unknown_reason : 0;
-            bool group_is_unknown = group_unknown_reason != 0;
-
-            switch (clex_token_kind(lexer.token)) {
-                case clex_Token_DEFINE: case clex_Token_UNDEF: {
-                    bool is_define = clex_token_kind(lexer.token) == clex_Token_DEFINE;
-                    clex_String name = is_define ? clex_token_string_current(&lexer) : clex_directive_name(clex_directive_operand(&lexer));
-                    parse_ok = name.start != name.end;
-                    if (!parse_ok) build_log_error(&lexer, "expected a name after `#undef`");
-
-                    String name_string = base_string_from_clex_string(name);
-                    u32 slot = 0;
-                    if (parse_ok) slot = build_macros_insert(macros, name_string, &parse_ok);
-                    if (parse_ok) macros->slots[slot].is_defined_by_source = true;
-
-                    if (parse_ok && group_is_unknown) {
-                        macros->slots[slot].macro = (Build_Macro){ .state = Build_Macro_State_UNKNOWN, .unknown_reason = build_unknown_reason(scratch.arena, macros, cstring_print(scratch.arena, "%s: `#%s %S` is in an unknown group", base_clex_current_location_get_as_string(scratch.arena, &lexer), is_define ? "define" : "undef", name_string), group_unknown_reason) };
-                    } else if (parse_ok) {
-                        macros->slots[slot].macro = is_define ? (Build_Macro){ .state = Build_Macro_State_DEFINED, .definition = base_string_from_clex_string(clex_directive_operand(&lexer)) } : (Build_Macro){ .state = Build_Macro_State_UNDEFINED };
-                    }
-                } break;
-                case clex_Token_INCLUDE: {
-                    bool include_ok = false;
-                    clex_Include include = clex_include_operand(clex_directive_operand(&lexer), &include_ok);
-                    parse_ok = include_ok;
-                    if (!parse_ok) build_log_error(&lexer, "expected `\"path\"` or `<path>` after `#include`; got `%S`", base_string_from_clex_string(clex_directive_operand(&lexer)));
-
-                    if (parse_ok && !include.is_system) {
-                        String path = base_string_from_clex_string(include.path);
-                        const char *read_path = cstring_print(scratch.arena, "%s%S", &source_folder[3], path);
-                        String file = os_read_entire_file(scratch.arena, read_path, &parse_ok);
-                        if (!parse_ok) build_log_error(&lexer, "failed reading '%s'", read_path);
-
-                        if (parse_ok) {
-                            source_files = arena_array_reserve(scratch.arena, source_files, source_file_count, &source_file_capacity, source_file_count + 1);
-                            source_files[source_file_count] = file;
-                            source_file_count += 1;
-
-                            ok = clex_push_file(&lexer, path.data, &path.data[path.count], file.data, &file.data[file.count]);
-                            assert(ok);
-                        }
-                    }
-                } break;
-                case clex_Token_IF: case clex_Token_IFDEF: case clex_Token_IFNDEF: {
-                    Build_Condition condition = { .value = clex_Condition_Value_FALSE };
-                    if (clex_token_kind(lexer.token) == clex_Token_IF) {
-                        condition = build_evaluate_preprocessor_condition(scratch.arena, &lexer, macros, clex_directive_operand(&lexer), &parse_ok);
-                    } else {
-                        clex_String name = clex_directive_name(clex_directive_operand(&lexer));
-                        if (name.start == name.end) {
-                            build_log_error(&lexer, "expected a name after `#ifdef` or `#ifndef`");
-                            parse_ok = false;
-                        }
-                        String name_string = base_string_from_clex_string(name);
-                        if (parse_ok) condition = build_evaluate_macro_is_defined(scratch.arena, macros, name_string, clex_token_kind(lexer.token) == clex_Token_IFDEF);
-                        if (condition.value == clex_Condition_Value_UNKNOWN) {
-                            const char *directive = clex_token_kind(lexer.token) == clex_Token_IFDEF ? "ifdef" : "ifndef";
-                            condition.unknown_reason = build_unknown_reason(scratch.arena, macros, cstring_print(scratch.arena, "%s: `#%s %S` is unknown", base_clex_current_location_get_as_string(scratch.arena, &lexer), directive, name_string), condition.unknown_reason);
-                        }
-                    }
-
-                    if (conditional_depth == BUILD_CONDITIONAL_DEPTH_MAX) {
-                        build_log_error(&lexer, "conditionals are nested too deeply");
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok) {
-                        Build_Conditional *conditional = &conditionals[conditional_depth];
-                        conditional_depth += 1;
-                        *conditional = (Build_Conditional){0};
-                        skip_group = !build_enter_conditional_group(conditionals, conditional_depth, condition, false);
-                    }
-                } break;
-                case clex_Token_ELIF: case clex_Token_ELSE: {
-                    bool is_else = clex_token_kind(lexer.token) == clex_Token_ELSE;
-                    Build_Conditional *conditional = conditional_depth > 0 ? &conditionals[conditional_depth - 1] : 0;
-
-                    if (conditional == 0) {
-                        build_log_error(&lexer, is_else ? "`#else` without `#if`" : "`#elif` without `#if`");
-                        parse_ok = false;
-                    } else if (conditional->chain.saw_else) {
-                        build_log_error(&lexer, is_else ? "`#else` after `#else`" : "`#elif` after `#else`");
-                        parse_ok = false;
-                    }
-
-                    bool chain_has_taken_group = parse_ok && conditional->chain.state == clex_Conditional_State_TAKEN;
-                    Build_Condition condition = { .value = clex_Condition_Value_TRUE };
-                    if (parse_ok && !chain_has_taken_group && !is_else) {
-                        condition = build_evaluate_preprocessor_condition(scratch.arena, &lexer, macros, clex_directive_operand(&lexer), &parse_ok);
-                    }
-
-                    if (parse_ok) skip_group = !build_enter_conditional_group(conditionals, conditional_depth, condition, is_else);
-                } break;
-                case clex_Token_ENDIF: {
-                    if (conditional_depth == 0) {
-                        build_log_error(&lexer, "`#endif` without `#if`");
-                        parse_ok = false;
-                    } else conditional_depth -= 1;
-                } break;
-                case clex_Token_ERROR_DIRECTIVE: {
-                    if (!group_is_unknown) {
-                        build_log_error(&lexer, "#error %S", base_string_from_clex_string(clex_directive_operand(&lexer)));
-                        parse_ok = false;
-                    }
-                } break;
-                default: break;
-            }
-
-            if (skip_group && !clex_skip_conditional_group(&lexer)) {
-                build_log_error(&lexer, "missing `#endif`");
-                parse_ok = false;
-            }
-
-            bool token_has_size_of_meta = lexer.token_end_index - clex_token_start_index(lexer.token) == meta_name.count;
-            bool token_is_meta = parse_ok && clex_token_kind(lexer.token) == clex_Token_IDENTIFIER && token_has_size_of_meta && string_equals(base_string_from_clex_token(&lexer), meta_name);
-
-            if (token_is_meta && group_is_unknown) {
-                clex_Lexer directive_lexer = lexer;
-                String directive = {0};
-                bool has_directive = clex_lex(&directive_lexer) && clex_token_kind(directive_lexer.token) == '(' && clex_lex(&directive_lexer) && clex_token_kind(directive_lexer.token) == clex_Token_IDENTIFIER;
-                if (has_directive) directive = base_string_from_clex_token(&directive_lexer);
-
-                metas_in_unknown_groups = arena_array_reserve(scratch.arena, metas_in_unknown_groups, meta_in_unknown_group_count, &meta_in_unknown_group_capacity, meta_in_unknown_group_count + 1);
-                metas_in_unknown_groups[meta_in_unknown_group_count] = (Build_Meta_In_Unknown_Group){ .location = base_clex_current_location_get_as_string(scratch.arena, &lexer), .directive = directive, .unknown_reason = group_unknown_reason };
-                meta_in_unknown_group_count += 1;
-            }
-
-            bool meta_has_arguments = token_is_meta && !group_is_unknown && clex_lex(&lexer) && clex_token_kind(lexer.token) == '(';
-            if (meta_has_arguments) parse_ok = build_eat_token(&lexer, clex_Token_IDENTIFIER, "expected directive at start of `META(...)`");
-
-            if (meta_has_arguments && parse_ok) {
-                String token_data = base_string_from_clex_token(&lexer);
-
-                if (string_equals(token_data, generate_here_directive)) {
-                    parse_ok = metaprogram_output_file.count == 0;
-                    if (!parse_ok) build_log_error(&lexer, "directive `META(%S)` can only be used once", generate_here_directive);
-                    parse_ok = parse_ok && build_eat_token(&lexer, ')', "expected ')' closing META(...) block");
-
-                    if (parse_ok) {
-                        clex_lex(&lexer);
-                        parse_ok = clex_token_kind(lexer.token) == clex_Token_INCLUDE && string_equals(base_string_from_clex_token(&lexer), S("include"));
-                        if (!parse_ok) build_log_error(&lexer, "expected `#include`");
-                    }
-
-                    if (parse_ok) {
-                        bool include_ok = false;
-                        clex_Include include = clex_include_operand(clex_directive_operand(&lexer), &include_ok);
-                        parse_ok = include_ok && !include.is_system;
-                        if (parse_ok) metaprogram_output_file = base_string_from_clex_string(include.path);
-                        else build_log_error(&lexer, "expected string after `#include`");
-                    }
-                } else if (string_equals(token_data, S("embed"))) {
-                    parse_ok = build_eat_token(&lexer, clex_Token_STRING, "expected path, like this: `META(embed \"path/to/file\")`");
-                    String input_file = base_string_from_clex_token(&lexer);
-                    parse_ok = parse_ok && build_eat_token(&lexer, ')', "expected ')' closing META(...) block");
-
-                    if (parse_ok) {
-                        const char *input_path = cstring_from_string(scratch.arena, input_file);
-                        String contents = os_read_entire_file(scratch.arena, input_path, &parse_ok);
-                        if (!parse_ok) build_log_error(&lexer, "failed reading `META(embed)` input '%s'", input_path);
-
-                        if (parse_ok) {
-                            files_to_embed = arena_array_reserve(scratch.arena, files_to_embed, files_to_embed_count, &files_to_embed_capacity, files_to_embed_count + 1);
-                            files_to_embed[files_to_embed_count] = (Build_Embedded_File){ .name = input_file, .contents = contents };
-                            files_to_embed_count += 1;
-                        }
-                    }
-                } else if (string_equals(token_data, S("subsystem"))) {
-                    parse_ok = settings_this_pass.subsystem_windows == Build_Meta_Setting_UNSET;
-                    if (!parse_ok) build_log_error(&lexer, "you can't specify `subsystem` multiple times");
-
-                    const char *error = "expected `subsystem = console/windows`";
-                    parse_ok = parse_ok && build_eat_token(&lexer, '=', error);
-                    parse_ok = parse_ok && build_eat_token(&lexer, clex_Token_IDENTIFIER, error);
-
-                    if (parse_ok) {
-                        token_data = base_string_from_clex_token(&lexer);
-                        if (string_equals(token_data, S("console"))) {
-                            settings_this_pass.subsystem_windows = Build_Meta_Setting_FALSE;
-                        } else if (string_equals(token_data, S("windows"))) {
-                            settings_this_pass.subsystem_windows = Build_Meta_Setting_TRUE;
-                        } else {
-                            build_log_error(&lexer, "expected `console` or `windows` in `META(subsystem = console/windows)`, got `%S`", token_data);
-                            parse_ok = false;
-                        }
-                    }
-
-                    parse_ok = parse_ok && build_eat_token(&lexer, ')', "expected `)` to close `META(...)` directive");
-
-                    if (parse_ok && target_os == BASE_OS_WINDOWS) {
-                        bool is_windows = settings_this_pass.subsystem_windows == Build_Meta_Setting_TRUE;
-                        build_set_macro_from_meta(&lexer, macros, "subsystem", "WINDOWS_SUBSYSTEM", true, is_windows ? "WINDOWS_SUBSYSTEM_WINDOWS" : "WINDOWS_SUBSYSTEM_CONSOLE", &parse_ok);
-                    }
-                } else if (string_equals(token_data, S("link_libc"))) {
-                    parse_ok = settings_this_pass.link_crt == Build_Meta_Setting_UNSET;
-                    if (!parse_ok) build_log_error(&lexer, "you can't specify `link_libc` multiple times");
-
-                    const char *error = "expected `link_libc = true/false`";
-                    parse_ok = parse_ok && build_eat_token(&lexer, '=', error);
-                    parse_ok = parse_ok && build_eat_token(&lexer, clex_Token_IDENTIFIER, error);
-
-                    if (parse_ok) {
-                        token_data = base_string_from_clex_token(&lexer);
-                        if (string_equals(token_data, S("true"))) {
-                            settings_this_pass.link_crt = Build_Meta_Setting_TRUE;
-                        } else if (string_equals(token_data, S("false"))) {
-                            settings_this_pass.link_crt = Build_Meta_Setting_FALSE;
-                        } else {
-                            build_log_error(&lexer, "expected `true` or `false` in `META(link_libc = true/false)`, got `%S`", token_data);
-                            parse_ok = false;
-                        }
-                    }
-
-                    parse_ok = parse_ok && build_eat_token(&lexer, ')', "expected `)` to close `META(...)` directive");
-
-                    bool links_crt = settings_this_pass.link_crt == Build_Meta_Setting_TRUE;
-                    if (parse_ok && links_crt && target_os == BASE_OS_WASM) {
-                        build_log_error(&lexer, "`META(link_libc = true)` is not possible on wasm, which has no libc");
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok) build_set_macro_from_meta(&lexer, macros, "link_libc", "LINK_CRT", true, links_crt ? "1" : "0", &parse_ok);
-                    if (parse_ok && compiler == Build_Compiler_MSVC) {
-                        bool uses_address_sanitiser = links_crt && build_mode == Build_Mode_DEBUG;
-                        build_set_macro_from_meta(&lexer, macros, "link_libc", "__SANITIZE_ADDRESS__", uses_address_sanitiser, "1", &parse_ok);
-                    }
-                } else if (string_equals(token_data, S("link"))) {
-                    parse_ok = build_eat_token(&lexer, clex_Token_STRING, "expected `META(link \"Library\")`");
-                    String library = base_string_from_clex_token(&lexer);
-
-                    if (parse_ok && library.count == 0) {
-                        build_log_error(&lexer, "link library name is empty");
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok) {
-                        const char *library_cstring = cstring_from_string(scratch.arena, library);
-                        bool is_already_linked = false;
-                        for (u64 i = 0; i < link_libraries.count && !is_already_linked; i += 1) {
-                            is_already_linked = cstring_equals_case_insensitive(link_libraries.items[i], library_cstring);
-                        }
-                        if (!is_already_linked) build_push_argument(&link_libraries, library_cstring);
-                    }
-                } else if (string_equals(token_data, S("compile_flag"))) {
-                    parse_ok = build_eat_token(&lexer, clex_Token_STRING, "expected `META(compile_flag \"...\")`");
-                    String flag = base_string_from_clex_token(&lexer);
-
-                    if (parse_ok && flag.count == 0) {
-                        build_log_error(&lexer, "extra compile flag is empty string");
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok && build_flag_changes_preprocessor(flag)) {
-                        // TODO(felix): Let compile flags define macros.
-                        build_log_error(&lexer, "compile flag `%S` defines macros or sets the C standard, which `META(...)` does not support yet", flag);
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok) build_push_argument(&compiler_extra_flags, cstring_from_string(scratch.arena, flag));
-                } else if (string_equals(token_data, S("link_flag"))) {
-                    parse_ok = build_eat_token(&lexer, clex_Token_STRING, "expected `META(link_flag \"...\")`");
-                    String flag = base_string_from_clex_token(&lexer);
-
-                    if (parse_ok && flag.count == 0) {
-                        build_log_error(&lexer, "extra linker flag is empty string");
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok) build_push_argument(&linker_extra_flags, cstring_from_string(scratch.arena, flag));
-                } else if (string_equals(token_data, S("compile_and_link_flag"))) {
-                    parse_ok = build_eat_token(&lexer, clex_Token_STRING, "expected `META(compile_and_link_flag \"...\")`");
-                    String flag = base_string_from_clex_token(&lexer);
-
-                    if (parse_ok && flag.count == 0) {
-                        build_log_error(&lexer, "extra compile and link flag is empty string");
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok && build_flag_changes_preprocessor(flag)) {
-                        // TODO(felix): Let compile flags define macros.
-                        build_log_error(&lexer, "compile flag `%S` defines macros or sets the C standard, which `META(...)` does not support yet", flag);
-                        parse_ok = false;
-                    }
-
-                    if (parse_ok) {
-                        const char *as_cstring = cstring_from_string(scratch.arena, flag);
-                        build_push_argument(&linker_extra_flags, as_cstring);
-                        build_push_argument(&compiler_extra_flags, as_cstring);
-                    }
-                } else {
-                    build_log_error(&lexer, "unsupported metaprogram directive '%S'", token_data);
-                    parse_ok = false;
-                }
-            }
-        }
-        bool lexing_failed = parse_ok && clex_token_kind(lexer.token) != clex_Token_END_OK;
-        if (lexing_failed) {
-            const clex_Cursor *cursor = &lexer.stack[lexer.depth];
-            const char *text_end = cursor->c;
-            while (text_end < cursor->end && text_end - cursor->c < 40 && *text_end != '\n' && *text_end != '\r') text_end += 1;
-            String text = string_from_pointers(cursor->c, text_end);
-            build_log_error(&lexer, "%s: `%S`", lexer.error_message, text);
-            parse_ok = false;
-        }
-
-        if (parse_ok && conditional_depth != 0) {
-            build_log_error(&lexer, "%u `#if`s are missing their `#endif`", conditional_depth);
-            parse_ok = false;
-        }
-
-        if (parse_ok) {
-            assert(settings_from_earlier_passes.link_crt == Build_Meta_Setting_UNSET || settings_this_pass.link_crt == settings_from_earlier_passes.link_crt);
-            assert(settings_from_earlier_passes.subsystem_windows == Build_Meta_Setting_UNSET || settings_this_pass.subsystem_windows == settings_from_earlier_passes.subsystem_windows);
-        }
-
-        bool link_crt_was_set_this_pass = settings_this_pass.link_crt != settings_from_earlier_passes.link_crt;
-        bool subsystem_was_set_this_pass = settings_this_pass.subsystem_windows != settings_from_earlier_passes.subsystem_windows;
-        bool another_pass_can_fix_errors = meta_in_unknown_group_count != 0 && (link_crt_was_set_this_pass || subsystem_was_set_this_pass);
-        parsing = parse_ok && another_pass_can_fix_errors;
-
-        bool has_final_errors = parse_ok && !parsing && meta_in_unknown_group_count != 0;
-        if (has_final_errors && !collect_unknown_reasons) {
-            for (u64 i = 0; i < meta_in_unknown_group_count; i += 1) {
-                const Build_Meta_In_Unknown_Group *meta = &metas_in_unknown_groups[i];
-                if (link_libc_meta_location == 0 && string_equals(meta->directive, S("link_libc"))) link_libc_meta_location = meta->location;
-                if (subsystem_meta_location == 0 && string_equals(meta->directive, S("subsystem"))) subsystem_meta_location = meta->location;
-            }
-            collect_unknown_reasons = true;
-            parsing = true;
-        } else if (has_final_errors) {
-            for (u64 i = 0; i < meta_in_unknown_group_count; i += 1) {
-                const Build_Meta_In_Unknown_Group *meta = &metas_in_unknown_groups[i];
-                bool sets_link_crt = string_equals(meta->directive, S("link_libc"));
-                bool sets_subsystem = string_equals(meta->directive, S("subsystem"));
-
-                bool sets_own_condition = false;
-                for (Build_Unknown_Reason_Id reason = meta->unknown_reason; reason != 0; reason = macros->reasons.items[reason].cause) {
-                    bool reason_is_link_crt = reason == link_crt_unset_reason || reason == address_sanitiser_unset_reason;
-                    bool reason_is_subsystem = reason == subsystem_unset_reason;
-                    sets_own_condition = sets_own_condition || (sets_link_crt && reason_is_link_crt) || (sets_subsystem && reason_is_subsystem);
-                }
-
-                const char *message = "`META(...)` is in an unknown group, so the metaprogram doesn't know if the compiler builds it";
-                if (sets_own_condition) message = cstring_print(scratch.arena, "`META(%S)` sets the condition of its own group; this is an unrecoverable cycle", meta->directive);
-                print("%s: error: %s\n", meta->location, message);
-                for (Build_Unknown_Reason_Id reason = meta->unknown_reason; reason != 0; reason = macros->reasons.items[reason].cause) {
-                    print("    because %s\n", macros->reasons.items[reason].description);
-                }
-            }
-            parse_ok = false;
-        }
-
-        settings_from_earlier_passes = settings_this_pass;
+    const char *icon_path = cstring_print(scratch.arena, "%sbase%cplaceholder_app_icon.svg", &source_folder[3], path_separator);
+    if (options != 0 && options->icon_path != 0) icon_path = options->icon_path;
+    bool icon_ok = false;
+    String icon_svg = os_read_entire_file(scratch.arena, icon_path, &icon_ok);
+    if (!icon_ok) {
+        log_error("can't read icon '%s'", icon_path);
+        os_exit(1);
     }
+
+    _Static_assert(CPARSE_BUFFER_COUNT_MAX <= 1 << 16, "buffer index must fit in u16");
+
+    Build_Source source = { .arena = &lexing_arena, .files = arena_make(&lexing_arena, 1, Build_Source_File), .file_capacity = 1 };
+    source.folders[0] = cstring_print(scratch.arena, "deps%c", path_separator);
+    source.folders[1] = &source_folder[3];
+    source.folders[2] = "";
+    source.folder_count = 3;
+    source.has_clang_folders = compiler == Build_Compiler_CLANG;
+    source.has_windows_folders = target_os == BASE_OS_WINDOWS;
+
+    enum { BUILD_PASS_COUNT_MAX = 4 };
+    f64 time_at_parse_start = time_relative_timestamp();
+
+    void *lexer_memory = arena_make_(scratch.arena, CPARSE_MEMORY_SIZE_DEFAULT / sizeof(u64), sizeof(u64), false);
+
+    enum { TOKEN_CAPACITY_FIRST = 2 * 1024 * 1024 };
+    Build_Lexing *lexing = arena_make(scratch.arena, 1, Build_Lexing);
+    lexing->arena = &lexing_arena;
+    lexing->source = &source;
+    lexing->target_os = target_os;
+    lexing->tokens = arena_make(&lexing_arena, TOKEN_CAPACITY_FIRST, cparse_Token);
+    lexing->token_sources = arena_make(&lexing_arena, TOKEN_CAPACITY_FIRST, cparse_Token_Source);
+    lexing->token_capacity = TOKEN_CAPACITY_FIRST;
+    lexing->snapshots = arena_make_(&lexing_arena, BUILD_LEXED_COUNT_MAX, sizeof(Build_Lexed), false);
+    Build_Shader *shaders = 0;
+    u64 shader_count = 0;
+    Build_Arguments link_libraries = {0};
+    Build_Shader_Language shader_language = 0;
+    u64 shader_reached_count = 0;
+    bool link_crt_default = !!(target_os & BASE_OS_ANY_APPLE);
+    bool link_crt = link_crt_default;
+    bool subsystem_is_windows_default = true;
+    bool subsystem_is_windows = subsystem_is_windows_default;
+    u32 pass_count = 0;
+    bool parse_ok = build_folder_ok;
+    bool parsing = parse_ok;
+    while (parsing && pass_count < BUILD_PASS_COUNT_MAX) {
+        pass_count += 1;
+
+        lexing->compiler_extra_flags = (Build_Arguments){0};
+        lexing->linker_extra_flags = (Build_Arguments){0};
+        lexing->files_to_embed_count = 0;
+        shaders = 0;
+        shader_count = 0;
+        u8 arch = BASE_ARCH;
+        if (target_os == BASE_OS_WASM) arch = BASE_ARCH_WASM32;
+        if (target_os == BASE_OS_IOS_DEVICE) arch = BASE_ARCH_ARM64;
+        bool is_x64 = arch == BASE_ARCH_X86_64;
+        bool is_arm64 = arch == BASE_ARCH_ARM64;
+        bool is_windows = target_os == BASE_OS_WINDOWS;
+        bool is_wasm = target_os == BASE_OS_WASM;
+        bool is_apple = !!(target_os & BASE_OS_ANY_APPLE);
+        bool is_linux = target_os == BASE_OS_LINUX;
+        bool is_clang = compiler == Build_Compiler_CLANG;
+        bool is_msvc = compiler == Build_Compiler_MSVC;
+        bool use_asan = link_crt && build_mode == Build_Mode_DEBUG;
+
+        #define BUILD_VALUE_AS_STRING(value) STRINGIFY(value)
+        Build_Compiler_Answer compiler_answers[] = {
+            { true, "BUILD_DEBUG", 0, build_mode == Build_Mode_DEBUG ? "1" : "0" },
+            { true, "BUILD_HAS_METAPROGRAM", 0, "1" },
+            { true, "LINK_CRT", 0, link_crt ? "1" : "0" },
+
+            { is_windows, "_WIN32", 0, "1" },
+            { is_windows, "_WIN64", 0, "1" },
+            { is_windows, "_MSC_VER", 0, BUILD_VALUE_AS_STRING(_MSC_VER) },
+            { is_windows && is_x64, "_M_X64", 0, "100" },
+            { is_windows && is_x64, "_M_AMD64", 0, "100" },
+            { is_windows && is_arm64, "_M_ARM64", 0, "1" },
+            { is_clang && !is_windows, "__STDC__", 0, "1" },
+            { true, "__STDC_VERSION__", 0, "201112L" },
+            { is_clang, "__clang__", 0, "1" },
+            { is_clang && !is_windows, "__GNUC__", 0, "4" },
+            { is_clang && is_x64, "__x86_64__", 0, "1" },
+            { is_clang && is_arm64, "__aarch64__", 0, "1" },
+            { is_wasm, "__wasm__", 0, "1" },
+            { is_wasm, "__wasm32__", 0, "1" },
+            { is_wasm, "__wasm_simd128__", 0, "1" },
+            { is_wasm && !is_single_threaded, "__wasm_atomics__", 0, "1" },
+            { is_clang && is_x64, "__SSE__", 0, "1" },
+            { is_clang && is_x64, "__SSE2__", 0, "1" },
+            { is_clang && is_arm64, "__ARM_NEON", 0, "1" },
+            { is_clang && is_windows, "__LDBL_MANT_DIG__", 0, "53" },
+            { is_wasm, "__LDBL_MANT_DIG__", 0, "113" },
+            { is_windows, "_MSC_EXTENSIONS", 0, "1" },
+            { is_windows, "_MSC_FULL_VER", 0, BUILD_VALUE_AS_STRING(_MSC_FULL_VER) },
+            { is_windows, "_INTEGRAL_MAX_BITS", 0, "64" },
+            { is_clang && is_windows, "_MSVC_CONSTEXPR_ATTRIBUTE", 0, "1" },
+            { is_clang && !is_windows, "__STRICT_ANSI__", 0, "1" },
+            { is_clang, "__STDC_HOSTED__", 0, "1" },
+            { is_clang, "__INT_WIDTH__", 0, "32" },
+            { is_clang, "__SHRT_WIDTH__", 0, "16" },
+            { is_clang, "defined", "__INT8_TYPE__", "1" },
+            { is_clang, "defined", "__INT16_TYPE__", "1" },
+            { is_clang, "defined", "__INT32_TYPE__", "1" },
+            { is_clang, "defined", "__INT64_TYPE__", "1" },
+            { is_clang && is_windows, "__WCHAR_MAX__", 0, "65535" },
+            { is_wasm, "__WCHAR_MAX__", 0, "2147483647" },
+            { is_clang && is_windows, "__WINT_UNSIGNED__", 0, "1" },
+            { is_clang && is_x64, "__MMX__", 0, "1" },
+            { is_clang && is_x64, "__FXSR__", 0, "1" },
+            { is_clang, "__has_builtin", "__builtin_offsetof", "1" },
+            { is_clang, "__has_builtin", "__builtin_nanf", "1" },
+            { is_clang, "__has_extension", "gnu_asm", "1" },
+            { is_apple, "__APPLE__", 0, "1" },
+            { is_apple, "__MACH__", 0, "1" },
+            { is_linux, "__linux__", 0, "1" },
+            { is_msvc, "_MT", 0, "1" },
+            { is_msvc && build_mode == Build_Mode_DEBUG, "_DEBUG", 0, "1" },
+            { is_msvc && use_asan, "__SANITIZE_ADDRESS__", 0, "1" },
+
+            { is_clang, "defined", "__has_attribute", "1" },
+            { is_clang, "defined", "__has_builtin", "1" },
+            { is_clang, "defined", "__has_feature", "1" },
+            { true, "defined", "__has_include", "1" },
+            { is_clang && use_asan, "__has_feature", "address_sanitizer", "1" },
+            { is_clang, "__has_attribute", "always_inline", "1" },
+            { is_clang, "__has_attribute", "fallthrough", "1" },
+            { is_clang, "__has_attribute", "noinline", "1" },
+            { is_apple, "__has_builtin", "__is_target_os", "1" },
+            { is_apple, "__has_builtin", "__is_target_environment", "1" },
+            { !!(target_os & BASE_OS_ANY_IOS), "__is_target_os", "ios", "1" },
+            { target_os == BASE_OS_IOS_SIMULATOR, "__is_target_environment", "simulator", "1" },
+        };
+        #undef BUILD_VALUE_AS_STRING
+
+        source.compiler_answers = compiler_answers;
+        source.compiler_answer_count = COUNT_OF(compiler_answers);
+        source.generated_code = (String_Builder){0};
+
+        String_Builder predefines = {0};
+        for (u64 i = 0; i < COUNT_OF(compiler_answers); i += 1) {
+            Build_Compiler_Answer answer = compiler_answers[i];
+            bool is_macro = answer.applies && answer.argument == 0;
+            if (is_macro) {
+                string_builder_print(scratch.arena, &predefines, "#define %s %s\n", answer.name, answer.value);
+                string_builder_print(source.arena, &source.generated_code, "#if !defined(%s) || %s != %s\n    #error the metaprogram thinks `%s` is defined as %s\n#endif\n", answer.name, answer.name, answer.value, answer.name, answer.value);
+            }
+        }
+        string_builder_print(scratch.arena, &predefines, "#define BASE_APP_NAME \"%s\"\n", program_name);
+        if (is_windows) string_builder_print(scratch.arena, &predefines, "#define WINDOWS_SUBSYSTEM %s\n", subsystem_is_windows ? "WINDOWS_SUBSYSTEM_WINDOWS" : "WINDOWS_SUBSYSTEM_CONSOLE");
+        if (is_clang) {
+            char *size_type = is_windows ? "unsigned long long" : "unsigned long";
+            string_builder_print(scratch.arena, &predefines, "#define __SIZE_TYPE__ %s\n", size_type);
+            string_builder_print(source.arena, &source.generated_code, "_Static_assert(__builtin_types_compatible_p(__SIZE_TYPE__, %s), \"the metaprogram thinks `__SIZE_TYPE__` is `%s`\");\n", size_type, size_type);
+        }
+        string_builder_print(scratch.arena, &predefines, "#define META META\n");
+
+        lexing->source_files = arena_array_reserve(&lexing_arena, lexing->source_files, 0, &lexing->source_file_capacity, 1);
+        lexing->source_files[0] = code;
+        lexing->source_file_count = 1;
+
+        cparse_Lexer lexer = cparse_init(cparse_string_from_base_string(string_from_cstring(&c_file_path[3])), cparse_string_from_base_string(code), lexer_memory, CPARSE_MEMORY_SIZE_DEFAULT, 0);
+        lexer.answer_user_data = &source;
+        parse_ok = cparse_push_file(&lexer, cparse_string_from_base_string(S("<predefined>")), cparse_string_from_base_string((String){ .data = predefines.data, .count = predefines.count }));
+
+        lexing->lexer = lexer;
+        lexing->read_lexer = &lexer;
+        lexing->pass_count = pass_count;
+        lexing->pass_count_max = BUILD_PASS_COUNT_MAX;
+        lexing->link_crt = link_crt;
+        lexing->link_crt_default = link_crt_default;
+        lexing->link_crt_from_meta = link_crt;
+        lexing->subsystem_is_windows = subsystem_is_windows;
+        lexing->subsystem_is_windows_default = subsystem_is_windows_default;
+        lexing->subsystem_is_windows_from_meta = subsystem_is_windows;
+        lexing->parse_ok = parse_ok;
+        lexing->progress = 0;
+        bool *rules_apply_from_buffer_index = lexing->rules_apply_from_buffer_index;
+        u32 first_buffer_count = lexer.buffer_count;
+        for (u32 i = 0; i < first_buffer_count; i += 1) rules_apply_from_buffer_index[i] = build_rules_apply(base_string_from_cparse_string(lexer.paths[i]));
+        cparse_Identifier *read_identifiers = arena_make(&lexing_arena, lexer.identifier_capacity, cparse_Identifier);
+        memcpy(read_identifiers, lexer.identifiers, lexer.identifier_capacity * sizeof(cparse_Identifier));
+        lexer.identifiers = read_identifiers;
+
+        Thread lexing_thread = { .data = lexing };
+        bool lexing_is_on_thread = thread_start(&lexing_thread, build_lex, lexing);
+        if (!lexing_is_on_thread) (void)build_lex(&(Thread){ .data = lexing });
+
+        bool settings_changed = false;
+        if (parse_ok) {
+            enum { NODE_CAPACITY = 128 * 1024 };
+            bool target_is_windows = target_os == BASE_OS_WINDOWS;
+            bool long_is_32_bit = target_is_windows || target_os == BASE_OS_WASM;
+            bool is_apple_arm64 = is_apple && is_arm64;
+            cparse_Target target = {
+                .long_size = long_is_32_bit ? 4 : 8,
+                .long_double_size = target_is_windows || is_apple_arm64 ? 8 : 16,
+                .pointer_size = target_os == BASE_OS_WASM ? 4 : 8,
+                .size_type = target_is_windows ? cparse_Node_LONG_LONG_UNSIGNED : cparse_Node_LONG_UNSIGNED,
+                .wide_character_type = target_is_windows ? cparse_Node_SHORT_UNSIGNED : cparse_Node_INT,
+                .enums_are_always_int = target_is_windows,
+                .long_long_literals_are_always_signed = target_is_windows,
+            };
+            void *symbols_memory = arena_make_(scratch.arena, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT / sizeof(u64), sizeof(u64), false);
+            cparse_Symbols symbols = cparse_symbols_init(&lexer, NODE_CAPACITY, symbols_memory, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT, target);
+
+            cparse_Parser parser = {
+                .lexer = &lexer,
+                .nodes = arena_make(scratch.arena, NODE_CAPACITY, cparse_Node),
+                .node_capacity = NODE_CAPACITY,
+                .symbols = &symbols,
+            };
+
+            typedef struct {
+                u32 from_identifier_index;
+                u32 to_identifier_index;
+                u32 token_index;
+                bool is_removed;
+            } Build_Call;
+
+            typedef struct {
+                u32 from_identifier_index;
+                u32 to_identifier_index;
+            } Build_Mention;
+
+            Build_Global *globals = arena_make(scratch.arena, 1, Build_Global);
+            u32 *global_index_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, u32);
+
+            typedef struct {
+                u32 identifier_index;
+                u32 value_max;
+                u64 characters[2];
+                bool is_enum;
+                bool is_bit_set;
+            } Build_Number_Type;
+
+            Build_Number_Type *number_types = arena_make(scratch.arena, BUILD_NUMBER_TYPE_FIRST_DISTINCT, Build_Number_Type);
+            u16 *number_type_index_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, u16);
+
+            typedef struct {
+                u16 number_type_index;
+                u16 inner_index_types_index;
+            } Build_Index_Types;
+
+            enum { INDEX_TYPES_NONE = 0, INDEX_TYPES_CALLED_BEFORE_KNOWN, INDEX_TYPES_FIRST };
+            Build_Index_Types *index_types = arena_make(scratch.arena, INDEX_TYPES_FIRST, Build_Index_Types);
+            u16 *index_types_index_from_field_index = arena_make(scratch.arena, symbols.field_capacity, u16);
+            u16 *number_type_or_index_types_index_from_symbol_index = arena_make(scratch.arena, symbols.symbol_capacity, u16);
+            bool *is_called_by_os_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, bool);
+
+            typedef struct {
+                u32 function_symbol_index;
+                u32 parameter_index;
+                u32 index_types_index;
+            } Build_Parameter_Index_Types;
+
+            typedef struct {
+                u16 number_type_index;
+                u16 index_types_index;
+            } Build_Node_Number;
+            Build_Node_Number *number_from_node_index = arena_make_(scratch.arena, NODE_CAPACITY, sizeof(Build_Node_Number), false);
+
+            typedef struct {
+                u32 node_index;
+                u32 number_type_index;
+                u32 type_index;
+            } Build_Conversion;
+
+            typedef struct {
+                u32 identifier_index;
+                u32 token_index;
+                bool is_allowed;
+            } Build_Function_Name;
+
+            typedef struct {
+                u32 node_index;
+                u32 type_index;
+                u32 index_types_index;
+                u32 variable_identifier_index;
+            } Build_List;
+
+            u16 *number_type_index_from_switch_depth = arena_make(scratch.arena, CPARSE_PARSER_DEPTH_MAX, u16);
+
+            typedef struct {
+                String head;
+                String parameters;
+                String body;
+                String main_parameters;
+                String main_values;
+                String return_type_name;
+                String parameter_type_names[Build_Shader_Parameter_COUNT];
+                bool is_function;
+                bool has_texture;
+                u32 token_index;
+                u32 type_index;
+                u32 first_use_index;
+                u32 use_count;
+                u32 use_count_of_parameters;
+                u32 parameter_type_indices[Build_Shader_Parameter_COUNT];
+                u32 return_type_index;
+                u32 function_type_index;
+                u32 uv_token_index;
+                u32 arguments_whole_token_index;
+                u32 parameter_unknown_token_index;
+            } Build_Shader_Definition;
+
+            Build_Shader_Definition *shader_definitions = arena_make(scratch.arena, 1, Build_Shader_Definition);
+
+            u32 *shader_definition_index_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, u32);
+
+            arena_clear(&scan_arena);
+            Build_Text_Rules text_rules = {0};
+            Build_Reports text_reports[LANE_COUNT] = {0};
+            Build_Text_Rules_Lane text_rules_lanes[LANE_COUNT] = {0};
+            for (u32 i = 0; i < LANE_COUNT; i += 1) {
+                arena_clear(&text_arenas[i]);
+                arena_clear(&text_report_arenas[i]);
+                text_reports[i].arena = &text_report_arenas[i];
+                text_rules_lanes[i] = (Build_Text_Rules_Lane){ .rules = &text_rules, .arena = &text_arenas[i], .reports = &text_reports[i] };
+            }
+            Build_Source_Scan source_scan = { .arena = &scan_arena, .lexing = lexing, .text_rules_lanes = text_rules_lanes, .text_rules_lane_count = LANE_COUNT };
+            Thread source_scan_thread = {0};
+            bool source_scan_is_on_thread = thread_start(&source_scan_thread, build_source_scan, &source_scan);
+            if (!source_scan_is_on_thread) (void)build_source_scan(&(Thread){ .data = &source_scan });
+
+            Build_Function_Rules function_rules = {
+                .parser = parser,
+                .target = target,
+                .lexing = lexing,
+                .rules_apply_from_buffer_index = rules_apply_from_buffer_index,
+            };
+            Build_Reports reports[REPORTS_COUNT] = {0};
+            for (u32 i = 0; i < REPORTS_COUNT; i += 1) {
+                arena_clear(&report_arenas[i]);
+                reports[i].arena = &report_arenas[i];
+            }
+            Build_Function_Rules_Lane function_rules_lanes[LANE_COUNT] = {0};
+            for (u32 i = 0; i < LANE_COUNT; i += 1) {
+                Build_Function_Rules_Lane *lane = &function_rules_lanes[i];
+                lane->rules = &function_rules;
+                arena_clear(&lane_arenas[i]);
+                lane->arena = &lane_arenas[i];
+                lane->reports = &reports[1 + i];
+                lane->is_on_thread = thread_start(&lane->thread, build_function_rules_check, lane);
+                if (!lane->is_on_thread) (void)build_function_rules_check(&(Thread){ .data = lane });
+            }
+
+            typedef struct {
+                cparse_Location start;
+                cparse_Location end;
+            } Build_Function_Text;
+
+            u32 first_token_index_of_declaration = 0;
+            bool *is_builtin_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, bool);
+
+            static const char *shader_parameter_names[Build_Shader_Parameter_COUNT] = {
+                [Build_Shader_Parameter_ARGUMENTS] = "arguments",
+                [Build_Shader_Parameter_INSTANCE] = "instance",
+                [Build_Shader_Parameter_VARYINGS] = "varyings",
+                [Build_Shader_Parameter_VERTEX] = "vertex",
+            };
+            Build_Call *calls = 0;
+            u64 call_count = 0;
+            u64 call_capacity = 0;
+            Build_Step *steps = 0;
+            u64 step_count = 0;
+            u64 step_capacity = 0;
+            Build_Function_Steps *function_steps = 0;
+            u64 function_steps_count = 0;
+            u64 function_steps_capacity = 0;
+            Build_Reach *reach_from_symbol_index = arena_make(scratch.arena, symbols.symbol_capacity, Build_Reach);
+            Build_Mention *mentions = 0;
+            u64 mention_count = 0;
+            u64 mention_capacity = 0;
+            u32 global_count = 1;
+            u64 global_capacity = 1;
+            u32 number_type_count = BUILD_NUMBER_TYPE_FIRST_DISTINCT;
+            u64 number_type_capacity = BUILD_NUMBER_TYPE_FIRST_DISTINCT;
+            u32 number_type_index_of_previous_declaration = 0;
+            u32 index_types_count = INDEX_TYPES_FIRST;
+            u64 index_types_capacity = INDEX_TYPES_FIRST;
+            Build_Parameter_Index_Types *parameter_index_types = 0;
+            u64 parameter_index_types_count = 0;
+            u64 parameter_index_types_capacity = 0;
+            Build_Conversion *conversions = 0;
+            u64 conversion_capacity = 0;
+            Build_Function_Name *function_names = 0;
+            u64 function_name_count = 0;
+            u64 function_name_capacity = 0;
+            Build_List *lists = 0;
+            u64 list_capacity = 0;
+            cparse_Initializer_Value *list_values = 0;
+            u64 list_value_capacity = 0;
+            u32 switch_depth = 0;
+            u32 current_function_symbol_index = 0;
+            u32 *linked_functions = 0;
+            u64 linked_function_count = 0;
+            u64 linked_function_capacity = 0;
+            u64 shader_definition_count = 1;
+            u64 shader_definition_capacity = 1;
+            u32 *shader_uses = 0;
+            u64 shader_use_count = 0;
+            u64 shader_use_capacity = 0;
+            u64 shader_first_use_index = 0;
+            u32 shader_texture_identifier_indices[Build_Shader_Texture_COUNT] = {0};
+            u32 shader_input_type_index = 0;
+            u32 shader_vector_type_indices[Build_Shader_Vector_COUNT] = {0};
+            Build_Shader_Definition shader_function = {0};
+            u64 shader_index = 0;
+            u64 shader_code_index = 0;
+            u64 shader_code_started_count = 0;
+            u32 shader_scope_depth = 0;
+            u32 shader_first_local_symbol_index = 0;
+            cparse_Location shader_line_location = {0};
+            int shader_line = 0;
+            const char *shader_error = 0;
+            u32 shader_error_token_index = 0;
+            u32 last_token_index = 0;
+            u32 first_token_index_after_ended_links = 0;
+            Build_Effect_In_Macro *effects_in_macros = 0;
+            u64 effect_in_macro_count = 0;
+            u64 effect_in_macro_capacity = 0;
+            u32 macro_use_index = 0;
+            Build_Lexed lexed = {0};
+            Build_Mark *marks = 0;
+            u64 mark_count = 0;
+            u64 mark_capacity = 0;
+            u32 called_by_os_unknown_count = 0;
+            bool *allows_ignored_result_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, bool);
+            bool *is_closed_by_name_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, bool);
+            u64 *compact_mark_indices = 0;
+            u64 compact_mark_count = 0;
+            u64 compact_mark_capacity = 0;
+            u64 *called_by_os_mark_indices = 0;
+            u64 called_by_os_mark_count = 0;
+            u64 called_by_os_mark_capacity = 0;
+            Build_Shader_Flat *shader_flats = 0;
+            u64 shader_flat_count = 0;
+            u64 shader_flat_capacity = 0;
+            Build_Link *links = 0;
+            u64 link_count = 0;
+            u64 link_capacity = 0;
+            u64 shader_capacity = 0;
+            bool *shader_is_matrix_from_node_index = 0;
+            String *shader_text_from_node_index = 0;
+            Build_Function_Text *function_texts = 0;
+            u64 function_text_count = 0;
+            u64 function_text_capacity = 0;
+            bool declarations_remain = true;
+            for (u64 parsed_declaration_number = 0; declarations_remain && parsed_declaration_number < CPARSE_NODE_TOKEN_INDEX_MAX; parsed_declaration_number += 1) {
+                if (parser.token_index >= lexed.token_count) {
+                    lexed = build_lexed_wait(lexing, parser.token_index);
+                    parser.tokens = lexed.tokens;
+                    parser.token_sources = lexed.token_sources;
+                    parser.token_count = lexed.token_count;
+                    parser.macro_uses = lexed.macro_uses;
+                    parser.macro_use_count = lexed.macro_use_count;
+                }
+                shader_language = lexed.shader_language;
+                shader_texture_identifier_indices[Build_Shader_Texture_FLOAT] = lexed.known_name_identifier_indices[Build_Known_Name_TEXTURE];
+                shader_texture_identifier_indices[Build_Shader_Texture_UNSIGNED] = lexed.known_name_identifier_indices[Build_Known_Name_TEXTURE_UNSIGNED];
+
+                declarations_remain = parser.token_index < lexed.token_count && cparse_parse(&parser);
+                u32 marks_end_token_index = declarations_remain ? parser.token_index : CPARSE_NODE_TOKEN_INDEX_MAX;
+                reports[0].order = parser.token_index;
+
+                const cparse_Node *nodes = parser.nodes;
+                for (; mark_count < lexed.mark_count && lexed.marks[mark_count].token_index < marks_end_token_index; mark_count += 1) {
+                    marks = arena_array_reserve(scratch.arena, marks, mark_count, &mark_capacity, mark_count + 1);
+                    marks[mark_count] = lexed.marks[mark_count];
+                    Build_Mark *mark = &marks[mark_count];
+                    if (mark->applies_to_identifier_index == 0) mark->applies_to_identifier_index = build_marked_identifier_index(&parser, mark->token_index);
+                    called_by_os_unknown_count += mark->meta == Build_Meta_CALLED_BY_OS;
+                    if (mark->meta == Build_Meta_ALLOW_IGNORED_RESULT) allows_ignored_result_from_identifier_index[mark->applies_to_identifier_index] = true;
+                    if (mark->meta == Build_Meta_CLOSED_BY) {
+                        is_closed_by_name_from_identifier_index[mark->applies_to_identifier_index] = true;
+                        is_closed_by_name_from_identifier_index[mark->value_identifier_index] = true;
+                    }
+                    if (mark->meta == Build_Meta_CALLED_BY_OS) {
+                        called_by_os_mark_indices = arena_array_reserve(scratch.arena, called_by_os_mark_indices, called_by_os_mark_count, &called_by_os_mark_capacity, called_by_os_mark_count + 1);
+                        called_by_os_mark_indices[called_by_os_mark_count] = mark_count;
+                        called_by_os_mark_count += 1;
+                    }
+                    if (mark->meta == Build_Meta_COMPACT) {
+                        compact_mark_indices = arena_array_reserve(scratch.arena, compact_mark_indices, compact_mark_count, &compact_mark_capacity, compact_mark_count + 1);
+                        compact_mark_indices[compact_mark_count] = mark_count;
+                        compact_mark_count += 1;
+                    }
+                }
+                for (u64 i = 0; called_by_os_unknown_count > 0 && i < called_by_os_mark_count; i += 1) if (!marks[called_by_os_mark_indices[i]].is_used) {
+                    Build_Mark *mark = &marks[called_by_os_mark_indices[i]];
+                    cparse_Symbol marked = symbols.symbols[cparse_symbol_index(&symbols, mark->applies_to_identifier_index, false)];
+                    cparse_Type named = cparse_type_plain(&symbols.types, marked.kind == cparse_Symbol_TYPEDEF ? marked.data.type_index : 0);
+                    if (cparse_type_kind(named) == cparse_Node_POINTER) named = cparse_type_plain(&symbols.types, cparse_type_inner_type_index(named));
+                    mark->is_used = cparse_type_kind(named) == cparse_Node_FUNCTION;
+                    is_called_by_os_from_identifier_index[mark->applies_to_identifier_index] = mark->is_used;
+                    called_by_os_unknown_count -= mark->is_used;
+                }
+                for (; link_count < lexed.link_count && lexed.links[link_count].token_index < marks_end_token_index; link_count += 1) {
+                    links = arena_array_reserve(scratch.arena, links, link_count, &link_capacity, link_count + 1);
+                    links[link_count] = lexed.links[link_count];
+                }
+                for (; shader_count < lexed.shader_count && lexed.shaders[shader_count].token_index < marks_end_token_index; shader_count += 1) {
+                    shaders = arena_array_reserve(scratch.arena, shaders, shader_count, &shader_capacity, shader_count + 1);
+                    shaders[shader_count] = lexed.shaders[shader_count];
+                }
+                for (; shader_flat_count < lexed.shader_flat_count && lexed.shader_flats[shader_flat_count].token_index < marks_end_token_index; shader_flat_count += 1) {
+                    shader_flats = arena_array_reserve(scratch.arena, shader_flats, shader_flat_count, &shader_flat_capacity, shader_flat_count + 1);
+                    shader_flats[shader_flat_count] = lexed.shader_flats[shader_flat_count];
+                }
+
+                bool rules_apply_to_declaration = declarations_remain && rules_apply_from_buffer_index[cparse_token_location(&parser, parser.token_index - 1).buffer_index];
+                if (!rules_apply_to_declaration) number_type_index_of_previous_declaration = 0;
+
+                u32 current_global_identifier_index = 0;
+                bool is_extern = false;
+                // TODO(felix): Typecheck in the metaprogram.
+                const cparse_Token *tokens = lexed.tokens;
+                const cparse_Token_Source *token_sources = lexed.token_sources;
+                const cparse_Macro_Use *macro_uses = lexed.macro_uses;
+                bool is_hlsl = shader_language == Build_Shader_Language_HLSL;
+                u32 parsed_node_count = declarations_remain ? parser.node_count : 0;
+                for (u32 node_number = 0; node_number < parsed_node_count && cparse_next_node(&parser); node_number += 1) {
+                    u32 node_index = parser.node_index;
+                    cparse_Node node = nodes[node_index];
+
+                    last_token_index = MAX(last_token_index, cparse_node_token_index(node));
+                    cparse_Node_Kind kind = cparse_node_kind(node);
+                    bool is_statement = cparse_Node_BLOCK <= kind && kind <= cparse_Node_ASM;
+                    if (is_statement) first_token_index_after_ended_links = last_token_index + 1;
+
+                    u32 token_index = cparse_node_token_index(node);
+                    while (shader_code_index < lexed.shader_code_count && token_index >= lexed.shader_codes[shader_code_index].end_token_index) {
+                        shader_code_index += 1;
+                        shader_first_local_symbol_index = 0;
+                    }
+
+                    bool is_shader_code = shader_code_index < lexed.shader_code_count && token_index >= lexed.shader_codes[shader_code_index].first_token_index;
+                    bool starts_shader_code = is_shader_code && shader_code_started_count <= shader_code_index;
+                    u32 symbol_or_type_index = symbols.symbol_or_type_index_from_node_index[node_index];
+                    if (starts_shader_code) {
+                        shader_code_started_count = shader_code_index + 1;
+                        if (shader_text_from_node_index == 0) {
+                            shader_is_matrix_from_node_index = arena_make_(scratch.arena, NODE_CAPACITY, sizeof(bool), false);
+                            shader_text_from_node_index = arena_make_(scratch.arena, NODE_CAPACITY, sizeof(String), false);
+                        }
+                        for (Build_Known_Name i = 0; i <= Build_Known_Name_SHADER_INPUT; i = (Build_Known_Name)((u32)i + 1)) {
+                            u32 identifier_index = lexed.known_name_identifier_indices[i];
+                            cparse_Symbol symbol = symbols.symbols[cparse_symbol_index(&symbols, identifier_index, false)];
+                            u32 type_index = symbol.kind == cparse_Symbol_TYPEDEF ? symbols.types.types[symbol.data.type_index].type_index_without_typedefs : 0;
+                            if (i < Build_Known_Name_SHADER_INPUT) shader_vector_type_indices[(Build_Shader_Vector)i] = type_index;
+                            else shader_input_type_index = type_index;
+                        }
+                    }
+
+                    if (is_shader_code) {
+                        u32 node_type_index = symbols.types.types[cparse_node_type_index(&parser, node_index)].type_index_without_typedefs;
+                        bool is_matrix_type = node_type_index == shader_vector_type_indices[Build_Shader_Vector_M3] || node_type_index == shader_vector_type_indices[Build_Shader_Vector_M4];
+
+                        u32 child_count = cparse_node_child_count(nodes, node_index);
+                        cparse_Token_Kind token_kind = cparse_token_kind(tokens[token_index]);
+                        String token = base_string_from_cparse_string(cparse_token_string_at(&parser, token_index));
+                        u32 *children = arena_make(scratch.arena, child_count + 1, u32);
+                        String *child_texts = arena_make(scratch.arena, child_count + 1, String);
+                        (void)cparse_node_children(nodes, node_index, children, child_count);
+                        for (u32 i = 0; i < child_count; i += 1) child_texts[i] = shader_text_from_node_index[children[i]];
+
+                        String text = {0};
+                        const char *error = 0;
+                        u32 error_token_index = token_index;
+                        bool is_matrix = node_type_index != 0 && is_matrix_type;
+                        switch (kind) {
+                            case cparse_Node_BLOCK_OPEN: case cparse_Node_BODY_OPEN: shader_scope_depth += 1; break;
+                            case cparse_Node_DESIGNATOR_INDEX:
+                            case cparse_Node_DESIGNATOR_MEMBER:
+                            case cparse_Node_ELSE:
+                            case cparse_Node_ENUMERATOR:
+                            case cparse_Node_IF_CONDITION:
+                            case cparse_Node_INITIALIZER_LIST:
+                            case cparse_Node_LOOP_CONDITION:
+                            case cparse_Node_LOOP_OPEN:
+                            case cparse_Node_LOOP_STEP:
+                            case cparse_Node_PARAMETERS_OPEN:
+                            case cparse_Node_SHORT_CIRCUIT_LEFT:
+                            case cparse_Node_STATIC_ASSERT:
+                            case cparse_Node_SWITCH_OPEN:
+                            case cparse_Node_TERNARY_CONDITION:
+                            case cparse_Node_TERNARY_LEFT: break;
+
+                            case cparse_Node_BOOL: text = S("bool"); break;
+                            case cparse_Node_CONST: text = S("const"); break;
+                            case cparse_Node_FLOAT: text = S("float"); break;
+                            case cparse_Node_INT: text = S("int"); break;
+                            case cparse_Node_INT_UNSIGNED: text = S("uint"); break;
+                            case cparse_Node_VOID: text = S("void"); break;
+                            case cparse_Node_NAMED_TYPE: {
+                                text = build_shader_texture_name(shader_language, &symbols.types, shader_texture_identifier_indices, symbol_or_type_index);
+                                u32 type_index = symbols.types.types[symbol_or_type_index].type_index_without_typedefs;
+                                if (text.count == 0) text = build_shader_type_name(shader_language, shader_vector_type_indices, type_index);
+
+                                cparse_Type type = symbols.types.types[type_index];
+                                bool is_struct = cparse_type_kind(type) == cparse_Node_STRUCT;
+                                if (text.count == 0 && is_struct) {
+                                    text = string_print(scratch.arena, "c_%S", token);
+                                    u32 *definition_index = &shader_definition_index_from_identifier_index[cparse_token_identifier_index(&parser, token_index)];
+                                    if (*definition_index == 0) {
+                                        String_Builder builder = {0};
+                                        cparse_Struct c_struct = symbols.structs[type.detail];
+                                        string_builder_print(scratch.arena, &builder, "{\n");
+                                        bool has_texture = false;
+                                        for (u32 i = 0; i < c_struct.field_count; i += 1) {
+                                            cparse_Field field = symbols.fields[c_struct.first_field_index + i];
+                                            cparse_Type field_type = symbols.types.types[symbols.types.types[field.type_index].type_index_without_typedefs];
+                                            bool is_array = cparse_type_kind(field_type) == cparse_Node_ARRAY;
+                                            u32 element_type_index = symbols.types.types[is_array ? cparse_type_inner_type_index(field_type) : field.type_index].type_index_without_typedefs;
+                                            String type_name = build_shader_type_name(shader_language, shader_vector_type_indices, element_type_index);
+                                            String field_name = base_string_from_cparse_string(cparse_identifier_string(&lexer, field.identifier_index));
+                                            if (type_name.count == 0) error = cstring_print(scratch.arena, "shader code can't use this struct, because of the type of its field `%S`", field_name);
+                                            has_texture = has_texture || build_shader_texture_name(shader_language, &symbols.types, shader_texture_identifier_indices, field.type_index).count > 0;
+
+                                            bool is_padding_array = is_array && string_starts_with(field_name, S("padding"));
+                                            for (u32 padding_index = 0; padding_index < field_type.detail && is_padding_array; padding_index += 1) {
+                                                string_builder_print(scratch.arena, &builder, "%S c_%S_%u;\n", type_name, field_name, padding_index);
+                                            }
+                                            if (is_array && !is_padding_array) string_builder_print(scratch.arena, &builder, "%S c_%S[%u];\n", type_name, field_name, field_type.detail);
+                                            if (!is_array) string_builder_print(scratch.arena, &builder, "%S c_%S;\n", type_name, field_name);
+                                        }
+                                        string_builder_print(scratch.arena, &builder, "}");
+
+                                        bool has_reserved_name = string_has(text, S("__")).ok || string_has(string_builder_string(builder), S("__")).ok;
+                                        if (has_reserved_name) error = "shader code can't use this struct, because its name or a field's name starts with `_` or has `__`";
+
+                                        *definition_index = (u32)shader_definition_count;
+                                        shader_definitions = arena_array_reserve(scratch.arena, shader_definitions, shader_definition_count, &shader_definition_capacity, shader_definition_count + 1);
+                                        shader_definitions[shader_definition_count] = (Build_Shader_Definition){
+                                            .head = string_print(scratch.arena, "struct %S", text),
+                                            .body = string_builder_string(builder),
+                                            .has_texture = has_texture,
+                                            .token_index = token_index,
+                                            .type_index = type_index,
+                                        };
+                                        shader_definition_count += 1;
+                                    }
+
+                                    bool is_other_struct = shader_definitions[*definition_index].type_index != type_index;
+                                    if (is_other_struct) error = "shader code already uses this name for something else";
+
+                                    shader_uses = arena_array_reserve(scratch.arena, shader_uses, shader_use_count, &shader_use_capacity, shader_use_count + 1);
+                                    shader_uses[shader_use_count] = *definition_index;
+                                    shader_use_count += 1;
+                                }
+                                if (text.count == 0) error = "shader code has no such type. Use f32, i32, u32, bool, a vector or a matrix";
+                            } break;
+
+                            case cparse_Node_ARRAY: text = child_count > 0 ? string_print(scratch.arena, "[%S]", child_texts[0]) : S("[]"); break;
+                            case cparse_Node_CALL: {
+                                String function = child_texts[0];
+                                bool keeps_matrix = string_equals(function, S("inverse")) || string_equals(function, S("transpose"));
+                                if (keeps_matrix && child_count > 1) is_matrix = shader_is_matrix_from_node_index[children[1]];
+
+                                static const char *hlsl_names[][2] = {
+                                    { "dFdx", "ddx" },
+                                    { "dFdy", "ddy" },
+                                    { "floatBitsToInt", "asint" },
+                                    { "floatBitsToUint", "asuint" },
+                                    { "fract", "frac" },
+                                    { "intBitsToFloat", "asfloat" },
+                                    { "inversesqrt", "rsqrt" },
+                                    { "mix", "lerp" },
+                                    { "textureSize", "gpu_texture_size" },
+                                    { "uintBitsToFloat", "asfloat" },
+                                };
+                                for (u64 i = 0; i < COUNT_OF(hlsl_names) && is_hlsl; i += 1) {
+                                    bool is_same = string_equals(child_texts[0], string_from_cstring(hlsl_names[i][0]));
+                                    if (is_same) function = string_from_cstring(hlsl_names[i][1]);
+                                }
+                                u32 call_argument_count = child_count - 1;
+                                bool is_atan_of_two = call_argument_count == 2 && string_equals(function, S("atan"));
+                                if (is_hlsl && is_atan_of_two) function = S("atan2");
+
+                                String_Builder builder = {0};
+                                string_builder_print(scratch.arena, &builder, "%S(", function);
+                                for (u32 i = 1; i < child_count; i += 1) string_builder_print(scratch.arena, &builder, "%s%S", i > 1 ? ", " : "", child_texts[i]);
+                                string_builder_print(scratch.arena, &builder, ")");
+                                text = string_builder_string(builder);
+
+                                static const char *hlsl_operators[][2] = {
+                                    { "equal", "==" },
+                                    { "greaterThan", ">" },
+                                    { "greaterThanEqual", ">=" },
+                                    { "lessThan", "<" },
+                                    { "lessThanEqual", "<=" },
+                                    { "notEqual", "!=" },
+                                };
+                                for (u64 i = 0; i < COUNT_OF(hlsl_operators) && is_hlsl && call_argument_count == 2; i += 1) {
+                                    bool is_same = string_equals(function, string_from_cstring(hlsl_operators[i][0]));
+                                    if (is_same) text = string_print(scratch.arena, "(%S %s %S)", child_texts[1], hlsl_operators[i][1], child_texts[2]);
+                                }
+                                bool is_texel_fetch = call_argument_count == 3 && string_equals(function, S("texelFetch"));
+                                bool is_texture = call_argument_count == 2 && string_equals(function, S("texture"));
+                                bool is_unpack_half = call_argument_count == 1 && string_equals(function, S("unpackHalf2x16"));
+                                if (is_hlsl && is_texel_fetch) text = string_print(scratch.arena, "%S.image.Load(int3(%S, %S))", child_texts[1], child_texts[2], child_texts[3]);
+                                if (is_hlsl && is_texture) text = string_print(scratch.arena, "%S.image.Sample(%S.image_sampler, %S)", child_texts[1], child_texts[1], child_texts[2]);
+                                if (is_hlsl && is_unpack_half) text = string_print(scratch.arena, "f16tof32(%S >> uint2(0, 16))", child_texts[1]);
+                            } break;
+                            case cparse_Node_CAST: {
+                                u32 value_type_index = symbols.types.types[cparse_node_type_index(&parser, children[1])].type_index_without_typedefs;
+                                bool value_is_number = build_shader_type_is_number(cparse_type_kind(symbols.types.types[value_type_index]));
+                                if (is_matrix && value_is_number) error = "a number can't be cast to a matrix: write all the values in braces";
+                                text = build_shader_cast_text(scratch.arena, shader_language, child_texts[0], child_texts[1]);
+                            } break;
+                            case cparse_Node_COMPOUND_LITERAL: case cparse_Node_INITIALIZER: {
+                                u32 list_node_index = node_index - 1;
+                                bool is_list = cparse_node_kind(nodes[list_node_index]) == cparse_Node_INITIALIZER_LIST;
+                                if (!is_list) text = child_texts[0];
+                                else {
+                                    u32 list_type_index = symbol_or_type_index;
+                                    if (kind == cparse_Node_INITIALIZER) list_type_index = cparse_node_type_index(&parser, node_index - node.subtree_size);
+                                    list_type_index = cparse_type_skip(&symbols.types, symbols.types.types[list_type_index].type_index_without_typedefs, CPARSE_TYPE_QUALIFIERS);
+                                    cparse_Type list_type = symbols.types.types[list_type_index];
+
+                                    bool is_struct = cparse_type_kind(list_type) == cparse_Node_STRUCT;
+                                    cparse_Struct list_struct = symbols.structs[is_struct ? list_type.detail : 0];
+                                    u32 slot_count = is_struct ? list_struct.field_count : 1;
+                                    bool is_array = cparse_type_kind(list_type) == cparse_Node_ARRAY && list_type.detail <= CPARSE_ARRAY_COUNT_MAX;
+                                    if (is_array) slot_count = list_type.detail;
+                                    bool is_union = cparse_type_kind(list_type) == cparse_Node_UNION;
+                                    bool has_fields = is_struct || is_union;
+                                    bool is_vector = has_fields && build_shader_type_name(shader_language, shader_vector_type_indices, list_type_index).count > 0;
+                                    String *slot_texts = arena_make(scratch.arena, slot_count + 1, String);
+
+                                    cparse_Initializer_Value *values = arena_make(scratch.arena, cparse_node_child_count(nodes, list_node_index) + 1, cparse_Initializer_Value);
+                                    u32 value_count = cparse_initializer_list_values(&parser, list_node_index, list_type_index, values);
+
+                                    bool has_named_value = false;
+                                    for (u32 i = 0; i < value_count; i += 1) has_named_value = has_named_value || values[i].designator_node_index != 0;
+                                    bool is_only_zero = value_count == 1 && !has_named_value && string_equals(shader_text_from_node_index[values[0].value_node_index], S("0"));
+                                    bool is_zero = value_count == 0 || is_only_zero;
+                                    bool is_number = !is_struct && !is_array;
+                                    bool has_no_slots = is_vector || is_number;
+                                    bool is_in_written_order = !has_named_value && !is_zero && has_no_slots;
+
+                                    String_Builder in_written_order = {0};
+                                    for (u32 i = 0; i < value_count && !is_zero && error == 0; i += 1) {
+                                        cparse_Initializer_Value value = values[i];
+                                        String value_text = shader_text_from_node_index[value.value_node_index];
+                                        string_builder_print(scratch.arena, &in_written_order, "%s%S", i > 0 ? ", " : "", value_text);
+
+                                        bool is_inner_list = cparse_node_kind(nodes[value.value_node_index]) == cparse_Node_INITIALIZER_LIST;
+                                        if (is_inner_list) error = "write the type of this list, like `(V2){ ... }`";
+                                        else if (!is_in_written_order) {
+                                            if (value.error_kind != 0) error = cstring_from_string(scratch.arena, build_cparse_error_text(scratch.arena, (cparse_Error){ .kind = value.error_kind }));
+                                            else if (!value.sets_whole_position || is_union) error = "in shader code, each value must set a whole field: write `.field = (V2){ ... }`";
+                                            for (u32 slot = value.position; slot < value.position + value.repeat_count && error == 0; slot += 1) {
+                                                if (slot_texts[slot].count > 0) error = "this value is set twice";
+                                                slot_texts[slot] = value_text;
+                                            }
+                                        }
+                                        bool points_at_name = value.error_kind != 0 && value.designator_node_index != 0;
+                                        error_token_index = cparse_node_token_index(nodes[points_at_name ? value.designator_node_index : value.value_node_index]);
+                                    }
+
+                                    bool has_many_slots = is_array && slot_count > 1;
+                                    bool has_many_parts = is_vector || has_many_slots;
+                                    bool sets_only_first = value_count == 1 && !has_named_value && !is_zero && has_many_parts;
+                                    if (sets_only_first && error == 0) error = "in C, one value in braces sets only the first component: write `(V3)value` to set them all";
+                                    if (error == 0) error_token_index = token_index;
+
+                                    String_Builder builder = {0};
+                                    if (is_in_written_order) string_builder_print(scratch.arena, &builder, "%S", string_builder_string(in_written_order));
+                                    else if (is_vector && is_zero) string_builder_print(scratch.arena, &builder, "0");
+                                    else for (u32 i = 0; i < slot_count && error == 0; i += 1) {
+                                        u32 slot_type_index = is_struct ? symbols.fields[list_struct.first_field_index + i].type_index : list_type_index;
+                                        if (is_array) slot_type_index = cparse_type_inner_type_index(list_type);
+                                        bool is_texture = build_shader_texture_name(shader_language, &symbols.types, shader_texture_identifier_indices, slot_type_index).count > 0;
+                                        if (is_texture) error = "shader code can't make a struct that has a texture";
+
+                                        String value = slot_texts[i];
+                                        if (value.count == 0) {
+                                            u32 plain_type_index = cparse_type_skip(&symbols.types, symbols.types.types[slot_type_index].type_index_without_typedefs, CPARSE_TYPE_QUALIFIERS);
+                                            String type_name = build_shader_type_name(shader_language, shader_vector_type_indices, plain_type_index);
+                                            value = build_shader_construct_text(scratch.arena, shader_language, type_name, S("0"));
+                                            if (type_name.count == 0) error = "in shader code, a field that is a struct or an array must have a value";
+                                        }
+                                        string_builder_print(scratch.arena, &builder, "%s%S", i > 0 ? ", " : "", value);
+                                    }
+
+                                    text = string_builder_string(builder);
+                                    if (kind == cparse_Node_COMPOUND_LITERAL) {
+                                        if (is_array && error == 0) error = "shader code can only list the values of an array where the array is declared";
+                                        text = build_shader_construct_text(scratch.arena, shader_language, child_texts[0], text);
+                                    }
+                                }
+                            } break;
+                            case cparse_Node_INDEX: text = string_print(scratch.arena, "%S[%S]", child_texts[0], child_texts[1]); break;
+                            case cparse_Node_INFIX: {
+                                bool is_assignment = false;
+                                switch (token_kind) {
+                                    case cparse_Token_EQUALS:
+                                    case cparse_Token_BIT_AND_ASSIGN:
+                                    case cparse_Token_BIT_OR_ASSIGN:
+                                    case cparse_Token_DIVIDE_ASSIGN:
+                                    case cparse_Token_MINUS_ASSIGN:
+                                    case cparse_Token_MODULO_ASSIGN:
+                                    case cparse_Token_MULTIPLY_ASSIGN:
+                                    case cparse_Token_PLUS_ASSIGN:
+                                    case cparse_Token_XOR_ASSIGN: is_assignment = true; break;
+                                    default: break;
+                                }
+
+                                bool is_shift = token_kind == cparse_Token_LEFT_SHIFT || token_kind == cparse_Token_RIGHT_SHIFT || token_kind == cparse_Token_LEFT_SHIFT_ASSIGN || token_kind == cparse_Token_RIGHT_SHIFT_ASSIGN;
+                                bool is_logical = token_kind == cparse_Token_AND || token_kind == cparse_Token_OR;
+                                bool converts = !is_shift && !is_logical;
+                                String left = child_texts[0];
+                                String right = child_texts[child_count - 1];
+                                u32 left_type_index = symbols.types.types[cparse_node_type_index(&parser, children[0])].type_index_without_typedefs;
+                                cparse_Node_Kind left_type_kind = cparse_type_kind(symbols.types.types[left_type_index]);
+                                u32 right_type_index = symbols.types.types[cparse_node_type_index(&parser, children[child_count - 1])].type_index_without_typedefs;
+                                cparse_Node_Kind right_type_kind = cparse_type_kind(symbols.types.types[right_type_index]);
+                                bool left_is_unsigned = left_type_kind == cparse_Node_INT_UNSIGNED && right_type_kind == cparse_Node_INT;
+                                if (converts && left_is_unsigned) right = string_print(scratch.arena, "uint(%S)", right);
+                                bool right_is_unsigned = left_type_kind == cparse_Node_INT && right_type_kind == cparse_Node_INT_UNSIGNED;
+                                if (converts && right_is_unsigned && is_assignment) right = string_print(scratch.arena, "int(%S)", right);
+                                if (converts && right_is_unsigned && !is_assignment) left = string_print(scratch.arena, "uint(%S)", left);
+                                text = string_print(scratch.arena, "(%S %S %S)", left, token, right);
+
+                                bool left_is_number = build_shader_type_is_number(left_type_kind);
+                                bool right_is_number = build_shader_type_is_number(right_type_kind);
+                                bool left_is_matrix = shader_is_matrix_from_node_index[children[0]];
+                                bool right_is_matrix = shader_is_matrix_from_node_index[children[child_count - 1]];
+                                bool has_matrix = left_is_matrix || right_is_matrix;
+                                switch (token_kind) {
+                                    case '*': {
+                                        bool both_are_matrices = left_is_matrix && right_is_matrix;
+                                        bool scales_left = left_is_matrix && right_is_number;
+                                        bool scales_right = left_is_number && right_is_matrix;
+                                        is_matrix = both_are_matrices || scales_left || scales_right;
+                                        if (is_hlsl && has_matrix) text = string_print(scratch.arena, "mul(%S, %S)", right, left);
+                                    } break;
+                                    case '+': case '-': case '/': is_matrix = has_matrix; break;
+                                    case cparse_Token_MULTIPLY_ASSIGN: {
+                                        if (is_hlsl && has_matrix) text = string_print(scratch.arena, "(%S = mul(%S, %S))", left, right, left);
+                                    } break;
+                                    case cparse_Token_EQUALITY_CHECK: case cparse_Token_NOT_EQUALS: {
+                                        bool compares_numbers = left_is_number || right_is_number;
+                                        if (is_hlsl && !compares_numbers) text = string_print(scratch.arena, "%s%S", token_kind == cparse_Token_EQUALITY_CHECK ? "all" : "any", text);
+                                    } break;
+                                    default: break;
+                                }
+                            } break;
+                            case cparse_Node_LITERAL: {
+                                bool is_float = token_kind == cparse_Token_FLOAT || token_kind == cparse_Token_FLOAT_SUFFIX_FLOAT;
+                                bool is_integer = token_kind >= cparse_Token_INTEGER;
+                                if (is_float || is_integer) {
+                                    bool is_unsigned = is_integer && !!((cparse_Token_Flags)token_kind & cparse_Token_Flag_SUFFIX_UNSIGNED);
+                                    text = string_print(scratch.arena, "%S%s", token, is_unsigned ? "u" : "");
+                                } else error = "shader code can only have numbers here";
+                            } break;
+                            case cparse_Node_MEMBER: {
+                                u32 owner_type_index = symbols.types.types[cparse_node_type_index(&parser, children[0])].type_index_without_typedefs;
+
+                                cparse_Type owner_type = symbols.types.types[owner_type_index];
+                                bool is_vector = build_shader_type_name(shader_language, shader_vector_type_indices, owner_type_index).count > 0;
+                                text = string_print(scratch.arena, "%S.%S", child_texts[0], token);
+                                bool is_shader_input = owner_type_index != 0 && owner_type_index == shader_input_type_index;
+                                bool is_struct = !is_vector && !is_shader_input && cparse_type_kind(owner_type) == cparse_Node_STRUCT;
+                                if (is_struct) text = string_print(scratch.arena, "%S.c_%S", child_texts[0], token);
+                                if (is_shader_input) text = string_print(scratch.arena, "gpu_%S", token);
+                                if (is_shader_input && string_equals(token, S("uv"))) shader_function.uv_token_index = token_index;
+
+                                cparse_Struct owner_struct = symbols.structs[is_struct ? owner_type.detail : 0];
+                                u32 member_identifier_index = cparse_token_identifier_index(&parser, token_index);
+                                u32 texture_slot = 0;
+                                for (u32 i = 0; i < owner_struct.field_count; i += 1) {
+                                    cparse_Field field = symbols.fields[owner_struct.first_field_index + i];
+                                    bool is_texture = build_shader_texture_name(shader_language, &symbols.types, shader_texture_identifier_indices, field.type_index).count > 0;
+                                    if (is_texture && field.identifier_index == member_identifier_index) text = string_print(scratch.arena, GPU_SHADER_TEXTURE_NAME_FORMAT, texture_slot);
+                                    texture_slot += is_texture;
+                                }
+
+                                bool is_arrow = cparse_token_kind(tokens[token_index - 1]) == cparse_Token_ARROW;
+                                if (is_arrow) error = "shader code can't have pointers";
+                            } break;
+                            case cparse_Node_NAME: {
+                                text = token;
+
+                                cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                                u32 definition_index = shader_definition_index_from_identifier_index[symbol.identifier_index];
+                                bool is_called = cparse_token_kind(tokens[token_index + 1]) == '(';
+                                if (definition_index != 0) {
+                                    shader_uses = arena_array_reserve(scratch.arena, shader_uses, shader_use_count, &shader_use_capacity, shader_use_count + 1);
+                                    shader_uses[shader_use_count] = definition_index;
+                                    shader_use_count += 1;
+                                }
+
+                                bool is_local_in_shader = symbol_or_type_index != 0 && !symbol.is_at_file_scope && symbol_or_type_index <= shader_first_local_symbol_index;
+                                bool is_declared_in_shader = is_local_in_shader || definition_index != 0;
+                                if (is_declared_in_shader) text = string_print(scratch.arena, "c_%S", token);
+                                bool is_whole = is_local_in_shader && cparse_token_kind(tokens[token_index + 1]) != '.';
+                                bool is_whole_arguments = is_whole && string_equals(token, S("arguments"));
+                                if (is_whole_arguments && shader_function.arguments_whole_token_index == 0) shader_function.arguments_whole_token_index = token_index;
+
+                                String c_function_prefixes[] = { S("__builtin_"), S("calc_") };
+                                for (u64 i = 0; i < COUNT_OF(c_function_prefixes) && is_called && !is_declared_in_shader; i += 1) {
+                                    String prefix = c_function_prefixes[i];
+                                    if (string_starts_with(token, prefix)) text = string_range(token, prefix.count, token.count);
+                                }
+
+                                switch (symbol.kind) {
+                                    case cparse_Symbol_ENUM_CONSTANT: {
+                                        text = string_print(scratch.arena, symbol.data.enum_value < 0 ? "(%d)" : "%d", symbol.data.enum_value);
+                                        if (!symbol.enum_value_is_known) error = "the metaprogram doesn't know the value of this enum constant";
+                                    } break;
+                                    case cparse_Symbol_FUNCTION: break;
+                                    case cparse_Symbol_VARIABLE: {
+                                        bool is_shader_input = symbols.types.types[symbol.data.type_index].type_index_without_typedefs == shader_input_type_index;
+                                        if (is_shader_input && is_whole) error = "only the fields of `GPU_Shader_Input` can be used, like `gpu.uv`";
+                                        if (!is_declared_in_shader && !is_called) error = "this is a C variable, which shader code can't read: pass it in the arguments struct";
+                                    } break;
+                                    default: if (!is_called) error = "unknown name"; break;
+                                }
+                            } break;
+                            case cparse_Node_POSTFIX: text = string_print(scratch.arena, "(%S%S)", child_texts[0], token); break;
+                            case cparse_Node_PREFIX: {
+                                bool is_sizeof = token_kind == cparse_Token_SIZEOF;
+                                bool is_supported = token_kind == '+' || token_kind == '-' || token_kind == '!' || token_kind == '~' || token_kind == cparse_Token_PLUS_PLUS || token_kind == cparse_Token_MINUS_MINUS;
+                                if (is_sizeof) {
+                                    cparse_Constant size = cparse_constant_value(&parser, node_index);
+                                    text = string_print(scratch.arena, "%lluu", size.bits);
+                                    if (!size.is_known) error = "the metaprogram doesn't know this size";
+                                } else if (is_supported) text = string_print(scratch.arena, "(%S%S)", token, child_texts[0]);
+                                else {
+                                    bool is_pointer_operator = token_kind == '&' || token_kind == '*';
+                                    error = is_pointer_operator ? "shader code can't have pointers" : "this can't be used in shader code";
+                                }
+                            } break;
+                            case cparse_Node_TERNARY: {
+                                enum { CONDITION = 0, LEFT = 2, RIGHT = 4, TERNARY_CHILD_COUNT = 5 };
+                                if (child_count == TERNARY_CHILD_COUNT) text = string_print(scratch.arena, "(%S ? %S : %S)", child_texts[CONDITION], child_texts[LEFT], child_texts[RIGHT]);
+                                else error = "shader code has no `a ?: b`. Write `a ? a : b`";
+                            } break;
+
+                            case cparse_Node_DECLARATION: case cparse_Node_FUNCTION_DEFINITION: {
+                                bool is_top_level = shader_scope_depth == 0;
+                                bool is_typedef = false;
+                                bool is_const = false;
+                                String type = {0};
+                                String_Builder builder = {0};
+                                u32 declarator_count = 0;
+                                u32 declarator_index = 0;
+                                cparse_Symbol declared = {0};
+                                String suffix = {0};
+
+                                for (u32 i = 0; i < child_count; i += 1) {
+                                    cparse_Node child = nodes[children[i]];
+                                    cparse_Node_Kind child_kind = cparse_node_kind(child);
+                                    switch (child_kind) {
+                                        case cparse_Node_CONST: is_const = is_const || declarator_count == 0; break;
+                                        case cparse_Node_DECLARATOR: {
+                                            declarator_index = children[i];
+                                            declared = symbols.symbols[symbols.symbol_or_type_index_from_node_index[declarator_index]];
+                                            String name_text = string_print(scratch.arena, "c_%S", base_string_from_cparse_string(cparse_token_string_at(&parser, cparse_node_token_index(child))));
+                                            suffix = string_range(child_texts[i], name_text.count, child_texts[i].count);
+                                            if (declarator_count == 0) {
+                                                const char *const_text = is_hlsl ? "static const " : "const ";
+                                                string_builder_print(scratch.arena, &builder, "%s%S ", is_const && is_top_level ? const_text : "", type);
+                                            }
+                                            string_builder_print(scratch.arena, &builder, "%s%S", declarator_count > 0 ? ", " : "", child_texts[i]);
+                                            declarator_count += 1;
+                                        } break;
+                                        case cparse_Node_INITIALIZER: {
+                                            bool is_list = cparse_node_kind(nodes[children[i] - 1]) == cparse_Node_INITIALIZER_LIST;
+                                            bool is_array = suffix.count > 0;
+                                            String value = child_texts[i];
+                                            if (is_list && !is_array) value = build_shader_construct_text(scratch.arena, shader_language, type, value);
+                                            if (is_list && is_array && is_hlsl) value = string_print(scratch.arena, "{ %S }", value);
+                                            if (is_list && is_array && !is_hlsl) value = string_print(scratch.arena, "%S%S(%S)", type, suffix, value);
+                                            string_builder_print(scratch.arena, &builder, " = %S", value);
+                                        } break;
+                                        case cparse_Node_SPECIFIER: is_typedef = is_typedef || cparse_token_kind(tokens[cparse_node_token_index(child)]) == cparse_Token_TYPEDEF; break;
+                                        default: if (declarator_count == 0) type = child_texts[i]; break;
+                                    }
+                                }
+                                string_builder_print(scratch.arena, &builder, ";");
+
+                                bool is_function = declared.kind == cparse_Symbol_FUNCTION;
+                                bool has_struct_body = type.count > 0 && type.data[0] == '{';
+                                if (declarator_count == 0 || is_function) {
+                                } else if (!is_typedef) text = string_builder_string(builder);
+                                else if (has_struct_body) text = string_print(scratch.arena, "struct %S %S;", child_texts[child_count - 1], type);
+
+                                if (is_top_level && declarator_count > 1) error = "shader code can only declare one name at a time here";
+                                bool is_mutable = is_top_level && declared.kind == cparse_Symbol_VARIABLE && !is_const;
+                                if (is_mutable) error = "shader code can't have a global variable: make it `static const`, or pass it as a parameter";
+                                if (has_struct_body && !is_typedef) error = "in shader code, name a struct with `typedef`";
+
+                                for (Build_Shader_Texture i = 0; i < Build_Shader_Texture_COUNT; i += 1) {
+                                    bool is_texture = string_equals(type, string_from_cstring(build_shader_texture_names[shader_language][i]));
+                                    if (is_texture) error = "a texture can only be a field of the arguments struct or a parameter";
+                                }
+
+                                bool is_shader_struct = is_typedef && has_struct_body;
+                                Build_Shader_Definition definition = { .head = text, .token_index = token_index };
+                                if (is_shader_struct) {
+                                    definition.head = string_print(scratch.arena, "struct %S", child_texts[child_count - 1]);
+                                    definition.body = type;
+                                    definition.type_index = symbols.types.types[declared.data.type_index].type_index_without_typedefs;
+                                }
+                                if (is_function) {
+                                    definition = shader_function;
+                                    definition.head = string_print(scratch.arena, "%S %S", type, shader_text_from_node_index[declarator_index]);
+                                    definition.parameters = shader_text_from_node_index[declarator_index - 1];
+                                    definition.return_type_name = type;
+                                    definition.function_type_index = symbols.types.types[declared.data.type_index].type_index_without_typedefs;
+                                    definition.return_type_index = symbols.types.types[cparse_type_inner_type_index(symbols.types.types[declared.data.type_index])].type_index_without_typedefs;
+                                    bool has_body = kind == cparse_Node_FUNCTION_DEFINITION;
+                                    if (has_body) definition.body = child_texts[child_count - 1];
+                                    if (has_body && !is_top_level) error = "shader code can't have a function inside another function";
+                                }
+
+                                bool is_definition = is_top_level && definition.head.count > 0;
+                                if (is_definition) {
+                                    definition.first_use_index = (u32)shader_first_use_index;
+                                    definition.use_count = (u32)(shader_use_count - shader_first_use_index);
+                                    shader_first_use_index = shader_use_count;
+
+                                    u32 *definition_index = &shader_definition_index_from_identifier_index[declared.identifier_index];
+                                    if (*definition_index == 0) {
+                                        *definition_index = (u32)shader_definition_count;
+                                        shader_definitions = arena_array_reserve(scratch.arena, shader_definitions, shader_definition_count, &shader_definition_capacity, shader_definition_count + 1);
+                                        shader_definitions[shader_definition_count] = definition;
+                                        shader_definition_count += 1;
+                                    } else {
+                                        Build_Shader_Definition *existing = &shader_definitions[*definition_index];
+                                        bool both_are_functions = is_function && existing->is_function;
+                                        bool one_has_no_body = existing->body.count == 0 || definition.body.count == 0;
+                                        bool is_same_function = both_are_functions && one_has_no_body;
+                                        if (!is_same_function) error = "shader code already uses this name for something else";
+                                        if (existing->body.count == 0) *existing = definition;
+                                    }
+                                }
+                            } break;
+                            case cparse_Node_DECLARATOR: {
+                                text = string_print(scratch.arena, "c_%S", token);
+                                if (string_has(text, S("__")).ok) error = "a name in shader code can't start with `_` or have `__`";
+                                for (u32 i = 0; i < child_count; i += 1) {
+                                    bool is_array = cparse_node_kind(nodes[children[i]]) == cparse_Node_ARRAY;
+                                    if (is_array) text = string_print(scratch.arena, "%S%S", text, child_texts[i]);
+                                }
+                                cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                                bool is_shader_function = symbol.kind == cparse_Symbol_FUNCTION && shader_scope_depth == 0;
+                                if (is_shader_function) {
+                                    u32 *definition_index = &shader_definition_index_from_identifier_index[symbol.identifier_index];
+                                    if (*definition_index == 0) {
+                                        *definition_index = (u32)shader_definition_count;
+                                        shader_definitions = arena_array_reserve(scratch.arena, shader_definitions, shader_definition_count, &shader_definition_capacity, shader_definition_count + 1);
+                                        shader_definitions[shader_definition_count] = (Build_Shader_Definition){ .is_function = true, .token_index = token_index };
+                                        shader_definition_count += 1;
+                                    }
+                                }
+
+                                bool is_local = !symbol.is_at_file_scope;
+                                if (is_local) shader_first_local_symbol_index = MAX(shader_first_local_symbol_index, symbol_or_type_index);
+                            } break;
+                            case cparse_Node_ENUM: shader_scope_depth -= child_count > 0; break;
+                            case cparse_Node_FUNCTION: {
+                                shader_function = (Build_Shader_Definition){ .is_function = true, .token_index = token_index };
+                                shader_function.use_count_of_parameters = (u32)(shader_use_count - shader_first_use_index);
+                                String_Builder builder = {0};
+                                String_Builder main_parameters = {0};
+                                String_Builder main_values = {0};
+                                u32 parameter_count = 0;
+                                for (u32 i = 0; i < child_count; i += 1) {
+                                    bool has_parameter = child_texts[i].count > 0 && !string_equals(child_texts[i], S("void"));
+                                    if (has_parameter) {
+                                        string_builder_print(scratch.arena, &builder, "%s%S", parameter_count > 0 ? ", " : "", child_texts[i]);
+                                        parameter_count += 1;
+
+                                        u32 name_index = children[i] - 1;
+                                        bool has_name = cparse_node_kind(nodes[name_index]) == cparse_Node_DECLARATOR;
+                                        String name_text = has_name ? shader_text_from_node_index[name_index] : S("");
+                                        cparse_Symbol parameter = symbols.symbols[has_name ? symbols.symbol_or_type_index_from_node_index[name_index] : 0];
+                                        u32 type_index = symbols.types.types[parameter.data.type_index].type_index_without_typedefs;
+
+                                        u32 name_token_index = cparse_node_token_index(nodes[name_index]);
+                                        String name = has_name ? base_string_from_cparse_string(cparse_token_string_at(&parser, name_token_index)) : S("");
+                                        bool is_shader_input = string_equals(name, S("gpu")) && type_index == shader_input_type_index;
+                                        bool is_known = is_shader_input;
+                                        bool is_struct = cparse_type_kind(symbols.types.types[type_index]) == cparse_Node_STRUCT;
+                                        for (Build_Shader_Parameter parameter_kind = 0; parameter_kind < Build_Shader_Parameter_COUNT && is_struct && !is_known; parameter_kind += 1) {
+                                            is_known = string_equals(name, string_from_cstring(shader_parameter_names[parameter_kind]));
+                                            if (is_known) {
+                                                shader_function.parameter_type_indices[parameter_kind] = type_index;
+                                                shader_function.parameter_type_names[parameter_kind] = string_range(child_texts[i], 0, child_texts[i].count - name_text.count - 1);
+                                            }
+                                            if (is_known && parameter_kind != Build_Shader_Parameter_ARGUMENTS) {
+                                                const char *separator = string_builder_string(main_values).count > 0 ? ", " : "";
+                                                string_builder_print(scratch.arena, &main_parameters, "%s%S", separator, child_texts[i]);
+                                                string_builder_print(scratch.arena, &main_values, "%s%S", separator, name_text);
+                                            }
+                                        }
+                                        if (!is_known) shader_function.parameter_unknown_token_index = name_token_index;
+                                    }
+                                }
+                                text = string_print(scratch.arena, "(%S)", string_builder_string(builder));
+                                shader_function.main_parameters = string_builder_string(main_parameters);
+                                shader_function.main_values = string_builder_string(main_values);
+                            } break;
+                            case cparse_Node_PARAMETER: case cparse_Node_TYPE: {
+                                for (u32 i = 0; i < child_count; i += 1) {
+                                    bool is_const = cparse_node_kind(nodes[children[i]]) == cparse_Node_CONST;
+                                    if (!is_const) text = string_print(scratch.arena, "%S%s%S", text, text.count > 0 ? " " : "", child_texts[i]);
+                                }
+                            } break;
+                            case cparse_Node_SPECIFIER: {
+                                bool is_static_at_top_level = token_kind == cparse_Token_STATIC && shader_scope_depth == 0;
+                                bool is_supported = is_static_at_top_level || token_kind == cparse_Token_INLINE || token_kind == cparse_Token_TYPEDEF;
+                                if (!is_supported) error = "this can't be used in shader code";
+                            } break;
+                            case cparse_Node_STRUCT: {
+                                shader_scope_depth -= child_count > 0;
+                                String_Builder builder = {0};
+                                string_builder_print(scratch.arena, &builder, "{\n");
+                                for (u32 i = 0; i < child_count; i += 1) string_builder_print(scratch.arena, &builder, "%S%s", child_texts[i], child_texts[i].count > 0 ? "\n" : "");
+                                string_builder_print(scratch.arena, &builder, "}");
+                                text = string_builder_string(builder);
+                                if (child_count == 0) error = "in shader code, name a struct with `typedef`";
+                            } break;
+
+                            case cparse_Node_BLOCK: {
+                                shader_scope_depth -= 1;
+                                String_Builder builder = {0};
+                                string_builder_print(scratch.arena, &builder, "{\n");
+                                for (u32 i = 0; i < child_count; i += 1) {
+                                    bool writes_locations = is_hlsl || build_mode == Build_Mode_DEBUG;
+                                    if (child_texts[i].count > 0 && writes_locations) {
+                                        cparse_Location location = cparse_token_location(&parser, cparse_node_token_index(nodes[children[i]]));
+                                        bool is_near = shader_line > 0 && location.buffer_index == shader_line_location.buffer_index;
+                                        if (is_near) {
+                                            const char *buffer = lexer.buffers[location.buffer_index];
+                                            for (u32 at = shader_line_location.byte_index; at < location.byte_index; at += 1) shader_line += buffer[at] == '\n';
+                                            for (u32 at = location.byte_index; at < shader_line_location.byte_index; at += 1) shader_line -= buffer[at] == '\n';
+                                        } else {
+                                            int column = 0;
+                                            shader_line = cparse_location_line(&lexer, location, &column);
+                                        }
+                                        shader_line_location = location;
+                                        string_builder_print(scratch.arena, &builder, "#line %d", shader_line);
+                                        if (is_hlsl) {
+                                            String path = string_print(scratch.arena, "%S", base_string_from_cparse_string(lexer.paths[location.buffer_index]));
+                                            char *path_data = (char *)path.data;
+                                            for (u64 path_index = 0; path_index < path.count; path_index += 1) {
+                                                if (path_data[path_index] == '\\') path_data[path_index] = '/';
+                                            }
+                                            string_builder_print(scratch.arena, &builder, " \"%S\"", path);
+                                        }
+                                        string_builder_print(scratch.arena, &builder, "\n");
+                                    }
+                                    if (child_texts[i].count > 0) string_builder_print(scratch.arena, &builder, "%S\n", child_texts[i]);
+                                }
+                                string_builder_print(scratch.arena, &builder, "}");
+                                text = string_builder_string(builder);
+                            } break;
+                            case cparse_Node_BREAK: text = S("break;"); break;
+                            case cparse_Node_CASE: {
+                                text = string_print(scratch.arena, "case %S:", child_texts[0]);
+                                if (child_count > 1) error = "shader code has no `case` ranges. Write a `case` for each value";
+                            } break;
+                            case cparse_Node_CONTINUE: text = S("continue;"); break;
+                            case cparse_Node_DEFAULT: text = S("default:"); break;
+                            case cparse_Node_DO: {
+                                enum { BODY = 1, CONDITION = 3 };
+                                text = string_print(scratch.arena, "do\n%S\nwhile (%S);", child_texts[BODY], child_texts[CONDITION]);
+                            } break;
+                            case cparse_Node_EMPTY: text = S(";"); break;
+                            case cparse_Node_FOR: {
+                                enum { START = 1, CONDITION = 3, STEP = 5, BODY = 7 };
+                                shader_scope_depth -= 1;
+                                bool start_has_semicolon = cparse_node_kind(nodes[children[START]]) == cparse_Node_DECLARATION || cparse_node_kind(nodes[children[START]]) == cparse_Node_EMPTY;
+                                String condition = cparse_node_kind(nodes[children[CONDITION]]) == cparse_Node_EMPTY ? S("") : child_texts[CONDITION];
+                                String step = cparse_node_kind(nodes[children[STEP]]) == cparse_Node_EMPTY ? S("") : child_texts[STEP];
+                                text = string_print(scratch.arena, "for (%S%s %S; %S)\n%S", child_texts[START], start_has_semicolon ? "" : ";", condition, step, child_texts[BODY]);
+                            } break;
+                            case cparse_Node_IF: {
+                                enum { CONDITION = 0, THEN = 2, ELSE = 4 };
+                                bool is_in_loop = false;
+                                for (u32 i = node_index + 1; is_hlsl && !is_in_loop && i < parser.node_count; i += 1) {
+                                    bool is_parent = i + 1 - nodes[i].subtree_size <= node_index;
+                                    cparse_Node_Kind parent_kind = is_parent ? cparse_node_kind(nodes[i]) : cparse_Node_ERROR;
+                                    is_in_loop = parent_kind == cparse_Node_DO || parent_kind == cparse_Node_FOR || parent_kind == cparse_Node_WHILE;
+                                }
+
+                                text = string_print(scratch.arena, "%sif (%S)\n%S", is_in_loop ? "[branch] " : "", child_texts[CONDITION], child_texts[THEN]);
+                                if (child_count > ELSE) text = string_print(scratch.arena, "%S\nelse\n%S", text, child_texts[ELSE]);
+                            } break;
+                            case cparse_Node_RETURN: text = child_count > 0 ? string_print(scratch.arena, "return %S;", child_texts[0]) : S("return;"); break;
+                            case cparse_Node_STATEMENT: text = string_print(scratch.arena, "%S;", child_texts[0]); break;
+                            case cparse_Node_SWITCH: {
+                                enum { VALUE = 0, BODY = 2 };
+                                text = string_print(scratch.arena, "switch (%S)\n%S", child_texts[VALUE], child_texts[BODY]);
+                            } break;
+                            case cparse_Node_WHILE: {
+                                enum { CONDITION = 1, BODY = 3 };
+                                text = string_print(scratch.arena, "while (%S)\n%S", child_texts[CONDITION], child_texts[BODY]);
+                            } break;
+
+                            case cparse_Node_POINTER: error = "shader code can't have pointers"; break;
+                            default: error = "this can't be used in shader code"; break;
+                        }
+
+                        shader_is_matrix_from_node_index[node_index] = is_matrix;
+                        shader_text_from_node_index[node_index] = text;
+                        bool is_first_error = error != 0 && shader_error == 0;
+                        if (is_first_error) {
+                            shader_error = error;
+                            shader_error_token_index = error_token_index;
+                        }
+                    }
+
+                    if (rules_apply_to_declaration) {
+                        cparse_Token_Kind token_kind = cparse_token_kind(tokens[token_index]);
+                        u32 last_index = node_index - 1;
+                        u32 number_type_index = BUILD_NUMBER_TYPE_NONE;
+                        u32 index_types_index = INDEX_TYPES_NONE;
+                        u32 index_types_expected_index = INDEX_TYPES_NONE;
+                        u32 index_types_given_index = INDEX_TYPES_NONE;
+                        u32 maths_number_type_index = 0;
+                        u32 mixed_number_type_index = 0;
+                        u32 number_always_smaller_type_index = 0;
+                        u64 conversion_count = 0;
+                        u64 list_count = 0;
+
+                        switch (kind) {
+                            case cparse_Node_NAME: {
+                                cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                                u32 from_symbol = number_type_or_index_types_index_from_symbol_index[symbol_or_type_index];
+                                if (symbol.kind == cparse_Symbol_ENUM_CONSTANT) number_type_index = from_symbol != 0 ? from_symbol : BUILD_NUMBER_TYPE_CONSTANT;
+                                if (symbol.kind == cparse_Symbol_FUNCTION || symbol.kind == cparse_Symbol_VARIABLE) {
+                                    number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol.data.type_index);
+                                    index_types_index = from_symbol == INDEX_TYPES_CALLED_BEFORE_KNOWN ? INDEX_TYPES_NONE : from_symbol;
+                                }
+                                if (symbol.kind == cparse_Symbol_FUNCTION) {
+                                    function_names = arena_array_reserve(scratch.arena, function_names, function_name_count, &function_name_capacity, function_name_count + 1);
+                                    function_names[function_name_count] = (Build_Function_Name){ .identifier_index = symbol.identifier_index, .token_index = token_index };
+                                    function_name_count += 1;
+                                }
+                            } break;
+                            case cparse_Node_LITERAL: {
+                                bool is_string = cparse_Token_STRING <= token_kind && token_kind <= cparse_Token__STRING_LAST;
+                                if (!is_string) number_type_index = BUILD_NUMBER_TYPE_CONSTANT;
+                            } break;
+                            case cparse_Node_CAST: case cparse_Node_GENERIC: case cparse_Node_STATEMENT_EXPRESSION: {
+                                number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol_or_type_index);
+                                if (kind == cparse_Node_CAST) {
+                                    conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                    conversions[conversion_count] = (Build_Conversion){ .node_index = last_index, .number_type_index = BUILD_NUMBER_TYPE_NONE, .type_index = symbol_or_type_index };
+                                    conversion_count += 1;
+                                }
+                            } break;
+                            case cparse_Node_COMPOUND_LITERAL: {
+                                number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol_or_type_index);
+                                lists = arena_array_reserve(scratch.arena, lists, list_count, &list_capacity, list_count + 1);
+                                lists[list_count] = (Build_List){ .node_index = last_index, .type_index = symbol_or_type_index };
+                                list_count += 1;
+                            } break;
+                            case cparse_Node_MEMBER: {
+                                number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol_or_type_index);
+                                index_types_index = index_types_index_from_field_index[symbols.fields[cparse_member_field_index(&parser, node_index)].declared_field_index];
+                            } break;
+                            case cparse_Node_INDEX: {
+                                number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol_or_type_index);
+                                u32 array_index = last_index - nodes[last_index].subtree_size;
+                                u32 array_index_types_index = number_from_node_index[array_index].index_types_index;
+                                Build_Index_Types array_index_types = index_types[array_index_types_index];
+                                index_types_index = array_index_types.inner_index_types_index;
+
+                                conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                u32 expected = array_index_types.number_type_index != 0 ? array_index_types.number_type_index : (u32)BUILD_NUMBER_TYPE_PLAIN;
+                                conversions[conversion_count] = (Build_Conversion){ .node_index = last_index, .number_type_index = expected };
+                                conversion_count += 1;
+                            } break;
+                            case cparse_Node_CALL: {
+                                number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol_or_type_index);
+                                u32 called_index = cparse_called_node_index(nodes, node_index);
+                                index_types_index = number_from_node_index[called_index].index_types_index;
+                                u32 called_symbol_index = cparse_node_kind(nodes[called_index]) == cparse_Node_NAME ? symbols.symbol_or_type_index_from_node_index[called_index] : 0;
+                                bool calls_function = symbols.symbols[called_symbol_index].kind == cparse_Symbol_FUNCTION;
+                                bool is_named = !calls_function;
+                                for (u64 i = function_name_count; !is_named && i > 0; i -= 1) {
+                                    Build_Function_Name *name = &function_names[i - 1];
+                                    is_named = name->token_index == cparse_node_token_index(nodes[called_index]);
+                                    if (is_named) name->is_allowed = true;
+                                }
+                                bool calls_os_pointer = build_type_is_called_by_os(&symbols.types, is_called_by_os_from_identifier_index, cparse_node_type_index(&parser, build_node_dereferenced(&parser, called_index)));
+                                bool rules_apply_to_call = calls_os_pointer && rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+                                if (rules_apply_to_call) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, token_index);
+                                    build_report(&reports[0], &lexer, report_location, "only the OS may call this pointer. Call the function by its name\n");
+                                }
+                                if (calls_function && index_types_index == 0) number_type_or_index_types_index_from_symbol_index[called_symbol_index] = INDEX_TYPES_CALLED_BEFORE_KNOWN;
+
+                                cparse_Type function = cparse_called_function_type(&parser, node_index);
+                                u32 last_parameter_type_index = cparse_type_kind(function) == cparse_Node_FUNCTION ? function.detail : 0;
+                                if (cparse_type_kind(symbols.types.types[last_parameter_type_index]) == cparse_Node_ELLIPSIS) last_parameter_type_index = symbols.types.types[last_parameter_type_index].detail;
+                                u32 parameter_count = 0;
+                                for (u32 i = last_parameter_type_index; i != 0 && parameter_count < symbols.types.type_count; i = symbols.types.types[i].detail) parameter_count += 1;
+                                assert(parameter_count < symbols.types.type_count);
+
+                                u32 arguments_left = cparse_node_child_count(nodes, node_index) - 1;
+                                u32 parameter_type_index = last_parameter_type_index;
+                                for (u32 argument_index = node_index; arguments_left > 0 && cparse_node_child_previous(nodes, node_index, &argument_index); arguments_left -= 1) if (arguments_left <= parameter_count) {
+                                    cparse_Type parameter = symbols.types.types[parameter_type_index];
+                                    conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                    conversions[conversion_count] = (Build_Conversion){
+                                        .node_index = argument_index,
+                                        .number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, cparse_type_inner_type_index(parameter)),
+                                        .type_index = cparse_type_inner_type_index(parameter),
+                                    };
+                                    conversion_count += 1;
+                                    parameter_type_index = parameter.detail;
+
+                                    for (u64 i = 0; calls_function && i < parameter_index_types_count; i += 1) {
+                                        u32 given = number_from_node_index[argument_index].index_types_index;
+                                        Build_Parameter_Index_Types expected = parameter_index_types[i];
+                                        bool is_this = expected.function_symbol_index == called_symbol_index && expected.parameter_index == arguments_left - 1;
+                                        if (is_this && given != expected.index_types_index) {
+                                            index_types_expected_index = expected.index_types_index;
+                                            index_types_given_index = given;
+                                        }
+                                    }
+                                }
+                            } break;
+                            case cparse_Node_PREFIX: case cparse_Node_POSTFIX: {
+                                Build_Node_Number operand = number_from_node_index[last_index];
+                                number_type_index = operand.number_type_index;
+                                Build_Number_Type operand_type = number_types[operand.number_type_index];
+                                bool is_maths = operand_type.is_enum;
+                                if (kind == cparse_Node_PREFIX) switch (token_kind) {
+                                    case '!': number_type_index = BUILD_NUMBER_TYPE_PLAIN; is_maths = false; break;
+                                    case '&': number_type_index = BUILD_NUMBER_TYPE_NONE; is_maths = false; break;
+                                    case '*': {
+                                        number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, symbol_or_type_index);
+                                        index_types_index = index_types[operand.index_types_index].inner_index_types_index;
+                                        is_maths = false;
+                                    } break;
+                                    case '~': is_maths = is_maths && !operand_type.is_bit_set; break;
+                                    case cparse_Token_ALIGNOF: case cparse_Token_SIZEOF: number_type_index = BUILD_NUMBER_TYPE_CONSTANT; is_maths = false; break;
+                                    case cparse_Token_EXTENSION: index_types_index = operand.index_types_index; is_maths = false; break;
+                                    default: break;
+                                }
+                                if (is_maths) maths_number_type_index = operand.number_type_index;
+                            } break;
+                            case cparse_Node_INFIX: case cparse_Node_TERNARY: {
+                                bool is_ternary = kind == cparse_Node_TERNARY;
+                                bool token_is_logic = token_kind == cparse_Token_AND || token_kind == cparse_Token_OR;
+                                bool is_logic = !is_ternary && token_is_logic;
+                                u32 right_index = last_index;
+                                u32 left_index = right_index - nodes[right_index].subtree_size - (is_ternary || is_logic);
+                                if (cparse_node_kind(nodes[left_index]) == cparse_Node_TERNARY_CONDITION) left_index -= 1;
+
+                                bool is_assignment = false;
+                                bool is_bit_maths = false;
+                                bool is_comparison = false;
+                                bool is_equality = false;
+                                bool is_shift = false;
+                                bool sets_left = false;
+                                if (!is_ternary) switch (token_kind) {
+                                    case '=': is_assignment = true; break;
+                                    case '<': case '>': case cparse_Token_GREATER_THAN_OR_EQUAL: case cparse_Token_LESS_THAN_OR_EQUAL: is_comparison = true; break;
+                                    case cparse_Token_EQUALITY_CHECK: case cparse_Token_NOT_EQUALS: is_comparison = true; is_equality = true; break;
+                                    case '&': case '|': case '^': is_bit_maths = true; break;
+                                    case cparse_Token_BIT_AND_ASSIGN: case cparse_Token_BIT_OR_ASSIGN: case cparse_Token_XOR_ASSIGN: is_bit_maths = true; sets_left = true; break;
+                                    case cparse_Token_LEFT_SHIFT: case cparse_Token_RIGHT_SHIFT: is_shift = true; break;
+                                    case cparse_Token_LEFT_SHIFT_ASSIGN: case cparse_Token_RIGHT_SHIFT_ASSIGN: is_shift = true; sets_left = true; break;
+                                    case cparse_Token_DIVIDE_ASSIGN: case cparse_Token_MINUS_ASSIGN: case cparse_Token_MODULO_ASSIGN:
+                                    case cparse_Token_MULTIPLY_ASSIGN: case cparse_Token_PLUS_ASSIGN: sets_left = true; break;
+                                    default: break;
+                                }
+
+                                Build_Node_Number left = number_from_node_index[left_index];
+                                Build_Node_Number right = number_from_node_index[right_index];
+                                bool left_wins = sets_left || is_assignment || is_shift || right.number_type_index < left.number_type_index;
+
+                                u32 winner = left_wins ? left.number_type_index : right.number_type_index;
+                                number_type_index = winner;
+                                bool one_is_constant = left.number_type_index == BUILD_NUMBER_TYPE_CONSTANT || right.number_type_index == BUILD_NUMBER_TYPE_CONSTANT;
+                                bool one_is_plain = left.number_type_index == BUILD_NUMBER_TYPE_PLAIN || right.number_type_index == BUILD_NUMBER_TYPE_PLAIN;
+                                if (one_is_constant && one_is_plain) number_type_index = BUILD_NUMBER_TYPE_PLAIN;
+                                bool one_is_not_number = left.number_type_index == BUILD_NUMBER_TYPE_NONE || right.number_type_index == BUILD_NUMBER_TYPE_NONE;
+                                if (one_is_not_number) number_type_index = BUILD_NUMBER_TYPE_NONE;
+                                if (is_logic || is_comparison) number_type_index = BUILD_NUMBER_TYPE_PLAIN;
+                                bool is_comma = !is_ternary && token_kind == ',';
+                                if (is_comma) number_type_index = right.number_type_index;
+
+                                Build_Number_Type left_type = number_types[left.number_type_index];
+                                bool is_loop_step = token_kind == cparse_Token_PLUS_ASSIGN && !left_type.is_bit_set && right.number_type_index == BUILD_NUMBER_TYPE_CONSTANT;
+                                is_loop_step = is_loop_step && cparse_node_kind(nodes[node_index + 1]) == cparse_Node_LOOP_STEP && cparse_constant_value(&parser, right_index).bits == 1;
+                                bool is_maths = !is_ternary && !is_logic && !is_comma && !is_assignment && !is_comparison;
+                                bool left_is_counted_enum = left_type.is_enum && !left_type.is_bit_set;
+                                Build_Number_Type right_type = number_types[right.number_type_index];
+                                bool right_is_counted_enum = right_type.is_enum && !right_type.is_bit_set;
+                                bool one_is_counted_enum = left_is_counted_enum || right_is_counted_enum;
+                                bool is_bit_set_maths = is_bit_maths && !one_is_counted_enum;
+                                if (is_maths && !is_bit_set_maths && !is_loop_step) maths_number_type_index = left_type.is_enum ? left.number_type_index : right_type.is_enum ? right.number_type_index : 0;
+                                bool one_is_bit_set = left_type.is_bit_set || right_type.is_bit_set;
+                                bool orders_bit_set = is_comparison && !is_equality && one_is_bit_set;
+                                if (orders_bit_set) maths_number_type_index = left_type.is_bit_set ? left.number_type_index : right.number_type_index;
+
+                                bool needs_same_type = !is_logic && !is_comma && !is_shift && !is_loop_step && maths_number_type_index == 0;
+                                if (needs_same_type) {
+                                    conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                    u32 loser_index = left_wins ? right_index : left_index;
+                                    bool is_pointer_maths = is_maths && one_is_not_number;
+                                    conversions[conversion_count] = (Build_Conversion){
+                                        .node_index = is_pointer_maths ? (left.number_type_index == BUILD_NUMBER_TYPE_NONE ? right_index : left_index) : loser_index,
+                                        .number_type_index = is_pointer_maths ? (u32)BUILD_NUMBER_TYPE_PLAIN : winner,
+                                        .type_index = is_assignment ? cparse_node_type_index(&parser, left_index) : 0,
+                                    };
+                                    conversion_count += 1;
+                                }
+
+                                for (u32 side = 0; is_comparison && left.number_type_index == right.number_type_index && side < 2; side += 1) {
+                                    u32 side_index = side == 0 ? left_index : right_index;
+                                    cparse_Symbol symbol = symbols.symbols[cparse_node_kind(nodes[side_index]) == cparse_Node_NAME ? symbols.symbol_or_type_index_from_node_index[side_index] : 0];
+                                    bool is_too_big = left_type.value_max != 0 && symbol.kind == cparse_Symbol_ENUM_CONSTANT && symbol.data.enum_value > 0 && (u32)symbol.data.enum_value > left_type.value_max;
+                                    if (is_too_big) number_always_smaller_type_index = left.number_type_index;
+                                }
+
+                                if (is_ternary) {
+                                    index_types_index = left.index_types_index != 0 ? left.index_types_index : right.index_types_index;
+                                    if (left.index_types_index != 0 && right.index_types_index != 0) {
+                                        index_types_expected_index = left.index_types_index;
+                                        index_types_given_index = right.index_types_index;
+                                    }
+                                }
+                                if (is_assignment) {
+                                    index_types_index = left.index_types_index;
+                                    bool left_is_name = cparse_node_kind(nodes[left_index]) == cparse_Node_NAME;
+                                    u32 left_symbol_index = left_is_name ? symbols.symbol_or_type_index_from_node_index[left_index] : 0;
+                                    bool left_is_local = left_symbol_index != 0 && !symbols.symbols[left_symbol_index].is_at_file_scope;
+                                    if (left_is_local && left.index_types_index == 0) number_type_or_index_types_index_from_symbol_index[left_symbol_index] = right.index_types_index;
+                                    else if (right.number_type_index != BUILD_NUMBER_TYPE_CONSTANT) {
+                                        index_types_expected_index = left.index_types_index;
+                                        index_types_given_index = right.index_types_index;
+                                    }
+                                }
+                            } break;
+                            case cparse_Node_INITIALIZER: {
+                                u32 symbol_index = symbols.symbol_or_type_index_from_node_index[node_index - node.subtree_size];
+                                u32 type_index = symbols.symbols[symbol_index].data.type_index;
+                                u32 symbol_index_types_index = number_type_or_index_types_index_from_symbol_index[symbol_index];
+                                bool is_list = cparse_node_kind(nodes[last_index]) == cparse_Node_INITIALIZER_LIST;
+                                if (is_list) {
+                                    lists = arena_array_reserve(scratch.arena, lists, list_count, &list_capacity, list_count + 1);
+                                    lists[list_count] = (Build_List){ .node_index = last_index, .type_index = type_index, .index_types_index = symbol_index_types_index, .variable_identifier_index = symbols.symbols[symbol_index].identifier_index };
+                                    list_count += 1;
+                                } else {
+                                    conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                    conversions[conversion_count] = (Build_Conversion){
+                                        .node_index = last_index,
+                                        .number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, type_index),
+                                        .type_index = type_index,
+                                    };
+                                    conversion_count += 1;
+                                    if (symbol_index_types_index == 0) number_type_or_index_types_index_from_symbol_index[symbol_index] = number_from_node_index[last_index].index_types_index;
+                                }
+                            } break;
+                            case cparse_Node_DECLARATOR: {
+                                enum { DIMENSION_COUNT_MAX = 8 };
+                                u16 dimensions[DIMENSION_COUNT_MAX] = {0};
+                                u32 dimension_count = 0;
+                                u32 child_count_max = nodes[node_index].subtree_size - 1;
+                                for (u32 i = 0, child_index = node_index; i < child_count_max && cparse_node_child_previous(nodes, node_index, &child_index) && cparse_node_kind(nodes[child_index]) == cparse_Node_ARRAY; i += 1) {
+                                    enum { SUBTREE_SIZE_WITH_ONE_NAME = 2 };
+                                    ensure(dimension_count < DIMENSION_COUNT_MAX);
+                                    bool is_one_name = nodes[child_index].subtree_size == SUBTREE_SIZE_WITH_ONE_NAME && cparse_node_kind(nodes[child_index - 1]) == cparse_Node_NAME;
+                                    u16 size_type_index = is_one_name ? number_from_node_index[child_index - 1].number_type_index : 0;
+                                    dimensions[dimension_count] = number_types[size_type_index].is_enum ? size_type_index : 0;
+                                    dimension_count += 1;
+                                }
+
+                                cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                                while (dimension_count > 0) {
+                                    dimension_count -= 1;
+                                    Build_Index_Types wanted = { .number_type_index = dimensions[dimension_count], .inner_index_types_index = (u16)index_types_index };
+                                    bool is_needed = wanted.number_type_index != 0 || wanted.inner_index_types_index != 0;
+                                    u32 found_index = 0;
+                                    for (u32 i = INDEX_TYPES_FIRST; is_needed && found_index == 0 && i < index_types_count; i += 1) {
+                                        bool is_same = index_types[i].number_type_index == wanted.number_type_index && index_types[i].inner_index_types_index == wanted.inner_index_types_index;
+                                        if (is_same) found_index = i;
+                                    }
+                                    if (is_needed && found_index == 0) {
+                                        index_types = arena_array_reserve(scratch.arena, index_types, index_types_count, &index_types_capacity, index_types_count + 1);
+                                        index_types[index_types_count] = wanted;
+                                        found_index = index_types_count;
+                                        index_types_count += 1;
+                                        ensure(index_types_count <= 0xffff);
+                                    }
+                                    index_types_index = found_index;
+                                }
+
+                                bool is_function = symbol.kind == cparse_Symbol_FUNCTION;
+                                for (u32 child_number = 0, child_index = node_index; child_number < child_count_max && is_function && cparse_node_child_previous(nodes, node_index, &child_index); child_number += 1) if (cparse_node_kind(nodes[child_index]) == cparse_Node_FUNCTION) {
+                                    u32 parameters_left = 0;
+                                    u32 parameter_count_max = nodes[child_index].subtree_size - 1;
+                                    for (u32 parameter_number = 0, i = child_index; parameter_number < parameter_count_max && cparse_node_child_previous(nodes, child_index, &i); parameter_number += 1) parameters_left += cparse_node_kind(nodes[i]) == cparse_Node_PARAMETER;
+                                    for (u32 parameter_number = 0, i = child_index; parameter_number < parameter_count_max && cparse_node_child_previous(nodes, child_index, &i); parameter_number += 1) if (cparse_node_kind(nodes[i]) == cparse_Node_PARAMETER) {
+                                        parameters_left -= 1;
+                                        u32 parameter_index_types_index = cparse_node_kind(nodes[i - 1]) == cparse_Node_DECLARATOR ? number_from_node_index[i - 1].index_types_index : 0;
+                                        if (parameter_index_types_index != 0) {
+                                            parameter_index_types = arena_array_reserve(scratch.arena, parameter_index_types, parameter_index_types_count, &parameter_index_types_capacity, parameter_index_types_count + 1);
+                                            parameter_index_types[parameter_index_types_count] = (Build_Parameter_Index_Types){
+                                                .function_symbol_index = symbol_or_type_index,
+                                                .parameter_index = parameters_left,
+                                                .index_types_index = parameter_index_types_index,
+                                            };
+                                            parameter_index_types_count += 1;
+                                        }
+                                    }
+                                }
+                                bool is_definition = is_function && node_index + 1 < parser.node_count && cparse_node_kind(nodes[node_index + 1]) == cparse_Node_BLOCK_OPEN;
+                                if (is_definition) current_function_symbol_index = symbol_or_type_index;
+                                if (symbol_or_type_index != 0 && !is_function) number_type_or_index_types_index_from_symbol_index[symbol_or_type_index] = (u16)index_types_index;
+                            } break;
+                            case cparse_Node_ENUMERATOR: number_type_or_index_types_index_from_symbol_index[symbol_or_type_index] = 0; break;
+                            case cparse_Node_STRUCT: case cparse_Node_UNION: if (node.subtree_size > 1) {
+                                u32 struct_index = symbols.types.types[symbol_or_type_index].detail;
+                                u32 declaration_count_max = nodes[node_index].subtree_size - 1;
+                                for (u32 declaration_number = 0, declaration_index = node_index; declaration_number < declaration_count_max && cparse_node_child_previous(nodes, node_index, &declaration_index); declaration_number += 1) {
+                                    u32 part_count_max = nodes[declaration_index].subtree_size - 1;
+                                    for (u32 part_number = 0, part_index = declaration_index; part_number < part_count_max && cparse_node_child_previous(nodes, declaration_index, &part_index); part_number += 1) {
+                                        bool is_field = cparse_node_kind(nodes[part_index]) == cparse_Node_DECLARATOR;
+                                        u32 identifier_index = is_field ? cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[part_index])) : 0;
+                                        u32 field_index = cparse_field_index(&symbols, struct_index, identifier_index);
+                                        if (field_index != 0) index_types_index_from_field_index[field_index] = number_from_node_index[part_index].index_types_index;
+                                    }
+                                }
+                            } break;
+                            case cparse_Node_DECLARATION: {
+                                u32 enum_index = 0;
+                                u32 typedef_symbol_index = 0;
+                                u32 child_count_max = nodes[node_index].subtree_size - 1;
+                                for (u32 i = 0, child_index = node_index; i < child_count_max && cparse_node_child_previous(nodes, node_index, &child_index); i += 1) {
+                                    u32 child_symbol_index = symbols.symbol_or_type_index_from_node_index[child_index];
+                                    bool is_declarator = cparse_node_kind(nodes[child_index]) == cparse_Node_DECLARATOR;
+                                    if (is_declarator && symbols.symbols[child_symbol_index].kind == cparse_Symbol_TYPEDEF) typedef_symbol_index = child_symbol_index;
+                                    if (cparse_node_kind(nodes[child_index]) == cparse_Node_ENUM) enum_index = child_index;
+                                }
+
+                                cparse_Symbol declared = symbols.symbols[typedef_symbol_index];
+                                bool names_number = typedef_symbol_index != 0 && build_number_type_index(&symbols.types, number_type_index_from_identifier_index, declared.data.type_index) != BUILD_NUMBER_TYPE_NONE;
+                                bool is_indistinct = false;
+                                for (u64 i = 0; names_number && i < mark_count; i += 1) if (marks[i].meta == Build_Meta_INDISTINCT && marks[i].applies_to_identifier_index == declared.identifier_index) {
+                                    marks[i].is_used = true;
+                                    is_indistinct = true;
+                                }
+
+                                bool is_distinct = names_number && !is_indistinct && rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+                                u32 number_type_index_of_declaration = 0;
+                                if (is_distinct) {
+                                    u64 size = cparse_type_layout(&symbols, declared.data.type_index).size;
+                                    number_types = arena_array_reserve(scratch.arena, number_types, number_type_count, &number_type_capacity, number_type_count + 1);
+                                    number_types[number_type_count] = (Build_Number_Type){ .identifier_index = declared.identifier_index, .value_max = size < sizeof(u32) ? (1u << (8 * size)) - 1 : 0 };
+                                    number_type_index_of_declaration = number_type_count;
+                                    number_type_count += 1;
+                                    ensure(number_type_count <= 0xffff);
+                                }
+                                if (typedef_symbol_index != 0) number_type_index_from_identifier_index[declared.identifier_index] = (u16)number_type_index_of_declaration;
+
+                                bool enum_is_nameless = enum_index != 0 && cparse_node_token_kind(&parser, enum_index) != cparse_Token_IDENTIFIER;
+                                bool belongs_to_previous = enum_is_nameless && enum_index == last_index;
+                                u32 enum_number_type_index = belongs_to_previous ? number_type_index_of_previous_declaration : number_type_index_of_declaration;
+                                if (enum_index != 0 && enum_number_type_index != 0) {
+                                    Build_Number_Type *enum_type = &number_types[enum_number_type_index];
+                                    enum_type->is_enum = true;
+                                    bool has_bits = false;
+                                    bool has_plain = false;
+                                    u32 enumerator_count_max = nodes[enum_index].subtree_size - 1;
+                                    for (u32 i = 0, child_index = enum_index; i < enumerator_count_max && cparse_node_child_previous(nodes, enum_index, &child_index); i += 1) if (cparse_node_kind(nodes[child_index]) == cparse_Node_ENUMERATOR) {
+                                        u32 enumerator_symbol_index = symbols.symbol_or_type_index_from_node_index[child_index];
+                                        int value = symbols.symbols[enumerator_symbol_index].data.enum_value;
+                                        number_type_or_index_types_index_from_symbol_index[enumerator_symbol_index] = (u16)enum_number_type_index;
+                                        bool is_character = 0 < value && value < 128;
+                                        if (is_character) enum_type->characters[value / 64] |= (u64)1 << (value % 64);
+
+                                        bool has_value = nodes[child_index].subtree_size > 1;
+                                        cparse_Token_Kind value_token_kind = has_value ? cparse_node_token_kind(&parser, child_index - 1) : 0;
+                                        cparse_Node_Kind value_kind = has_value ? cparse_node_kind(nodes[child_index - 1]) : 0;
+                                        bool is_bits = value_kind == cparse_Node_INFIX && value_token_kind == cparse_Token_LEFT_SHIFT;
+                                        has_bits = has_bits || is_bits;
+                                        bool combines_bits = value_token_kind == '|' || value_token_kind == '&' || value_token_kind == '^';
+                                        bool combines_two = value_kind == cparse_Node_INFIX && combines_bits;
+                                        bool inverts_one = value_kind == cparse_Node_PREFIX && value_token_kind == '~';
+                                        bool is_combination = combines_two || inverts_one;
+                                        bool is_plain = !is_bits && !is_combination && value != 0 && value_kind != cparse_Node_NAME;
+                                        has_plain = has_plain || is_plain;
+                                    }
+                                    enum_type->is_bit_set = has_bits && !has_plain;
+                                    if (has_bits && has_plain) mixed_number_type_index = enum_number_type_index;
+                                }
+                                number_type_index_of_previous_declaration = enum_index == 0 ? number_type_index_of_declaration : 0;
+                            } break;
+                            case cparse_Node_RETURN: if (node.subtree_size > 1) {
+                                cparse_Symbol function = symbols.symbols[current_function_symbol_index];
+                                u32 return_type_index = cparse_type_inner_type_index(symbols.types.types[cparse_type_skip(&symbols.types, function.data.type_index, CPARSE_TYPE_TYPEDEF)]);
+                                conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                conversions[conversion_count] = (Build_Conversion){
+                                    .node_index = last_index,
+                                    .number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, return_type_index),
+                                    .type_index = return_type_index,
+                                };
+                                conversion_count += 1;
+
+                                index_types_given_index = number_from_node_index[last_index].index_types_index;
+                                u16 *function_index_types_index = &number_type_or_index_types_index_from_symbol_index[current_function_symbol_index];
+                                if (index_types_given_index != 0 && *function_index_types_index == 0) *function_index_types_index = (u16)index_types_given_index;
+                                bool returns_zero = number_from_node_index[last_index].number_type_index == BUILD_NUMBER_TYPE_CONSTANT;
+                                bool is_known = *function_index_types_index != 0 && *function_index_types_index != INDEX_TYPES_CALLED_BEFORE_KNOWN;
+                                bool is_known_and_not_zero = is_known && !returns_zero;
+                                if (index_types_given_index != 0 || is_known_and_not_zero) index_types_expected_index = *function_index_types_index;
+                            } break;
+                            case cparse_Node_SWITCH_OPEN: {
+                                u16 switched = number_from_node_index[last_index].number_type_index;
+                                if (number_types[switched].is_bit_set) maths_number_type_index = switched;
+                                ensure(switch_depth < CPARSE_PARSER_DEPTH_MAX);
+                                number_type_index_from_switch_depth[switch_depth] = switched;
+                                switch_depth += 1;
+                            } break;
+                            case cparse_Node_SWITCH: switch_depth -= 1; break;
+                            case cparse_Node_CASE: {
+                                u32 value_count_max = nodes[node_index].subtree_size - 1;
+                                for (u32 i = 0, value_index = node_index; i < value_count_max && cparse_node_child_previous(nodes, node_index, &value_index); i += 1) {
+                                    conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                    conversions[conversion_count] = (Build_Conversion){ .node_index = value_index, .number_type_index = number_type_index_from_switch_depth[switch_depth - 1] };
+                                    conversion_count += 1;
+                                }
+                            } break;
+                            default: break;
+                        }
+
+                        for (u32 list_number = 0; list_number < parsed_node_count && list_count > 0; list_number += 1) {
+                            list_count -= 1;
+                            Build_List list = lists[list_count];
+                            u32 child_count = cparse_node_child_count(nodes, list.node_index);
+                            list_values = arena_array_reserve(scratch.arena, list_values, 0, &list_value_capacity, child_count + 1);
+                            u32 value_count = cparse_initializer_list_values(&parser, list.node_index, list.type_index, list_values);
+
+                            u32 table_enum_type_index = index_types[list.index_types_index].number_type_index;
+                            cparse_Type table_type = cparse_type_plain(&symbols.types, list.type_index);
+                            bool must_be_complete = number_types[table_enum_type_index].is_enum && cparse_type_kind(table_type) == cparse_Node_ARRAY && value_count > 0;
+                            bool may_be_all_zero = value_count == 1 && list_values[0].designator_node_index == 0;
+                            if (must_be_complete && may_be_all_zero) {
+                                cparse_Constant only_value = cparse_constant_value(&parser, list_values[0].value_node_index);
+                                must_be_complete = !only_value.is_known || only_value.bits != 0;
+                            }
+                            if (must_be_complete) {
+                                u32 element_type_index = symbols.types.types[cparse_type_inner_type_index(table_type)].type_index_without_typedefs;
+                                cparse_Node_Kind element_kind = cparse_type_kind(symbols.types.types[cparse_type_skip(&symbols.types, element_type_index, CPARSE_TYPE_QUALIFIERS)]);
+                                must_be_complete = element_kind != cparse_Node_BOOL;
+                            }
+                            if (must_be_complete) {
+                                Build_Value_Range *entries = arena_make(scratch.arena, value_count, Build_Value_Range);
+                                u32 entry_count = 0;
+                                for (u32 i = 0; i < value_count; i += 1) if (list_values[i].error_kind == 0) {
+                                    u32 repeat_count = list_values[i].sets_whole_position ? list_values[i].repeat_count : 1;
+                                    entries[entry_count] = (Build_Value_Range){ .first = list_values[i].position, .last = list_values[i].position + repeat_count - 1 };
+                                    entry_count += 1;
+                                }
+                                String absent = build_enum_values_absent(scratch.arena, &parser, number_type_or_index_types_index_from_symbol_index, table_enum_type_index, entries, entry_count, table_type.detail - 1);
+
+                                u32 list_token_index = cparse_node_token_index(nodes[list.node_index]);
+                                bool is_partial = false;
+                                for (u64 i = 0; absent.count > 0 && i < mark_count; i += 1) if (marks[i].meta == Build_Meta_PARTIAL) {
+                                    bool is_right_before = marks[i].applies_to_identifier_index == 0 && marks[i].token_index == list_token_index;
+                                    bool is_named = list.variable_identifier_index != 0 && marks[i].applies_to_identifier_index == list.variable_identifier_index;
+                                    if (is_right_before || is_named) {
+                                        marks[i].is_used = true;
+                                        is_partial = true;
+                                    }
+                                }
+
+                                if (absent.count > 0 && !is_partial) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, list_token_index);
+                                    build_report(&reports[0], &lexer, report_location, "this table has no entry for %S. Either add it, or use `META(partial)` before the `{` if 0 is fine\n", absent);
+                                }
+                            }
+
+                            for (u32 value_index = 0; value_index < value_count; value_index += 1) if (list_values[value_index].error_kind == 0) {
+                                enum { DESIGNATOR_COUNT_MAX = 16 };
+                                u32 designator_indices[DESIGNATOR_COUNT_MAX] = {0};
+                                u32 designator_count = 0;
+                                cparse_Initializer_Value value = list_values[value_index];
+                                bool reads_designators = value.designator_node_index != 0;
+                                for (u32 i = 0, sibling_index = value.value_node_index; i < child_count && reads_designators && cparse_node_child_previous(nodes, list.node_index, &sibling_index); i += 1) {
+                                    cparse_Node_Kind sibling_kind = cparse_node_kind(nodes[sibling_index]);
+                                    reads_designators = sibling_kind == cparse_Node_DESIGNATOR_INDEX || sibling_kind == cparse_Node_DESIGNATOR_MEMBER;
+                                    if (reads_designators) {
+                                        ensure(designator_count < DESIGNATOR_COUNT_MAX);
+                                        designator_indices[designator_count] = sibling_index;
+                                        designator_count += 1;
+                                    }
+                                }
+
+                                cparse_Type part_type = cparse_type_plain(&symbols.types, list.type_index);
+                                u32 part_index_types_index = list.index_types_index;
+                                if (designator_count == 0) {
+                                    bool is_array = cparse_type_kind(part_type) == cparse_Node_ARRAY;
+                                    if (is_array) part_index_types_index = index_types[part_index_types_index].inner_index_types_index;
+                                    bool is_struct = cparse_type_kind(part_type) == cparse_Node_STRUCT || cparse_type_kind(part_type) == cparse_Node_UNION;
+                                    if (is_struct) part_index_types_index = index_types_index_from_field_index[symbols.structs[part_type.detail].first_field_index + value.position];
+                                    if (!value.sets_whole_position) part_index_types_index = 0;
+                                }
+                                while (designator_count > 0) {
+                                    designator_count -= 1;
+                                    u32 inner_type_index = 0;
+                                    u32 designator_index = designator_indices[designator_count];
+                                    bool is_member = cparse_node_kind(nodes[designator_index]) == cparse_Node_DESIGNATOR_MEMBER;
+                                    if (is_member) {
+                                        u32 identifier_index = cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[designator_index]));
+                                        cparse_Field field = symbols.fields[cparse_field_index(&symbols, part_type.detail, identifier_index)];
+                                        inner_type_index = field.type_index;
+                                        part_index_types_index = index_types_index_from_field_index[field.declared_field_index];
+                                    } else {
+                                        u32 expected = index_types[part_index_types_index].number_type_index;
+                                        if (expected == 0) expected = BUILD_NUMBER_TYPE_PLAIN;
+                                        u32 index_count_max = nodes[designator_index].subtree_size - 1;
+                                        for (u32 i = 0, index_index = designator_index; i < index_count_max && cparse_node_child_previous(nodes, designator_index, &index_index); i += 1) {
+                                            conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                            conversions[conversion_count] = (Build_Conversion){ .node_index = index_index, .number_type_index = expected };
+                                            conversion_count += 1;
+                                        }
+                                        inner_type_index = cparse_type_inner_type_index(part_type);
+                                        part_index_types_index = index_types[part_index_types_index].inner_index_types_index;
+                                    }
+                                    part_type = cparse_type_plain(&symbols.types, inner_type_index);
+                                }
+
+                                bool is_inner_list = cparse_node_kind(nodes[value.value_node_index]) == cparse_Node_INITIALIZER_LIST;
+                                if (is_inner_list) {
+                                    lists = arena_array_reserve(scratch.arena, lists, list_count, &list_capacity, list_count + 1);
+                                    lists[list_count] = (Build_List){ .node_index = value.value_node_index, .type_index = value.type_index, .index_types_index = part_index_types_index };
+                                    list_count += 1;
+                                } else {
+                                    conversions = arena_array_reserve(scratch.arena, conversions, conversion_count, &conversion_capacity, conversion_count + 1);
+                                    conversions[conversion_count] = (Build_Conversion){
+                                        .node_index = value.value_node_index,
+                                        .number_type_index = build_number_type_index(&symbols.types, number_type_index_from_identifier_index, value.type_index),
+                                        .type_index = value.type_index,
+                                    };
+                                    conversion_count += 1;
+                                }
+                            }
+                        }
+
+                        for (u64 i = 0; i < conversion_count; i += 1) {
+                            Build_Conversion conversion = conversions[i];
+                            u32 given_token_index = cparse_node_token_index(nodes[conversion.node_index]);
+                            if (conversion.type_index != 0) {
+                                bool goes_to_os = build_type_is_called_by_os(&symbols.types, is_called_by_os_from_identifier_index, conversion.type_index);
+                                u32 name_index = goes_to_os && cparse_node_is(&parser, conversion.node_index, cparse_Node_PREFIX, '&') ? conversion.node_index - 1 : conversion.node_index;
+                                bool is_name = cparse_node_kind(nodes[name_index]) == cparse_Node_NAME;
+                                bool given_must_be_checked = goes_to_os && rules_apply_from_buffer_index[cparse_token_location(&parser, given_token_index).buffer_index];
+                                for (u64 name_number = function_name_count; given_must_be_checked && is_name && name_number > 0; name_number -= 1) {
+                                    Build_Function_Name *name = &function_names[name_number - 1];
+                                    is_name = name->token_index > cparse_node_token_index(nodes[name_index]);
+                                    if (name->token_index == cparse_node_token_index(nodes[name_index])) name->is_allowed = true;
+                                }
+
+                                bool is_dropped = cparse_type_kind(cparse_type_plain(&symbols.types, conversion.type_index)) == cparse_Node_VOID;
+                                bool may_lose_mark = !goes_to_os && !is_dropped;
+                                bool loses_mark = may_lose_mark && build_type_is_called_by_os(&symbols.types, is_called_by_os_from_identifier_index, cparse_node_type_index(&parser, build_node_dereferenced(&parser, conversion.node_index)));
+                                bool loses_checked_mark = loses_mark && rules_apply_from_buffer_index[cparse_token_location(&parser, given_token_index).buffer_index];
+                                if (loses_checked_mark) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, given_token_index);
+                                    build_report(&reports[0], &lexer, report_location, "this cast loses `META(called_by_os)`. Use a type that has it\n");
+                                }
+                            }
+
+                            u32 expected = conversion.number_type_index;
+                            Build_Number_Type expected_type = number_types[expected];
+                            u32 given = number_from_node_index[conversion.node_index].number_type_index;
+                            bool both_are_numbers = expected != BUILD_NUMBER_TYPE_NONE && given != BUILD_NUMBER_TYPE_NONE;
+                            bool one_is_distinct = expected >= BUILD_NUMBER_TYPE_FIRST_DISTINCT || given >= BUILD_NUMBER_TYPE_FIRST_DISTINCT;
+                            bool is_wrong = both_are_numbers && one_is_distinct && expected != given;
+
+                            bool given_is_constant = given == BUILD_NUMBER_TYPE_CONSTANT;
+                            if (is_wrong && given_is_constant) {
+                                cparse_Constant value = cparse_constant_value(&parser, conversion.node_index);
+                                bool is_character = cparse_node_kind(nodes[conversion.node_index]) == cparse_Node_LITERAL && cparse_token_kind(tokens[given_token_index]) == cparse_Token_CHARACTER;
+                                bool names_value = is_character && value.is_known && value.bits < 128 && !!(expected_type.characters[value.bits / 64] >> (value.bits % 64) & 1);
+                                bool is_zero = value.is_known && value.bits == 0;
+                                is_wrong = expected_type.is_enum && !is_zero && !names_value;
+                            }
+
+                            if (is_wrong) {
+                                cparse_Location given_location = cparse_token_location(&parser, given_token_index);
+                                bool rules_apply_to_given = rules_apply_from_buffer_index[given_location.buffer_index];
+                                if (rules_apply_to_given) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, given_token_index);
+                                    String expected_name = base_string_from_cparse_string(cparse_identifier_string(&lexer, expected_type.identifier_index));
+                                    String given_name = base_string_from_cparse_string(cparse_identifier_string(&lexer, number_types[given].identifier_index));
+                                    if (given_is_constant) build_report(&reports[0], &lexer, report_location, "expected `%S`, got a number. Either use a name from `%S`, or cast if no name fits\n", expected_name, expected_name);
+                                    else if (given == BUILD_NUMBER_TYPE_PLAIN) build_report(&reports[0], &lexer, report_location, "expected `%S`, got a plain number. Either fix its type, or cast if you mean to convert it\n", expected_name);
+                                    else if (expected < BUILD_NUMBER_TYPE_FIRST_DISTINCT) build_report(&reports[0], &lexer, report_location, "expected a plain number, got `%S`. Cast if you mean to convert it\n", given_name);
+                                    else build_report(&reports[0], &lexer, report_location, "expected `%S`, got `%S`. Is this the right variable? Cast if you mean to convert it\n", expected_name, given_name);
+                                }
+                            }
+                        }
+
+                        bool pointer_changes_index = index_types_expected_index != 0 && index_types_expected_index != index_types_given_index;
+                        String problem = {0};
+                        if (pointer_changes_index) {
+                            problem = S("this pointer is already used for an array with another index type. Use a new pointer");
+                            if (kind == cparse_Node_CALL) problem = S("this function expects an array with another index type");
+                            if (kind == cparse_Node_RETURN) problem = S("this function already returns an array with another index type");
+                            if (index_types_expected_index == INDEX_TYPES_CALLED_BEFORE_KNOWN) problem = S("this function returns an array with an index type. Define it above its first call");
+                        }
+
+                        bool is_in_enumerator = false;
+                        for (u32 i = node_index + 1; maths_number_type_index != 0 && !is_in_enumerator && i < parser.node_count; i += 1) {
+                            is_in_enumerator = cparse_node_kind(nodes[i]) == cparse_Node_ENUMERATOR && i - nodes[i].subtree_size < node_index;
+                        }
+                        if (maths_number_type_index != 0 && !is_in_enumerator) {
+                            number_type_index = BUILD_NUMBER_TYPE_NONE;
+                            Build_Number_Type type = number_types[maths_number_type_index];
+                            const char *allowed = type.is_bit_set ? "`|`, `&`, `^`, `~`, `==` and `!=`" : "comparing";
+                            problem = string_print(scratch.arena, "`%S` only allows %s. Cast it if you need its number", base_string_from_cparse_string(cparse_identifier_string(&lexer, type.identifier_index)), allowed);
+                        }
+                        if (mixed_number_type_index != 0) {
+                            String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, number_types[mixed_number_type_index].identifier_index));
+                            problem = string_print(scratch.arena, "`%S` mixes flags and counted values. Split it into two types", name);
+                        }
+                        if (number_always_smaller_type_index != 0) {
+                            String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, number_types[number_always_smaller_type_index].identifier_index));
+                            problem = string_print(scratch.arena, "`%S` can't hold this value, so the result is always the same. Use a larger type", name);
+                        }
+                        bool rules_apply = problem.count > 0 && rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+                        if (rules_apply) {
+                            cparse_Location report_location = cparse_token_use_location(&parser, token_index);
+                            build_report(&reports[0], &lexer, report_location, "%S\n", problem);
+                        }
+
+                        number_from_node_index[node_index] = (Build_Node_Number){ .number_type_index = (u16)number_type_index, .index_types_index = (u16)index_types_index };
+                    }
+
+                    bool may_set = kind == cparse_Node_INFIX || kind == cparse_Node_PREFIX || kind == cparse_Node_POSTFIX;
+                    bool runs_code = kind == cparse_Node_CALL;
+                    if (may_set) runs_code = build_effect(&parser, node_index) == Build_Effect_SETS;
+                    if (runs_code) {
+                        while (macro_use_index + 1 < parser.macro_use_count && macro_uses[macro_use_index + 1].first_token_index <= token_index) macro_use_index += 1;
+                        while (macro_use_index > 0 && macro_uses[macro_use_index].first_token_index > token_index) macro_use_index -= 1;
+                        runs_code = parser.macro_use_count > 0 && macro_uses[macro_use_index].end_byte_index != 0 && rules_apply_from_buffer_index[macro_uses[macro_use_index].location.buffer_index];
+                    }
+                    for (u32 i = node_index + 1; runs_code && i < parser.node_count && cparse_node_kind(nodes[i]) != cparse_Node_STATEMENT; i += 1) if (i - nodes[i].subtree_size < node_index) {
+                        cparse_Token_Kind outer_token_kind = cparse_node_token_kind(&parser, i);
+                        bool asks_layout = outer_token_kind == cparse_Token_SIZEOF || outer_token_kind == cparse_Token_ALIGNOF;
+                        bool is_size = cparse_node_kind(nodes[i]) == cparse_Node_PREFIX && asks_layout;
+                        runs_code = !is_size && cparse_node_kind(nodes[i]) != cparse_Node_TYPEOF;
+                    }
+                    if (runs_code) {
+                        u64 same_index = effect_in_macro_count;
+                        for (u64 i = effect_in_macro_count; i > 0 && same_index == effect_in_macro_count; i -= 1) {
+                            Build_Effect_In_Macro other = effects_in_macros[i - 1];
+                            bool is_same = other.macro_use_index == macro_use_index && nodes[other.node_index].subtree_size == node.subtree_size;
+                            for (u32 part = 0; is_same && part < node.subtree_size; part += 1) {
+                                cparse_Node a = nodes[node_index - part];
+                                cparse_Location location_a = cparse_token_location(&parser, cparse_node_token_index(a));
+                                cparse_Node b = nodes[other.node_index - part];
+                                cparse_Location location_b = cparse_token_location(&parser, cparse_node_token_index(b));
+                                is_same = cparse_node_kind(a) == cparse_node_kind(b) && location_a.buffer_index == location_b.buffer_index && location_a.byte_index == location_b.byte_index;
+                            }
+                            if (is_same) same_index = i - 1;
+                        }
+
+                        bool is_new = same_index == effect_in_macro_count;
+                        if (is_new) {
+                            effects_in_macros = arena_array_reserve(scratch.arena, effects_in_macros, effect_in_macro_count, &effect_in_macro_capacity, effect_in_macro_count + 1);
+                            effects_in_macros[effect_in_macro_count] = (Build_Effect_In_Macro){ .node_index = node_index, .macro_use_index = macro_use_index };
+                            effect_in_macro_count += 1;
+                        } else if (!effects_in_macros[same_index].is_reported) {
+                            effects_in_macros[same_index].is_reported = true;
+                            cparse_Location report_location = cparse_token_use_location(&parser, token_index);
+                            String name = base_string_from_cparse_string(cparse_token_string_at(&parser, token_index - (kind == cparse_Node_CALL)));
+                            build_report(&reports[0], &lexer, report_location, "this macro runs `%S` more than once. Pass a variable instead\n", name);
+                        }
+                    }
+
+                    bool is_needed_by_rules = kind == cparse_Node_DECLARATOR || kind == cparse_Node_FUNCTION_DEFINITION || kind == cparse_Node_NAME || kind == cparse_Node_SPECIFIER;
+                    if (rules_apply_to_declaration || is_needed_by_rules) switch (kind) {
+                        case cparse_Node_DECLARATION: {
+                            u32 uninitialised_token_index = 0;
+                            u32 uninitialised_symbol_index = 0;
+                            u32 uninitialised_variable_count = 0;
+                            bool uninitialised_is_array = false;
+                            bool has_initialiser = false;
+                            bool may_be_uninitialised = false;
+                            u32 child_count_max = nodes[node_index].subtree_size - 1;
+                            for (u32 i = 0, child_index = node_index; i < child_count_max && cparse_node_child_previous(nodes, node_index, &child_index); i += 1) {
+                                u32 child_token_index = cparse_node_token_index(nodes[child_index]);
+                                switch (cparse_node_kind(nodes[child_index])) {
+                                    case cparse_Node_INITIALIZER: has_initialiser = true; break;
+                                    case cparse_Node_DECLARATOR: {
+                                        u32 symbol_index = symbols.symbol_or_type_index_from_node_index[child_index];
+                                        cparse_Symbol declared = symbols.symbols[symbol_index];
+                                        bool is_local = declared.kind == cparse_Symbol_VARIABLE && !declared.is_at_file_scope && !declared.is_global;
+                                        if (is_local && !has_initialiser) {
+                                            u32 plain_type_index = cparse_type_skip(&symbols.types, declared.data.type_index, CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                            uninitialised_is_array = cparse_type_kind(symbols.types.types[plain_type_index]) == cparse_Node_ARRAY;
+                                            uninitialised_token_index = child_token_index;
+                                            uninitialised_symbol_index = symbol_index;
+                                            uninitialised_variable_count += 1;
+                                        }
+                                        has_initialiser = false;
+                                    } break;
+                                    case cparse_Node_SPECIFIER: may_be_uninitialised = may_be_uninitialised || cparse_token_kind(tokens[child_token_index]) == cparse_Token_STATIC; break;
+                                    case cparse_Node_NAMED_TYPE: may_be_uninitialised = may_be_uninitialised || string_equals(base_string_from_cparse_string(cparse_token_string_at(&parser, child_token_index)), S("va_list")); break;
+                                    default: break;
+                                }
+                            }
+
+                            u32 first_declarator_index = 0;
+                            for (u32 i = 0, child_index = node_index; i < child_count_max && cparse_node_child_previous(nodes, node_index, &child_index); i += 1) if (cparse_node_kind(nodes[child_index]) == cparse_Node_DECLARATOR) first_declarator_index = child_index;
+                            u32 declared_identifier_index = 0;
+                            if (first_declarator_index != 0) declared_identifier_index = symbols.symbols[symbols.symbol_or_type_index_from_node_index[first_declarator_index]].identifier_index;
+
+                            Build_Mark *compact = 0;
+                            for (u64 i = 0; i < compact_mark_count; i += 1) {
+                                Build_Mark *mark = &marks[compact_mark_indices[i]];
+                                bool has_same_name = declared_identifier_index != 0 && mark->applies_to_identifier_index == declared_identifier_index;
+                                if (has_same_name || mark->token_index == token_index) compact = mark;
+                            }
+                            for (u32 child_number = 0, child_index = node_index; child_number < child_count_max && compact != 0 && cparse_node_child_previous(nodes, node_index, &child_index); child_number += 1) if (cparse_node_kind(nodes[child_index]) == cparse_Node_STRUCT) {
+                                cparse_Struct found = symbols.structs[symbols.types.types[symbols.symbol_or_type_index_from_node_index[child_index]].detail];
+                                compact->is_used = true;
+
+                                u64 smallest_size = 0;
+                                u32 placed_count = 0;
+                                String_Builder order = {0};
+                                for (u32 alignment = found.alignment; alignment > 0; alignment /= 2) {
+                                    for (u32 i = 0; i < found.field_count; i += 1) {
+                                        cparse_Field field = symbols.fields[found.first_field_index + i];
+                                        String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, field.identifier_index));
+                                        cparse_Layout layout = cparse_type_layout(&symbols, field.type_index);
+                                        bool is_placed_now = layout.alignment == alignment && !string_starts_with(name, S("padding"));
+                                        if (is_placed_now) {
+                                            smallest_size += layout.size;
+                                            string_builder_print(scratch.arena, &order, "%s`%S`", placed_count == 0 ? "" : ", ", name.count > 0 ? name : S("struct or union without a name"));
+                                            placed_count += 1;
+                                        }
+                                    }
+                                }
+                                if (found.alignment > 0) smallest_size = (smallest_size + found.alignment - 1) / found.alignment * found.alignment;
+
+                                if (found.size == 0) {
+                                    cparse_Location report_location = compact->location;
+                                    build_report(&reports[0], &lexer, report_location, "can't check `META(compact)`, because the layout of this struct is unknown\n");
+                                }
+                                if (smallest_size < found.size) {
+                                    cparse_Location report_location = compact->location;
+                                    build_report(&reports[0], &lexer, report_location, "this struct has %u bytes, but only needs %llu. Order its fields like this: %S\n", found.size, smallest_size, string_builder_string(order));
+                                }
+                            }
+
+                            u32 next_call_node_index = 0;
+                            u32 next_first_node_index = node_index + 1;
+                            bool may_be_filled_by_memcpy = uninitialised_variable_count == 1 && !may_be_uninitialised;
+                            for (u32 i = next_first_node_index; may_be_filled_by_memcpy && i + 1 < parser.node_count; i += 1) {
+                                bool starts_next_statement = i + 1 - nodes[i].subtree_size == next_first_node_index;
+                                bool is_whole_statement = cparse_node_kind(nodes[i + 1]) == cparse_Node_STATEMENT;
+                                if (starts_next_statement && is_whole_statement && cparse_node_kind(nodes[i]) == cparse_Node_CALL) next_call_node_index = i;
+                                may_be_filled_by_memcpy = cparse_node_kind(nodes[i]) != cparse_Node_STATEMENT;
+                            }
+
+                            enum { MEMCPY_NAME = 0, MEMCPY_DESTINATION, MEMCPY_SOURCE, MEMCPY_SIZE, MEMCPY_PART_COUNT };
+                            bool is_filled_by_memcpy = false;
+                            if (next_call_node_index != 0 && cparse_node_child_count(nodes, next_call_node_index) == MEMCPY_PART_COUNT) {
+                                u32 parts[MEMCPY_PART_COUNT] = {0};
+                                u32 part = MEMCPY_PART_COUNT;
+                                u32 call_part_count_max = nodes[next_call_node_index].subtree_size - 1;
+                                for (u32 i = 0, child_index = next_call_node_index; i < call_part_count_max && cparse_node_child_previous(nodes, next_call_node_index, &child_index); i += 1) {
+                                    part -= 1;
+                                    u32 part_index = child_index;
+                                    while (part_index > 0 && cparse_node_kind(nodes[part_index]) == cparse_Node_CAST) part_index -= 1;
+                                    parts[part] = part_index;
+                                }
+
+                                String function_name = base_string_from_cparse_string(cparse_token_string_at(&parser, cparse_node_token_index(nodes[parts[MEMCPY_NAME]])));
+                                String memcpy_name = S("memcpy");
+                                bool is_memcpy = function_name.count >= memcpy_name.count;
+                                is_memcpy = is_memcpy && string_equals(string_range(function_name, function_name.count - memcpy_name.count, function_name.count), memcpy_name);
+
+                                u32 destination = parts[MEMCPY_DESTINATION];
+                                bool takes_address = cparse_node_is(&parser, destination, cparse_Node_PREFIX, '&');
+                                destination -= takes_address;
+                                bool destination_ok = takes_address || uninitialised_is_array;
+                                destination_ok = destination_ok && cparse_node_kind(nodes[destination]) == cparse_Node_NAME;
+                                destination_ok = destination_ok && symbols.symbol_or_type_index_from_node_index[destination] == uninitialised_symbol_index;
+
+                                u32 size = parts[MEMCPY_SIZE];
+                                bool size_ok = cparse_node_is(&parser, size, cparse_Node_PREFIX, cparse_Token_SIZEOF);
+                                size_ok = size_ok && cparse_node_kind(nodes[size - 1]) == cparse_Node_NAME;
+                                size_ok = size_ok && symbols.symbol_or_type_index_from_node_index[size - 1] == uninitialised_symbol_index;
+
+                                is_filled_by_memcpy = is_memcpy && destination_ok && size_ok;
+                            }
+
+                            if (uninitialised_token_index != 0 && !may_be_uninitialised && !is_filled_by_memcpy) {
+                                bool rules_apply = rules_apply_from_buffer_index[cparse_token_location(&parser, uninitialised_token_index).buffer_index];
+
+                                bool is_marked = false;
+                                for (u64 i = 0; i < mark_count; i += 1) if (marks[i].meta == Build_Meta_UNINITIALISED && marks[i].token_index == token_index) {
+                                    is_marked = true;
+                                    marks[i].is_used = true;
+                                }
+
+                                if (rules_apply && !is_marked) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, uninitialised_token_index);
+                                    String name = base_string_from_cparse_string(cparse_token_string_at(&parser, uninitialised_token_index));
+                                    build_report(&reports[0], &lexer, report_location, "initialise `%S`, or use `META(uninitialised)` if needed for performance\n", name);
+                                }
+                            }
+
+                            for (u32 i = 0, child_index = node_index; i < child_count_max && cparse_node_child_previous(nodes, node_index, &child_index); i += 1) {
+                                cparse_Node declarator = nodes[child_index];
+                                bool is_declarator = cparse_node_kind(declarator) == cparse_Node_DECLARATOR;
+                                cparse_Symbol declared = symbols.symbols[is_declarator ? symbols.symbol_or_type_index_from_node_index[child_index] : 0];
+                                u32 name_token_index = cparse_node_token_index(declarator);
+
+                                bool is_shader = is_declarator && shader_index < shader_count && shaders[shader_index].token_index < name_token_index;
+                                if (is_shader) {
+                                    bool is_directly_after = cparse_token_kind(tokens[shaders[shader_index].token_index]) == cparse_Token_EXTERN;
+                                    u32 type_identifier_index = lexed.known_name_identifier_indices[Build_Known_Name_SHADER];
+                                    u32 shader_type_index = symbols.symbols[cparse_symbol_index(&symbols, type_identifier_index, false)].data.type_index;
+                                    u32 declared_type_index = declared.kind == cparse_Symbol_VARIABLE ? cparse_type_skip(&symbols.types, declared.data.type_index, CPARSE_TYPE_QUALIFIERS) : 0;
+                                    bool is_shader_type = declared_type_index != 0 && symbols.types.types[declared_type_index].type_index_without_typedefs == symbols.types.types[shader_type_index].type_index_without_typedefs;
+                                    if (is_directly_after && is_shader_type) shaders[shader_index].name = base_string_from_cparse_string(cparse_token_string_at(&parser, name_token_index));
+                                    shader_index += 1;
+                                }
+
+                                bool is_function = declared.kind == cparse_Symbol_FUNCTION;
+                                u64 link_end = is_function ? link_count : 0;
+                                while (link_end > 0 && links[link_end - 1].token_index > name_token_index) link_end -= 1;
+
+                                if (link_end > 0) {
+                                    Build_Link *link = &links[link_end - 1];
+                                    bool has_ended = link->token_index < first_token_index_after_ended_links || cparse_token_kind(tokens[link->token_index]) == '}';
+                                    bool is_in_same_file = link->end_location.buffer_index == cparse_token_source_buffer_index(token_sources[name_token_index]);
+                                    bool is_linked = !has_ended && is_in_same_file;
+
+                                    if (is_linked) {
+                                        if (link->function_count == 0) link->first_function_index = (u32)linked_function_count;
+                                        link->function_count += 1;
+
+                                        linked_functions = arena_array_reserve(scratch.arena, linked_functions, linked_function_count, &linked_function_capacity, linked_function_count + 1);
+                                        linked_functions[linked_function_count] = declared.identifier_index;
+                                        linked_function_count += 1;
+                                    }
+                                }
+                            }
+                        } break;
+                        case cparse_Node_BREAK: case cparse_Node_CONTINUE: case cparse_Node_GOTO: case cparse_Node_RETURN: {
+                            bool is_in_loop = false;
+                            bool is_in_switch = false;
+                            bool is_in_if = false;
+                            bool has_statement_after = false;
+                            bool parent_has_statement_after = false;
+                            u32 function_index = 0;
+                            u32 body_index = 0;
+                            u32 body_statement_index = 0;
+                            u32 child_index = node_index;
+                            bool rules_apply = rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+                            bool is_break = kind == cparse_Node_BREAK;
+                            bool is_return = kind == cparse_Node_RETURN;
+                            bool leaves_code = is_break || is_return;
+                            bool is_searching = rules_apply && leaves_code;
+                            for (u32 i = node_index + 1; is_searching && i < parser.node_count; i += 1) {
+                                bool is_parent = i + 1 - nodes[i].subtree_size <= node_index;
+                                cparse_Node_Kind parent_kind = is_parent ? cparse_node_kind(nodes[i]) : cparse_Node_ERROR;
+                                switch (parent_kind) {
+                                    case cparse_Node_DO: case cparse_Node_FOR: case cparse_Node_WHILE: is_in_loop = true; break;
+                                    case cparse_Node_IF: is_in_if = true; break;
+                                    case cparse_Node_SWITCH: is_in_switch = true; break;
+                                    case cparse_Node_FUNCTION_DEFINITION: function_index = i; break;
+                                    default: break;
+                                }
+
+                                if (is_parent) {
+                                    bool parent_continues = parent_has_statement_after && parent_kind != cparse_Node_SWITCH;
+                                    has_statement_after = has_statement_after || parent_continues;
+                                    parent_has_statement_after = parent_kind == cparse_Node_BLOCK && child_index + 1 != i;
+                                    if (parent_kind == cparse_Node_BLOCK) {
+                                        body_index = i;
+                                        body_statement_index = child_index;
+                                    }
+                                    child_index = i;
+                                }
+
+                                bool has_break_target = is_in_loop || is_in_switch;
+                                bool break_target_is_found = is_break && has_break_target;
+                                is_searching = function_index == 0 && !break_target_is_found;
+                            }
+
+                            bool is_in_early_check = false;
+                            if (is_return && has_statement_after && !is_in_loop) {
+                                is_in_early_check = cparse_node_kind(nodes[body_statement_index]) == cparse_Node_IF;
+                                u32 end_index = body_statement_index + 1;
+                                u32 first_index = body_index + 1 - nodes[body_index].subtree_size;
+                                u32 body_token_index = cparse_node_token_index(nodes[body_index]);
+                                for (u32 statement_number = 0; statement_number < parsed_node_count && is_in_early_check && end_index > first_index; statement_number += 1) {
+                                    u32 statement_index = end_index - 1;
+                                    end_index -= nodes[statement_index].subtree_size;
+
+                                    switch (cparse_node_kind(nodes[statement_index])) {
+                                        case cparse_Node_BLOCK_OPEN: case cparse_Node_DECLARATION: case cparse_Node_EMPTY: case cparse_Node_FUNCTION_DEFINITION: case cparse_Node_STATIC_ASSERT: break;
+                                        default: {
+                                            bool is_check = cparse_node_kind(nodes[statement_index]) == cparse_Node_IF;
+                                            u32 part_count_max = nodes[statement_index].subtree_size - 1;
+                                            for (u32 i = 0, part_index = statement_index; i < part_count_max && cparse_node_child_previous(nodes, statement_index, &part_index); i += 1) {
+                                                is_check = is_check && cparse_node_kind(nodes[part_index]) != cparse_Node_ELSE;
+                                            }
+                                            enum { BLOCK_CHILD_COUNT_WITH_ONE_STATEMENT = 2 };
+                                            u32 check_body_index = statement_index - 1;
+                                            bool is_block = cparse_node_kind(nodes[check_body_index]) == cparse_Node_BLOCK;
+                                            if (is_block) {
+                                                is_check = is_check && cparse_node_child_count(nodes, check_body_index) == BLOCK_CHILD_COUNT_WITH_ONE_STATEMENT;
+                                                check_body_index -= 1;
+                                            }
+                                            is_check = is_check && cparse_node_kind(nodes[check_body_index]) == cparse_Node_RETURN;
+
+                                            u32 statement_token_index = cparse_node_token_index(nodes[statement_index]);
+                                            bool is_same_file = cparse_token_source_buffer_index(token_sources[statement_token_index]) == cparse_token_source_buffer_index(token_sources[body_token_index]);
+                                            bool is_macro = !is_same_file || cparse_token_byte_index(tokens[statement_token_index]) < cparse_token_byte_index(tokens[body_token_index]);
+                                            is_in_early_check = is_check || is_macro;
+                                        } break;
+                                    }
+                                }
+                            }
+
+                            const char *violation = 0;
+                            if (kind == cparse_Node_CONTINUE) violation = "don't use `continue`. Put the rest of the loop in an `if`";
+                            else if (kind == cparse_Node_GOTO) violation = "don't use `goto`. Use an `if` or a loop";
+                            else if (is_break && is_in_loop) violation = is_shader_code ? 0 : "don't `break` out of a loop. Use the loop condition";
+                            else if (is_break && is_in_if) violation = "don't `break` in the middle of a `case`. Put the rest in an `if`";
+                            else if (is_return && is_in_loop) violation = "don't `return` from a loop. Use the loop condition, and return at the end of the function";
+                            else if (is_return && has_statement_after && !is_in_early_check) violation = "don't `return` in the middle of a function. Either return at the end, or check at the very top";
+
+                            if (rules_apply && violation != 0) {
+                                cparse_Location report_location = cparse_token_use_location(&parser, token_index);
+                                build_report(&reports[0], &lexer, report_location, "%s\n", violation);
+                            }
+                        } break;
+                        case cparse_Node_STRUCT: {
+                            u32 struct_index = symbols.types.types[symbol_or_type_index].detail;
+                            for (u64 i = 0; i < shader_flat_count; i += 1) {
+                                u32 fields_after = 0;
+                                Build_Shader_Flat *flat = &shader_flats[i];
+                                bool is_inside = flat->struct_index == 0 && token_index < flat->token_index && flat->token_index <= last_token_index;
+                                u32 child_count_max = nodes[node_index].subtree_size - 1;
+                                for (u32 child_number = 0, child_index = node_index; child_number < child_count_max && is_inside && cparse_node_child_previous(nodes, node_index, &child_index); child_number += 1) {
+                                    u32 part_count_max = nodes[child_index].subtree_size - 1;
+                                    for (u32 part_number = 0, part_index = child_index; part_number < part_count_max && cparse_node_child_previous(nodes, child_index, &part_index); part_number += 1) {
+                                        cparse_Node part = nodes[part_index];
+                                        fields_after += cparse_node_kind(part) == cparse_Node_DECLARATOR && cparse_node_token_index(part) > flat->token_index;
+                                    }
+                                }
+                                if (fields_after > 0) {
+                                    cparse_Struct flat_struct = symbols.structs[struct_index];
+                                    flat->struct_index = struct_index;
+                                    flat->first_field_index = flat_struct.first_field_index + flat_struct.field_count - fields_after;
+                                }
+                            }
+                        } break;
+                        case cparse_Node_SWITCH: {
+                            u32 enum_type_index = number_type_index_from_switch_depth[switch_depth];
+                            bool rules_apply = rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+                            if (rules_apply && number_types[enum_type_index].is_enum) {
+                                Build_Value_Range *cases = arena_make(scratch.arena, node.subtree_size, Build_Value_Range);
+                                u32 case_count = 0;
+                                u32 default_token_index = 0;
+                                u32 part_index = node_index - 1;
+                                for (u32 part_number = 0; part_number < parsed_node_count && part_index > node_index - node.subtree_size; part_number += 1) {
+                                    cparse_Node_Kind part_kind = cparse_node_kind(nodes[part_index]);
+                                    if (part_kind == cparse_Node_DEFAULT) default_token_index = cparse_node_token_index(nodes[part_index]);
+                                    if (part_kind == cparse_Node_CASE) {
+                                        u32 first_index = part_index - 1;
+                                        u32 value_count_max = nodes[part_index].subtree_size - 1;
+                                        for (u32 value_number = 0, value_index = part_index; value_number < value_count_max && cparse_node_child_previous(nodes, part_index, &value_index); value_number += 1) first_index = value_index;
+                                        cases[case_count] = (Build_Value_Range){
+                                            .first = cparse_constant_value(&parser, first_index).bits,
+                                            .last = cparse_constant_value(&parser, part_index - 1).bits,
+                                        };
+                                        case_count += 1;
+                                    }
+                                    part_index -= part_kind == cparse_Node_SWITCH ? nodes[part_index].subtree_size : 1;
+                                }
+
+                                bool default_is_unreachable = false;
+                                if (default_token_index != 0) {
+                                    cparse_Location location = cparse_token_use_location(&parser, default_token_index + 2);
+                                    const char *text = &lexer.buffers[location.buffer_index][location.byte_index];
+                                    u64 statement_length = 0;
+                                    while (statement_length < CPARSE_TOKEN_BYTE_INDEX_MAX && text[statement_length] != 0 && text[statement_length] != ';') statement_length += 1;
+                                    default_is_unreachable = string_has((String){ .data = text, .count = statement_length }, S("unreachable")).ok;
+                                }
+
+                                String absent = build_enum_values_absent(scratch.arena, &parser, number_type_or_index_types_index_from_symbol_index, enum_type_index, cases, case_count, (u64)-1);
+                                bool hides_forgotten = absent.count == 0 && !default_is_unreachable;
+                                bool is_missing = absent.count > 0 && default_is_unreachable;
+                                if (hides_forgotten || is_missing) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, token_index);
+                                    if (is_missing) build_report(&reports[0], &lexer, report_location, "this `switch` has no `case` for %S\n", absent);
+                                    else build_report(&reports[0], &lexer, report_location, "this `switch` handles every value. Use `default: unreachable;` to keep it that way\n");
+                                }
+                            }
+                        } break;
+                        case cparse_Node_INFIX: {
+                            u32 whole_index = node_index;
+                            cparse_Token_Kind join_kind = cparse_token_kind(tokens[token_index]);
+                            bool is_join = join_kind == cparse_Token_AND || join_kind == cparse_Token_OR;
+                            bool must_check = is_join && rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+                            bool is_in_expression = must_check;
+                            for (u32 i = node_index + 1; is_in_expression && i < parser.node_count; i += 1) if (i - nodes[i].subtree_size < node_index) {
+                                is_in_expression = cparse_node_kind(nodes[i]) <= cparse_Node_TERNARY_LEFT;
+                                if (is_in_expression) whole_index = i;
+                            }
+
+                            u32 whole_node_count = nodes[whole_index].subtree_size;
+                            u32 inner_first_index = whole_index + 1;
+                            u32 join_first_index = whole_index + 1;
+                            u32 negated_first_index = whole_index + 1;
+                            bool is_mixed = false;
+                            bool negates_group = false;
+                            for (u32 part_number = 0; must_check && part_number < whole_node_count; part_number += 1) {
+                                u32 part_index = whole_index - part_number;
+                                cparse_Node part = nodes[part_index];
+                                u32 part_first_index = part_index + 1 - part.subtree_size;
+                                cparse_Node_Kind part_kind = cparse_node_kind(part);
+                                bool is_other_expression = part_kind > cparse_Node_TERNARY_LEFT || part_kind == cparse_Node_STATEMENT_EXPRESSION;
+                                if (is_other_expression) inner_first_index = MIN(inner_first_index, part_first_index);
+
+                                bool is_part = part_index < inner_first_index;
+                                cparse_Token_Kind part_token_kind = cparse_node_token_kind(&parser, part_index);
+                                bool is_negation = is_part && part_kind == cparse_Node_PREFIX && part_token_kind == '!';
+                                if (is_negation && part_index >= join_first_index) negated_first_index = MIN(negated_first_index, part_first_index);
+
+                                bool part_is_join = part_token_kind == cparse_Token_AND || part_token_kind == cparse_Token_OR;
+                                part_is_join = part_is_join && is_part && part_kind == cparse_Node_INFIX;
+                                if (part_is_join) {
+                                    bool is_outermost = join_first_index > whole_index;
+                                    if (is_outermost) must_check = part_index == node_index;
+                                    is_mixed = is_mixed || part_token_kind != join_kind;
+                                    negates_group = negates_group || part_index >= negated_first_index;
+                                    join_first_index = MIN(join_first_index, part_first_index);
+                                }
+                            }
+
+                            bool is_hard_to_read = is_mixed || negates_group;
+                            if (must_check && is_hard_to_read) {
+                                cparse_Location report_location = cparse_token_use_location(&parser, token_index);
+                                if (is_mixed) build_report(&reports[0], &lexer, report_location, "don't mix `&&` and `||`. Put the inner group in a named `bool`\n");
+                                else build_report(&reports[0], &lexer, report_location, "don't use `!` on a group. Put the group in a named `bool`\n");
+                            }
+                        } break;
+                        case cparse_Node_CAST: {
+                            const cparse_Types *types = &symbols.types;
+                            u32 cast_type_index = cparse_type_skip(types, types->types[cparse_node_type_index(&parser, node_index)].type_index_without_typedefs, CPARSE_TYPE_QUALIFIERS);
+                            u32 value_index = node_index - 1;
+                            u32 value_type_index = cparse_type_skip(types, types->types[cparse_node_type_index(&parser, value_index)].type_index_without_typedefs, CPARSE_TYPE_QUALIFIERS);
+                            bool is_needless = cast_type_index != 0 && cast_type_index == value_type_index;
+
+                            cparse_Location written = cparse_token_location(&parser, token_index);
+                            cparse_Location used = cparse_token_use_location(&parser, token_index);
+                            bool is_from_macro = written.buffer_index != used.buffer_index || written.byte_index < used.byte_index;
+                            bool drops_index_type = number_from_node_index[value_index].index_types_index != number_from_node_index[node_index].index_types_index;
+                            is_needless = is_needless && !drops_index_type && !is_from_macro && rules_apply_from_buffer_index[written.buffer_index];
+
+                            u32 inner_type_indices[] = { cparse_node_type_index(&parser, node_index), cparse_node_type_index(&parser, value_index) };
+                            u32 inner_number_type_indices[COUNT_OF(inner_type_indices)] = {0};
+                            for (u32 i = 0; is_needless && i < COUNT_OF(inner_type_indices); i += 1) {
+                                u32 inner_type_index = cparse_type_skip(types, inner_type_indices[i], CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                bool is_pointer = cparse_type_kind(types->types[inner_type_index]) == cparse_Node_POINTER;
+                                u32 pointer_number = 0;
+                                while (cparse_type_kind(types->types[inner_type_index]) == cparse_Node_POINTER && pointer_number < types->type_count) {
+                                    pointer_number += 1;
+                                    inner_type_indices[i] = cparse_type_inner_type_index(types->types[inner_type_index]);
+                                    inner_type_index = cparse_type_skip(types, inner_type_indices[i], CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                }
+                                assert(pointer_number < types->type_count);
+                                inner_number_type_indices[i] = is_pointer ? build_number_type_index(types, number_type_index_from_identifier_index, inner_type_indices[i]) : number_from_node_index[i == 0 ? node_index : value_index].number_type_index;
+                                if (inner_number_type_indices[i] == BUILD_NUMBER_TYPE_CONSTANT) inner_number_type_indices[i] = BUILD_NUMBER_TYPE_PLAIN;
+                            }
+                            is_needless = is_needless && inner_number_type_indices[0] == inner_number_type_indices[1];
+
+                            for (u32 i = node_index + 1 - node.subtree_size; is_needless && i < node_index; i += 1) {
+                                cparse_Token_Kind part_token_kind = cparse_node_token_kind(&parser, i);
+                                bool token_asks_layout = part_token_kind == cparse_Token_SIZEOF || part_token_kind == cparse_Token_ALIGNOF;
+                                bool asks_layout = cparse_node_kind(nodes[i]) == cparse_Node_PREFIX && token_asks_layout;
+                                bool size_depends_on_target = asks_layout;
+
+                                bool has_type = cparse_node_kind(nodes[i]) != cparse_Node_LITERAL;
+                                u32 part_type_index = has_type ? cparse_node_type_index(&parser, i) : 0;
+                                u32 plain_type_index = cparse_type_skip(types, part_type_index, CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                u32 type_number_max = types->type_count;
+                                for (u32 type_number = 0; type_number < type_number_max && part_type_index != plain_type_index; type_number += 1) {
+                                    cparse_Type part_type = types->types[part_type_index];
+                                    String name = {0};
+                                    if (cparse_type_kind(part_type) == cparse_Node_NAMED_TYPE) name = base_string_from_cparse_string(cparse_identifier_string(&lexer, part_type.detail));
+                                    static const char *names[] = { "intptr_t", "ptrdiff_t", "size_t", "uintptr_t" };
+                                    for (u32 name_index = 0; name_index < COUNT_OF(names); name_index += 1) size_depends_on_target = size_depends_on_target || string_equals(name, string_from_cstring(names[name_index]));
+                                    part_type_index = cparse_type_inner_type_index(part_type);
+                                }
+                                if (size_depends_on_target) is_needless = false;
+                            }
+
+                            if (is_needless) {
+                                cparse_Location report_location = used;
+                                build_report(&reports[0], &lexer, report_location, "this cast does nothing. Delete it\n");
+                            }
+                        } break;
+                        case cparse_Node_CALL: {
+                            u32 callee_name_identifier_index = cparse_token_identifier_index(&parser, token_index - 1);
+                            u32 result_type_index = cparse_type_skip(&symbols.types, cparse_node_type_index(&parser, node_index), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                            cparse_Node_Kind result_kind = cparse_type_kind(symbols.types.types[result_type_index]);
+                            bool has_result = result_kind != cparse_Node_ERROR && result_kind != cparse_Node_VOID;
+                            if (callee_name_identifier_index != 0 && allows_ignored_result_from_identifier_index[callee_name_identifier_index]) has_result = false;
+                            u32 function_node_index = node_index + 1 - node.subtree_size;
+                            u32 order = cparse_node_token_index(nodes[function_node_index]);
+                            bool starts_with_name = cparse_node_kind(nodes[function_node_index]) == cparse_Node_NAME;
+                            cparse_Symbol called = symbols.symbols[starts_with_name ? symbols.symbol_or_type_index_from_node_index[function_node_index] : 0];
+                            if (called.kind == cparse_Symbol_FUNCTION) {
+                                calls = arena_array_reserve(scratch.arena, calls, call_count, &call_capacity, call_count + 1);
+                                calls[call_count] = (Build_Call){ .from_identifier_index = current_global_identifier_index, .to_identifier_index = called.identifier_index, .token_index = order };
+                                call_count += 1;
+                            }
+
+                            bool rules_apply_to_call = rules_apply_from_buffer_index[cparse_token_location(&parser, order).buffer_index];
+                            bool result_goes_up = has_result && rules_apply_to_call;
+                            bool result_is_ignored = false;
+                            for (u32 up_number = 0, value_index = node_index; result_goes_up && up_number < parsed_node_count; up_number += 1) {
+                                cparse_Node_Kind next_kind = cparse_node_kind(nodes[value_index + 1]);
+                                bool ends_statement = next_kind == cparse_Node_STATEMENT || next_kind == cparse_Node_LOOP_OPEN || next_kind == cparse_Node_LOOP_STEP;
+
+                                u32 parent_index = value_index + 1;
+                                while (!ends_statement && parent_index < parser.node_count && parent_index + 1 - nodes[parent_index].subtree_size > value_index) parent_index += 1;
+                                assert(parent_index < parser.node_count);
+                                cparse_Node parent = nodes[parent_index];
+                                bool is_last = parent_index == value_index + 1;
+
+                                bool is_statement_expression_value = false;
+                                if (next_kind == cparse_Node_STATEMENT && cparse_node_kind(nodes[value_index + 2]) == cparse_Node_BLOCK && cparse_node_kind(nodes[value_index + 3]) == cparse_Node_STATEMENT_EXPRESSION) {
+                                    is_statement_expression_value = true;
+                                    parent_index = value_index + 3;
+                                }
+
+                                bool goes_through = is_statement_expression_value;
+                                bool is_left_of_comma = false;
+                                if (!ends_statement) switch (cparse_node_kind(parent)) {
+                                    case cparse_Node_CAST: {
+                                        u32 cast_type_index = cparse_type_skip(&symbols.types, cparse_node_type_index(&parser, parent_index), CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS);
+                                        goes_through = cparse_type_kind(symbols.types.types[cast_type_index]) != cparse_Node_VOID;
+                                    } break;
+                                    case cparse_Node_INFIX: {
+                                        u32 parent_token_index = cparse_node_token_index(parent);
+                                        cparse_Token_Kind operator_kind = cparse_token_kind(tokens[parent_token_index]);
+                                        is_left_of_comma = operator_kind == ',' && !is_last;
+                                        bool gives_last = operator_kind == ',' || operator_kind == cparse_Token_AND || operator_kind == cparse_Token_OR;
+                                        goes_through = is_last && gives_last;
+                                    } break;
+                                    case cparse_Node_TERNARY: goes_through = next_kind != cparse_Node_TERNARY_CONDITION; break;
+                                    default: break;
+                                }
+
+                                bool is_dropped_by_statement = ends_statement && !is_statement_expression_value;
+                                result_is_ignored = is_left_of_comma || is_dropped_by_statement;
+                                result_goes_up = goes_through && !result_is_ignored;
+                                value_index = parent_index;
+                            }
+                            if (result_is_ignored) {
+                                cparse_Location report_location = cparse_token_use_location(&parser, order);
+                                String callee_name = callee_name_identifier_index != 0 ? base_string_from_cparse_string(cparse_token_string_at(&parser, token_index - 1)) : S("this call");
+                                build_report(&reports[0], &lexer, report_location, "the result of `%S` is ignored. Either handle it, or discard with `(void)` if it doesn't matter here\n", callee_name);
+                            }
+
+
+                            cparse_Node callee = nodes[node_index + 1 - node.subtree_size];
+                            u32 callee_identifier_index = 0;
+                            if (cparse_node_kind(callee) == cparse_Node_NAME) callee_identifier_index = symbols.symbols[symbols.symbol_or_type_index_from_node_index[node_index + 1 - node.subtree_size]].identifier_index;
+                            bool pair_ok = true;
+                            String function = base_string_from_cparse_string(cparse_token_string_at(&parser, order));
+                            bool is_in_pair = callee_identifier_index != 0 && is_closed_by_name_from_identifier_index[callee_identifier_index];
+                            for (u64 pair_index = 0; pair_ok && is_in_pair && pair_index < mark_count; pair_index += 1) if (marks[pair_index].meta == Build_Meta_CLOSED_BY) {
+                                Build_Mark pair = marks[pair_index];
+                                bool opens = callee_identifier_index == pair.applies_to_identifier_index;
+                                bool closes = callee_identifier_index == pair.value_identifier_index;
+                                bool opens_or_closes = opens || closes;
+                                bool must_check = opens_or_closes && rules_apply_from_buffer_index[cparse_token_location(&parser, order).buffer_index];
+
+                                u32 statement_index = 0;
+                                u32 block_index = 0;
+                                bool is_direct = true;
+                                for (u32 i = node_index + 1; must_check && block_index == 0 && i < parser.node_count; i += 1) if (i + 1 - nodes[i].subtree_size <= node_index) {
+                                    cparse_Node_Kind parent_kind = cparse_node_kind(nodes[i]);
+                                    bool parent_is_statement = parent_kind == cparse_Node_STATEMENT || parent_kind == cparse_Node_DECLARATION;
+                                    cparse_Token_Kind parent_token_kind = cparse_node_token_kind(&parser, i);
+                                    bool parent_is_logic = parent_token_kind == cparse_Token_AND || parent_token_kind == cparse_Token_OR;
+                                    bool is_logic_part = parent_kind == cparse_Node_INFIX && parent_is_logic;
+                                    bool is_condition = parent_kind == cparse_Node_TERNARY || is_logic_part;
+                                    if (parent_kind == cparse_Node_BLOCK) block_index = i;
+                                    else if (parent_is_statement && statement_index == 0) statement_index = i;
+                                    else if (is_condition || statement_index != 0) is_direct = false;
+                                }
+                                is_direct = is_direct && statement_index != 0;
+
+                                u32 child_count = must_check && is_direct ? cparse_node_child_count(nodes, block_index) : 0;
+                                u32 *children = arena_make(scratch.arena, child_count, u32);
+                                (void)cparse_node_children(nodes, block_index, children, child_count);
+
+                                u32 open_count = 0;
+                                u32 open_count_of_opener = 0;
+                                bool has_other_end = false;
+                                for (u32 i = 0; i < child_count; i += 1) {
+                                    cparse_Node child = nodes[children[i]];
+                                    cparse_Node_Kind child_kind = cparse_node_kind(child);
+                                    bool child_is_statement = child_kind == cparse_Node_STATEMENT || child_kind == cparse_Node_DECLARATION;
+                                    for (u32 part_index = children[i] + 1 - child.subtree_size; child_is_statement && part_index < children[i]; part_index += 1) if (cparse_node_kind(nodes[part_index]) == cparse_Node_CALL) {
+                                        u32 part_callee_index = part_index + 1 - nodes[part_index].subtree_size;
+                                        bool is_named = cparse_node_kind(nodes[part_callee_index]) == cparse_Node_NAME;
+                                        u32 identifier_index = is_named ? symbols.symbols[symbols.symbol_or_type_index_from_node_index[part_callee_index]].identifier_index : 0;
+
+                                        bool part_opens = false;
+                                        for (u64 other_index = 0; identifier_index != 0 && is_closed_by_name_from_identifier_index[identifier_index] && other_index < mark_count; other_index += 1) if (marks[other_index].meta == Build_Meta_CLOSED_BY) {
+                                            bool has_same_end = marks[other_index].value_identifier_index == pair.value_identifier_index;
+                                            bool is_same_pair = has_same_end && marks[other_index].applies_to_identifier_index == identifier_index;
+                                            part_opens = part_opens || is_same_pair;
+                                        }
+                                        bool part_closes = identifier_index == pair.value_identifier_index;
+
+                                        if (part_closes && part_index == node_index) has_other_end = open_count > 0;
+                                        if (part_closes && opens && open_count_of_opener > 0 && open_count == open_count_of_opener) has_other_end = true;
+                                        if (part_opens) open_count += 1;
+                                        if (part_opens && part_index == node_index) open_count_of_opener = open_count;
+                                        if (part_closes && open_count > 0) open_count -= 1;
+                                    }
+                                }
+
+                                pair_ok = !must_check || has_other_end;
+                                if (!pair_ok) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, order);
+                                    String opened_by = base_string_from_cparse_string(cparse_identifier_string(&lexer, pair.applies_to_identifier_index));
+                                    String closed_by = base_string_from_cparse_string(cparse_identifier_string(&lexer, pair.value_identifier_index));
+                                    if (!is_direct) build_report(&reports[0], &lexer, report_location, "`%S` must always run. Put it in its own statement, directly in the `{ }`\n", function);
+                                    else if (opens) build_report(&reports[0], &lexer, report_location, "this `%S` is never closed. Call `%S` in the same `{ }`\n", opened_by, closed_by);
+                                    else build_report(&reports[0], &lexer, report_location, "this `%S` closes nothing. Call `%S` first in the same `{ }`\n", closed_by, opened_by);
+                                }
+                            }
+
+                            String raw_byte_function_prefixes[] = { S("ds_hash_"), S("memcmp") };
+                            bool reads_raw_bytes = false;
+                            for (u32 i = 0; i < COUNT_OF(raw_byte_function_prefixes); i += 1) reads_raw_bytes = reads_raw_bytes || string_starts_with(function, raw_byte_function_prefixes[i]);
+
+                            String problem = {0};
+                            u32 argument_count_max = nodes[node_index].subtree_size - 1;
+                            for (u32 argument_number = 0, argument_index = node_index; argument_number < argument_count_max && reads_raw_bytes && problem.count == 0 && cparse_node_child_previous(nodes, node_index, &argument_index); argument_number += 1) {
+                                u32 value_index = argument_index;
+                                while (value_index > 0 && cparse_node_kind(nodes[value_index]) == cparse_Node_CAST) value_index -= 1;
+
+                                cparse_Type pointer_type = cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, value_index));
+                                cparse_Location location = cparse_token_location(&parser, cparse_node_token_index(nodes[value_index]));
+
+                                u32 *type_indices = arena_make(scratch.arena, 1, u32);
+                                type_indices[0] = cparse_type_inner_type_index(pointer_type);
+                                enum { INNER_FIELD_COUNT_MAX = 1 << 20 };
+                                bool is_pointer = cparse_type_kind(pointer_type) == cparse_Node_POINTER || cparse_type_kind(pointer_type) == cparse_Node_ARRAY;
+                                bool must_check = is_pointer && rules_apply_from_buffer_index[location.buffer_index];
+                                u64 type_count = must_check;
+                                u64 type_capacity = 1;
+                                for (u64 i = 0; i < INNER_FIELD_COUNT_MAX && i < type_count && problem.count == 0; i += 1) {
+                                    u32 type_index = type_indices[i];
+                                    cparse_Type plain_type = cparse_type_plain(&symbols.types, type_index);
+                                    u32 array_number = 0;
+                                    while (cparse_type_kind(plain_type) == cparse_Node_ARRAY && array_number < symbols.types.type_count) {
+                                        array_number += 1;
+                                        type_index = cparse_type_inner_type_index(plain_type);
+                                        plain_type = cparse_type_plain(&symbols.types, type_index);
+                                    }
+                                    assert(array_number < symbols.types.type_count);
+
+                                    bool is_struct = cparse_type_kind(plain_type) == cparse_Node_STRUCT;
+                                    bool is_union = cparse_type_kind(plain_type) == cparse_Node_UNION;
+                                    cparse_Struct found = symbols.structs[is_struct || is_union ? plain_type.detail : 0];
+
+                                    cparse_Type named_type = symbols.types.types[cparse_type_skip(&symbols.types, type_index, CPARSE_TYPE_QUALIFIERS)];
+                                    bool has_typedef = cparse_type_kind(named_type) == cparse_Node_NAMED_TYPE;
+                                    u32 name_identifier_index = has_typedef ? named_type.detail : found.identifier_index;
+                                    String name = {0};
+                                    if (name_identifier_index != 0) name = string_print(scratch.arena, "%S.", base_string_from_cparse_string(cparse_identifier_string(&lexer, name_identifier_index)));
+
+                                    bool layout_is_known = found.size > 0 || found.field_count == 0;
+                                    if (!layout_is_known) problem = string_print(scratch.arena, "this struct is compared or hashed, but its layout is unknown, so it may have padding. Use its fields instead");
+
+                                    u32 filled_size = 0;
+                                    String field_name = {0};
+                                    for (u32 field_index = 0; field_index < found.field_count && problem.count == 0; field_index += 1) {
+                                        cparse_Field field = symbols.fields[found.first_field_index + field_index];
+                                        u32 field_size = (u32)cparse_type_layout(&symbols, field.type_index).size;
+                                        u32 hidden_size = is_union ? found.size - field_size : field.offset - filled_size;
+                                        if (is_struct && hidden_size > 0) problem = string_print(scratch.arena, "%u padding bytes after `%S%S` are compared or hashed, and may be garbage. Either reorder the fields, or add a `padding` field", hidden_size, name, field_name);
+                                        if (field.identifier_index != 0) field_name = base_string_from_cparse_string(cparse_identifier_string(&lexer, field.identifier_index));
+                                        if (is_union && hidden_size > 0) problem = string_print(scratch.arena, "%u bytes not covered by `%S%S` are compared or hashed, and may be garbage. Make all fields of the union the same size", hidden_size, name, field_name);
+
+                                        filled_size = field.offset + field_size;
+                                        type_indices = arena_array_reserve(scratch.arena, type_indices, type_count, &type_capacity, type_count + 1);
+                                        type_indices[type_count] = field.type_index;
+                                        type_count += 1;
+                                    }
+
+                                    bool has_hidden_end = is_struct && problem.count == 0 && found.size > filled_size;
+                                    if (has_hidden_end) problem = string_print(scratch.arena, "%u padding bytes after `%S%S` are compared or hashed, and may be garbage. Either reorder the fields, or add a `padding` field", found.size - filled_size, name, field_name);
+                                }
+
+                                ensure(type_count <= INNER_FIELD_COUNT_MAX);
+
+                                if (problem.count > 0) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, cparse_node_token_index(nodes[value_index]));
+                                    build_report(&reports[0], &lexer, report_location, "%S\n", problem);
+                                }
+                            }
+
+                            enum { WRAPPERS = CPARSE_TYPE_TYPEDEF | CPARSE_TYPE_QUALIFIERS | cparse_type_flag(cparse_Node_ATOMIC) };
+                            cparse_Type called_type = cparse_called_function_type(&parser, node_index);
+                            u32 last_parameter_type_index = cparse_type_kind(called_type) == cparse_Node_FUNCTION ? called_type.detail : 0;
+                            bool is_variadic = cparse_type_kind(symbols.types.types[last_parameter_type_index]) == cparse_Node_ELLIPSIS;
+                            if (is_variadic) last_parameter_type_index = symbols.types.types[last_parameter_type_index].detail;
+
+                            cparse_Type format_type = symbols.types.types[cparse_type_skip(&symbols.types, cparse_type_inner_type_index(symbols.types.types[last_parameter_type_index]), WRAPPERS)];
+                            bool format_is_pointer = last_parameter_type_index != 0 && cparse_type_kind(format_type) == cparse_Node_POINTER;
+                            cparse_Type format_character_type = symbols.types.types[cparse_type_skip(&symbols.types, cparse_type_inner_type_index(format_type), WRAPPERS)];
+                            bool takes_format = is_variadic && format_is_pointer && cparse_type_kind(format_character_type) == cparse_Node_CHAR;
+
+                            u32 child_count = cparse_node_child_count(nodes, node_index);
+                            u32 format_position = 0;
+                            u32 *children = 0;
+                            u32 *format_node_indices = 0;
+                            if (takes_format) {
+                                for (u32 i = last_parameter_type_index; i != 0 && format_position < symbols.types.type_count; i = symbols.types.types[i].detail) format_position += 1;
+                                assert(format_position < symbols.types.type_count);
+                                children = arena_make(scratch.arena, child_count, u32);
+                                (void)cparse_node_children(nodes, node_index, children, child_count);
+                                format_node_indices = arena_make(scratch.arena, node.subtree_size, u32);
+                                format_node_indices[0] = children[format_position];
+                            }
+
+                            u32 format_count = takes_format;
+                            for (u32 format_index = 0; format_index < parsed_node_count && format_index < format_count; format_index += 1) {
+                                u32 format_node_index = format_node_indices[format_index];
+                                u32 format_token_index = cparse_node_token_index(nodes[format_node_index]);
+                                cparse_Token_Kind format_token_kind = cparse_token_kind(tokens[format_token_index]);
+                                bool is_literal = cparse_node_kind(nodes[format_node_index]) == cparse_Node_LITERAL;
+                                bool is_null = is_literal && format_token_kind >= cparse_Token_INTEGER && cparse_constant_value(&parser, format_node_index).bits == 0;
+
+                                bool is_choice = false;
+                                if (cparse_node_kind(nodes[format_node_index]) == cparse_Node_TERNARY) {
+                                    u32 right_index = format_node_index - 1;
+                                    u32 left_end_index = right_index - nodes[right_index].subtree_size;
+                                    is_choice = cparse_node_kind(nodes[left_end_index]) == cparse_Node_TERNARY_LEFT;
+                                    if (is_choice) {
+                                        format_node_indices[format_count] = left_end_index - 1;
+                                        format_node_indices[format_count + 1] = right_index;
+                                        format_count += 2;
+                                    }
+                                }
+
+                                bool is_utf8 = format_token_kind == cparse_Token_STRING || (u32)format_token_kind == ((u32)cparse_Token_STRING | (u32)cparse_Token_Flag_PREFIX_UTF8);
+                                bool is_string = is_literal && is_utf8;
+                                if (!is_string && !is_null && !is_choice) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, format_token_index);
+                                    build_report(&reports[0], &lexer, report_location, "the format must be a string literal. Use `\"%%s\"` to print other text\n");
+                                }
+
+                                u32 text_count = 0;
+                                u32 string_end_token_index = format_token_index;
+                                for (; string_end_token_index < lexed.token_count && is_string && cparse_Token_STRING <= cparse_token_kind(tokens[string_end_token_index]) && cparse_token_kind(tokens[string_end_token_index]) <= cparse_Token__STRING_LAST; string_end_token_index += 1) {
+                                    text_count += (u32)base_string_from_cparse_string(cparse_token_string_at(&parser, string_end_token_index)).count;
+                                }
+                                enum { TEXT_END_COUNT = 4 };
+                                char *text = arena_make(scratch.arena, text_count + TEXT_END_COUNT, char);
+                                u32 *token_index_from_text_index = arena_make(scratch.arena, text_count + 1, u32);
+                                text_count = 0;
+                                for (u32 i = format_token_index; i < string_end_token_index; i += 1) {
+                                    String string = base_string_from_cparse_string(cparse_token_string_at(&parser, i));
+                                    for (u64 byte_index = 0; byte_index < string.count; byte_index += 1) {
+                                        text[text_count] = string.data[byte_index];
+                                        token_index_from_text_index[text_count] = i;
+                                        text_count += 1;
+                                    }
+                                }
+
+                                u32 value_position = format_position + 1;
+                                for (u32 text_index = 0; text_index < text_count;) {
+                                    bool is_specifier = text[text_index] == '%';
+                                    u32 specifier_start = text_index;
+                                    bool is_escape = text[text_index] == '\\';
+                                    text_index += 1;
+                                    if (is_escape) text_index += 1;
+
+                                    u32 star_count = 0;
+                                    String length = {0};
+                                    char conversion = 0;
+                                    if (is_specifier) {
+                                        static const bool is_flag[256] = { ['-'] = true, ['+'] = true, [' '] = true, ['#'] = true, ['0'] = true };
+                                        while (text_index < text_count && is_flag[(u8)text[text_index]]) text_index += 1;
+                                        for (u32 field = 0; field < 2; field += 1) {
+                                            bool field_is_given = field == 0 || text[text_index] == '.';
+                                            if (field == 1 && field_is_given) text_index += 1;
+                                            bool is_star = field_is_given && text[text_index] == '*';
+                                            star_count += is_star;
+                                            if (is_star) text_index += 1;
+                                            while (text_index < text_count && field_is_given && !is_star && '0' <= text[text_index] && text[text_index] <= '9') text_index += 1;
+                                        }
+
+                                        u32 length_start = text_index;
+                                        switch (text[text_index]) {
+                                            case 'D': case 'h': case 'l': {
+                                                bool is_doubled = text[text_index + 1] == text[text_index];
+                                                text_index += 1;
+                                                if (is_doubled) text_index += 1;
+                                            } break;
+                                            case 'H': case 'L': case 'j': case 't': case 'z': text_index += 1; break;
+                                            case 'w': {
+                                                text_index += 1;
+                                                while (text_index < text_count && '0' <= text[text_index] && text[text_index] <= '9') text_index += 1;
+                                            } break;
+                                            default: break;
+                                        }
+                                        length = (String){ .data = &text[length_start], .count = text_index - length_start };
+                                        conversion = text[text_index];
+                                        if (conversion != 0) text_index += 1;
+                                    }
+
+                                    bool is_exact_width = length.count > 0 && length.data[0] == 'w';
+                                    u32 width_bit_count = 0;
+                                    for (u64 i = 1; is_exact_width && i < length.count; i += 1) width_bit_count = MIN(width_bit_count * 10 + (u32)(length.data[i] - '0'), 1000);
+
+                                    bool is_long = string_equals(length, S("l"));
+
+                                    bool is_integer = false;
+                                    bool is_signed = false;
+                                    bool is_float = false;
+                                    bool length_ok = false;
+                                    bool conversion_ok = true;
+                                    String specifier = { .data = &text[specifier_start], .count = text_index - specifier_start };
+                                    switch (conversion) {
+                                        case 'd': case 'i': case 'n': is_integer = true; is_signed = true; break;
+                                        case 'B': case 'X': case 'b': case 'o': case 'u': case 'x': is_integer = true; break;
+                                        case 'A': case 'E': case 'F': case 'G': case 'a': case 'e': case 'f': case 'g': is_float = true; break;
+                                        case 'c': case 's': length_ok = length.count == 0 || is_long; break;
+                                        case 'p': length_ok = length.count == 0; break;
+                                        case '%': case 'S': length_ok = specifier.count == 2; break;
+                                        default: conversion_ok = false; break;
+                                    }
+                                    bool is_decimal_float = string_equals(length, S("H")) || string_equals(length, S("D")) || string_equals(length, S("DD"));
+                                    bool is_long_double = string_equals(length, S("L"));
+                                    if (is_integer) {
+                                        bool width_ok = width_bit_count == 8 || width_bit_count == 16 || width_bit_count == 32 || width_bit_count == 64;
+                                        bool exact_width_ok = !is_exact_width || width_ok;
+                                        length_ok = !is_decimal_float && !is_long_double && exact_width_ok;
+                                    }
+                                    if (is_float) length_ok = length.count == 0 || is_long || is_long_double || is_decimal_float;
+
+                                    u32 integer_size = 4;
+                                    if (string_equals(length, S("hh"))) integer_size = 1;
+                                    if (string_equals(length, S("h"))) integer_size = 2;
+                                    if (is_long) integer_size = target.long_size;
+                                    if (string_equals(length, S("ll")) || string_equals(length, S("j"))) integer_size = 8;
+                                    if (string_equals(length, S("t")) || string_equals(length, S("z"))) integer_size = target.pointer_size;
+                                    if (is_exact_width) integer_size = width_bit_count / 8;
+
+                                    u32 string_type_index = 0;
+                                    if (conversion == 'S') {
+                                        u32 identifier_index = lexed.known_name_identifier_indices[Build_Known_Name_STRING];
+                                        cparse_Symbol symbol = symbols.symbols[cparse_symbol_index(&symbols, identifier_index, false)];
+                                        if (symbol.kind == cparse_Symbol_TYPEDEF) string_type_index = cparse_type_skip(&symbols.types, symbol.data.type_index, WRAPPERS);
+                                    }
+
+                                    u32 specifier_token_index = token_index_from_text_index[specifier_start];
+                                    bool specifier_ok = is_specifier && conversion_ok && length_ok;
+                                    if (is_specifier && !specifier_ok) {
+                                        cparse_Location report_location = cparse_token_use_location(&parser, specifier_token_index);
+                                        if (!conversion_ok) build_report(&reports[0], &lexer, report_location, "`%S` is not a format specifier\n", specifier);
+                                        else if (conversion == '%' || conversion == 'S') build_report(&reports[0], &lexer, report_location, "`%S` must be written `%%%c`; nothing can stand between the two characters\n", specifier, conversion);
+                                        else build_report(&reports[0], &lexer, report_location, "`%S` is not a format specifier; `%S` can't be used with `%c`\n", specifier, length, conversion);
+                                    }
+
+                                    u32 value_count = specifier_ok ? star_count + (conversion != '%') : 0;
+                                    for (u32 i = 0; i < value_count; i += 1) {
+                                        bool has_value = value_position < child_count;
+                                        u32 value_node_index = has_value ? children[value_position] : 0;
+                                        u32 value_type_index = has_value ? cparse_node_type_index(&parser, value_node_index) : 0;
+                                        u32 plain_type_index = cparse_type_skip(&symbols.types, value_type_index, WRAPPERS);
+                                        cparse_Type plain_type = symbols.types.types[plain_type_index];
+                                        cparse_Node_Kind value_kind = cparse_type_kind(plain_type);
+
+                                        bool is_array = value_kind == cparse_Node_ARRAY;
+                                        bool is_pointer = is_array || value_kind == cparse_Node_POINTER;
+                                        u32 pointed_type_index = is_pointer ? cparse_type_inner_type_index(plain_type) : 0;
+                                        bool points_to_const = cparse_type_kind(symbols.types.types[cparse_type_skip(&symbols.types, pointed_type_index, CPARSE_TYPE_TYPEDEF)]) == cparse_Node_CONST;
+
+                                        bool is_star = i < star_count;
+                                        bool reads_through_pointer = !is_star && conversion == 'n';
+                                        u32 number_size = (u32)cparse_type_layout(&symbols, reads_through_pointer ? pointed_type_index : value_type_index).size;
+                                        cparse_Node_Kind pointed_kind = cparse_type_kind(symbols.types.types[cparse_type_skip(&symbols.types, pointed_type_index, WRAPPERS)]);
+                                        cparse_Node_Kind number_kind = reads_through_pointer ? pointed_kind : value_kind;
+                                        bool kind_is_unsigned = cparse_Node_CHAR_UNSIGNED <= number_kind && number_kind <= cparse_Node_INT128_UNSIGNED;
+                                        bool number_is_unsigned = kind_is_unsigned || number_kind == cparse_Node_BOOL;
+                                        bool kind_is_signed = cparse_Node_CHAR_SIGNED <= number_kind && number_kind <= cparse_Node_INT128;
+                                        bool number_is_signed = kind_is_signed || number_kind == cparse_Node_CHAR;
+                                        bool is_number = number_is_unsigned || number_is_signed;
+
+                                        bool value_ok = false;
+                                        const char *needed = 0;
+                                        if (is_star || is_integer) {
+                                            bool needs_signed = is_star || is_signed;
+                                            u32 needed_size = is_star ? 4 : integer_size;
+                                            bool is_widened_to_int = !reads_through_pointer && needed_size == 4 && number_size < 4;
+                                            bool widening_makes_signed = needs_signed && is_widened_to_int;
+                                            bool sign_ok = number_is_signed == needs_signed || widening_makes_signed;
+                                            if (is_number && !sign_ok && !reads_through_pointer) {
+                                                cparse_Constant constant = cparse_constant_value(&parser, value_node_index);
+                                                sign_ok = constant.is_known && constant.bits >> (needed_size * 8 - 1) == 0;
+                                            }
+                                            bool size_ok = number_size == needed_size || is_widened_to_int;
+                                            bool drops_const = reads_through_pointer && points_to_const;
+                                            value_ok = is_number && sign_ok && size_ok && !drops_const;
+                                            needed = cstring_print(scratch.arena, "%s%s %u-bit %s number", reads_through_pointer ? "a pointer to " : "", needed_size == 1 ? "an" : "a", needed_size * 8, needs_signed ? "signed" : "unsigned");
+                                        } else if (is_float) {
+                                            bool is_float_or_double = value_kind == cparse_Node_FLOAT || value_kind == cparse_Node_DOUBLE;
+                                            bool double_ok = !is_long_double && !is_decimal_float && is_float_or_double;
+                                            bool long_double_ok = is_long_double && value_kind == cparse_Node_LONG_DOUBLE;
+                                            value_ok = double_ok || long_double_ok;
+                                            needed = is_long_double ? "a `long double`" : "a `float` or `double`";
+                                            if (is_decimal_float) needed = length.data[0] == 'H' ? "a `_Decimal32`" : length.count == 1 ? "a `_Decimal64`" : "a `_Decimal128`";
+                                        } else switch (conversion) {
+                                            case 'S': {
+                                                value_ok = string_type_index != 0 && plain_type_index == string_type_index;
+                                                needed = "a `String`";
+                                            } break;
+                                            case 'c': {
+                                                value_ok = is_number && number_size <= 4;
+                                                needed = is_long ? "a `wint_t`" : "a character";
+                                            } break;
+                                            case 'p': {
+                                                value_ok = is_pointer || value_kind == cparse_Node_FUNCTION;
+                                                needed = "a pointer";
+                                            } break;
+                                            case 's': {
+                                                bool is_text = pointed_kind == cparse_Node_CHAR || pointed_kind == cparse_Node_CHAR_SIGNED || pointed_kind == cparse_Node_CHAR_UNSIGNED;
+                                                value_ok = is_long ? pointed_kind == target.wide_character_type : is_text;
+                                                needed = is_long ? "a pointer to `wchar_t`" : "a pointer to `char`";
+                                            } break;
+                                            default: break;
+                                        }
+
+                                        if (!has_value) {
+                                            cparse_Location report_location = cparse_token_use_location(&parser, specifier_token_index);
+                                            build_report(&reports[0], &lexer, report_location, "%s`%S` has no argument; it needs %s\n", is_star ? "`*` in " : "", specifier, needed);
+                                        } else if (!value_ok) {
+                                            cparse_Type named_type = symbols.types.types[cparse_type_skip(&symbols.types, value_type_index, CPARSE_TYPE_QUALIFIERS)];
+                                            const char *given = "a value of another type";
+                                            if (value_type_index == 0) given = "a value whose type is not known";
+                                            else if (cparse_type_kind(named_type) == cparse_Node_NAMED_TYPE) given = cstring_print(scratch.arena, "`%S`", base_string_from_cparse_string(cparse_identifier_string(&lexer, named_type.detail)));
+                                            else if (is_pointer) given = points_to_const ? "a pointer to `const` data of another type" : "a pointer to another type";
+                                            else if (is_number) given = cstring_print(scratch.arena, "%s %u-bit %s number", number_size == 1 ? "an" : "a", number_size * 8, number_is_unsigned ? "unsigned" : "signed");
+                                            else if (value_kind == cparse_Node_FLOAT || value_kind == cparse_Node_DOUBLE) given = "a `float` or `double`";
+                                            else if (value_kind == cparse_Node_LONG_DOUBLE) given = "a `long double`";
+                                            cparse_Location report_location = cparse_token_use_location(&parser, cparse_node_token_index(nodes[value_node_index]));
+                                            build_report(&reports[0], &lexer, report_location, "%s`%S` needs %s, got %s%s\n", is_star ? "`*` in " : "", specifier, needed, given, value_kind == cparse_Node_ENUM ? ", an enum; cast it" : "");
+                                        }
+                                        value_position += 1;
+                                    }
+                                    if (is_specifier && !specifier_ok) value_position += star_count + 1;
+                                }
+
+                                bool value_is_not_shown = is_string || is_null;
+                                bool has_unused_value = value_is_not_shown && value_position < child_count;
+                                if (has_unused_value) {
+                                    cparse_Location report_location = cparse_token_use_location(&parser, cparse_node_token_index(nodes[children[value_position]]));
+                                    build_report(&reports[0], &lexer, report_location, "the format doesn't use this argument\n");
+                                }
+                            }
+                        } break;
+                        case cparse_Node_DECLARATOR: {
+                            cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                            if (symbol.is_at_file_scope && symbol.is_global) current_global_identifier_index = symbol.identifier_index;
+
+                            bool is_function = symbol.kind == cparse_Symbol_FUNCTION;
+                            bool is_variable = symbol.kind == cparse_Symbol_VARIABLE && symbol.is_at_file_scope && !is_extern && !is_shader_code;
+                            if (is_function || is_variable) {
+                                // TODO(felix): Try disallowing mutable globals in libraries. The caller should own the state.
+                                u32 *global_index = &global_index_from_identifier_index[symbol.identifier_index];
+                                if (*global_index == 0) {
+                                    *global_index = global_count;
+                                    globals = arena_array_reserve(scratch.arena, globals, global_count, &global_capacity, global_count + 1);
+                                    globals[global_count] = (Build_Global){ .identifier_index = symbol.identifier_index, .is_variable = is_variable };
+                                    global_count += 1;
+                                }
+                                if (symbol.is_at_file_scope) globals[*global_index].symbol_index = symbol_or_type_index;
+                            }
+                        } break;
+                        case cparse_Node_NAME: {
+                            cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                            if (symbol.is_global) {
+                                mentions = arena_array_reserve(scratch.arena, mentions, mention_count, &mention_capacity, mention_count + 1);
+                                mentions[mention_count] = (Build_Mention){ .from_identifier_index = current_global_identifier_index, .to_identifier_index = symbol.identifier_index };
+                                mention_count += 1;
+                            }
+
+                            u32 global_index = symbol.is_global ? global_index_from_identifier_index[symbol.identifier_index] : 0;
+                            bool is_use_by_itself = symbol.identifier_index == current_global_identifier_index;
+                            if (is_use_by_itself) globals[global_index].calls_itself = true;
+                            if (global_index != 0 && !is_use_by_itself) {
+                                Build_Global user = globals[global_index_from_identifier_index[current_global_identifier_index]];
+                                u32 user_token_index = user.is_variable ? 0 : symbols.symbols[user.symbol_index].definition_token_index;
+                                bool user_is_checked = user_token_index != 0 && rules_apply_from_buffer_index[cparse_token_location(&parser, user_token_index).buffer_index];
+                                Build_Global *global = &globals[global_index];
+                                bool has_other_user = global->use_count > 0 && global->user_identifier_index != current_global_identifier_index;
+                                bool is_call = cparse_token_kind(tokens[token_index + 1]) == '(';
+                                bool is_used_as_value = !global->is_variable && !is_call;
+                                global->must_stay = global->must_stay || !user_is_checked || has_other_user || is_used_as_value;
+                                global->user_identifier_index = current_global_identifier_index;
+                                global->use_count += 1;
+                            }
+                        } break;
+                        case cparse_Node_FUNCTION_DEFINITION: {
+                            u32 first_node_index = node_index + 1 - node.subtree_size;
+                            u64 first_step_index = step_count;
+                            bool is_in_body = false;
+                            bool is_static_declaration = false;
+                            for (u32 i = first_node_index; i < node_index; i += 1) {
+                                Build_Step step = { .token_index = cparse_node_token_index(nodes[i]) };
+                                bool is_step = false;
+                                cparse_Node_Kind step_node_kind = cparse_node_kind(nodes[i]);
+                                switch (step_node_kind) {
+                                    case cparse_Node_BLOCK_OPEN: {
+                                        if (!is_in_body) {
+                                            is_static_declaration = false;
+                                            for (u32 body_node_index = i; body_node_index < node_index; body_node_index += 1) {
+                                                cparse_Node_Kind body_node_kind = cparse_node_kind(nodes[body_node_index]);
+                                                bool may_write = body_node_kind == cparse_Node_INFIX || body_node_kind == cparse_Node_PREFIX || body_node_kind == cparse_Node_POSTFIX;
+                                                bool is_set = false;
+                                                if (may_write) is_set = build_effect(&parser, body_node_index) == Build_Effect_SETS;
+                                                bool takes_address = false;
+                                                if (body_node_kind == cparse_Node_PREFIX) takes_address = cparse_node_is(&parser, body_node_index, cparse_Node_PREFIX, '&');
+                                                if (is_set || takes_address) {
+                                                    bool has_value_after = is_set && cparse_node_kind(nodes[body_node_index]) == cparse_Node_INFIX;
+                                                    u32 place_index = has_value_after ? body_node_index - 1 - nodes[body_node_index - 1].subtree_size : body_node_index - 1;
+                                                    bool goes_through_pointer = build_pointer_base(&parser, place_index) != 0;
+                                                    while (place_index > 0 && cparse_node_kind(nodes[place_index]) == cparse_Node_MEMBER) place_index -= 1;
+                                                    bool is_variable_itself = !goes_through_pointer && cparse_node_kind(nodes[place_index]) == cparse_Node_NAME;
+                                                    if (is_variable_itself) reach_from_symbol_index[symbols.symbol_or_type_index_from_node_index[place_index]] = Build_Reach_LOCAL;
+                                                }
+                                            }
+                                        }
+                                        is_in_body = true;
+                                    } break;
+                                    case cparse_Node_SPECIFIER: is_static_declaration = is_static_declaration || cparse_token_kind(tokens[step.token_index]) == cparse_Token_STATIC; break;
+                                    case cparse_Node_DECLARATION: is_static_declaration = false; break;
+                                    case cparse_Node_DECLARATOR: {
+                                        Build_Reach reach = is_in_body ? Build_Reach_LOCAL : Build_Reach_ARGUMENTS;
+                                        if (is_in_body && is_static_declaration) reach = Build_Reach_ANYWHERE;
+                                        reach_from_symbol_index[symbols.symbol_or_type_index_from_node_index[i]] = reach;
+                                    } break;
+                                    case cparse_Node_IF_CONDITION: case cparse_Node_SWITCH_OPEN: is_step = true; step.kind = Build_Step_BRANCH_START; break;
+                                    case cparse_Node_ELSE: is_step = true; step.kind = Build_Step_BRANCH_OTHER; break;
+                                    case cparse_Node_IF: case cparse_Node_SWITCH: is_step = true; step.kind = Build_Step_BRANCH_END; break;
+                                    case cparse_Node_CASE: case cparse_Node_DEFAULT: is_step = true; step.kind = Build_Step_CASE; break;
+                                    case cparse_Node_BREAK: is_step = true; step.kind = Build_Step_CASE_END; break;
+                                    case cparse_Node_LOOP_OPEN: is_step = true; step.kind = Build_Step_LOOP_START; break;
+                                    case cparse_Node_DO: case cparse_Node_FOR: case cparse_Node_WHILE: is_step = true; step.kind = Build_Step_LOOP_END; step.loop_body_always_runs = step_node_kind == cparse_Node_DO; break;
+                                    case cparse_Node_INFIX: case cparse_Node_POSTFIX: case cparse_Node_PREFIX: if (build_effect(&parser, i) == Build_Effect_SETS) {
+                                        step.kind = Build_Step_CHANGE;
+                                        u32 place_index = step_node_kind == cparse_Node_INFIX ? i - 1 - nodes[i - 1].subtree_size : i - 1;
+                                        step.reach = build_place_reach(&parser, reach_from_symbol_index, place_index);
+                                        is_step = step.reach != Build_Reach_LOCAL;
+                                    } break;
+                                    case cparse_Node_CALL: {
+                                        is_step = true;
+                                        step.kind = Build_Step_CALL;
+                                        const cparse_Types *types = &symbols.types;
+                                        u32 parameter_count = 0;
+                                        cparse_Type function = cparse_called_function_type(&parser, i);
+                                        u32 last_parameter_index = cparse_type_kind(function) == cparse_Node_FUNCTION ? function.detail : 0;
+                                        for (u32 parameter_index = last_parameter_index; parameter_index != 0 && parameter_count < types->type_count; parameter_index = types->types[parameter_index].detail) parameter_count += 1;
+                                        u32 parameter_index = last_parameter_index;
+                                        u32 passed_count = cparse_node_child_count(nodes, i) - 1;
+                                        u32 child_index = i;
+                                        for (u32 argument_position = passed_count; argument_position > 0 && cparse_node_child_previous(nodes, i, &child_index); argument_position -= 1) {
+                                            bool is_named = argument_position <= parameter_count;
+                                            for (; is_named && parameter_count > argument_position; parameter_count -= 1) parameter_index = types->types[parameter_index].detail;
+                                            u32 passed_index = child_index;
+                                            while (passed_index > 0 && cparse_node_kind(nodes[passed_index]) == cparse_Node_CAST) passed_index -= 1;
+                                            bool is_address = cparse_node_is(&parser, passed_index, cparse_Node_PREFIX, '&');
+                                            if (is_address) passed_index -= 1;
+                                            Build_Reach reach = Build_Reach_LOCAL;
+                                            bool is_changeable = is_named && build_parameter_can_change(types, parameter_index);
+                                            u32 passed_type_index = cparse_node_type_index(&parser, passed_index);
+                                            cparse_Node_Kind passed_kind = cparse_type_kind(cparse_type_plain(types, passed_type_index));
+                                            bool is_struct_with_pointer = is_named && !is_changeable && (passed_kind == cparse_Node_STRUCT ? cparse_type_has_pointer(&symbols, passed_type_index) : false);
+                                            bool may_reach = is_changeable || is_struct_with_pointer;
+                                            if (may_reach && passed_type_index != 0 && passed_kind != cparse_Node_INT) {
+                                                bool passes_address = is_address || passed_kind == cparse_Node_ARRAY;
+                                                bool is_argument = !passes_address && cparse_node_kind(nodes[passed_index]) == cparse_Node_NAME && reach_from_symbol_index[symbols.symbol_or_type_index_from_node_index[passed_index]] == Build_Reach_ARGUMENTS;
+                                                bool is_place = passes_address && build_node_is_place(&parser, passed_index);
+                                                reach = is_argument ? Build_Reach_ARGUMENTS : is_place ? build_place_reach(&parser, reach_from_symbol_index, passed_index) : Build_Reach_ANYWHERE;
+                                            }
+                                            step.reach = MAX(step.reach, reach);
+                                            if (is_changeable) {
+                                                bool holds_pointer = reach == Build_Reach_LOCAL && cparse_type_has_pointer(&symbols, passed_type_index);
+                                                step.reach_without_body = MAX(step.reach_without_body, holds_pointer ? Build_Reach_ANYWHERE : reach);
+                                            }
+                                        }
+                                        if (build_effect(&parser, i) == Build_Effect_UNKNOWN) step.reach_without_body = Build_Reach_ANYWHERE;
+
+                                        u32 called_index = i + 1 - nodes[i].subtree_size;
+                                        bool starts_with_name = cparse_node_kind(nodes[called_index]) == cparse_Node_NAME;
+                                        cparse_Symbol called = symbols.symbols[starts_with_name ? symbols.symbol_or_type_index_from_node_index[called_index] : 0];
+                                        bool is_builtin = starts_with_name && called.kind == 0;
+                                        if (is_builtin) {
+                                            step.called_identifier_index = cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[called_index]));
+                                            is_builtin_from_identifier_index[step.called_identifier_index] = true;
+                                        }
+                                        if (called.kind == cparse_Symbol_FUNCTION) {
+                                            step.called_identifier_index = called.identifier_index;
+                                            step.token_index = cparse_node_token_index(nodes[called_index]);
+                                        }
+                                    } break;
+                                    default: break;
+                                }
+                                if (is_in_body && is_step) {
+                                    steps = arena_array_reserve(scratch.arena, steps, step_count, &step_capacity, step_count + 1);
+                                    steps[step_count] = step;
+                                    step_count += 1;
+                                }
+                            }
+                            function_steps = arena_array_reserve(scratch.arena, function_steps, function_steps_count, &function_steps_capacity, function_steps_count + 1);
+                            function_steps[function_steps_count] = (Build_Function_Steps){ .identifier_index = current_global_identifier_index, .token_index = token_index, .first_step_index = first_step_index, .step_count = step_count - first_step_index };
+                            function_steps_count += 1;
+
+                            if (rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index]) {
+                                function_texts = arena_array_reserve(scratch.arena, function_texts, function_text_count, &function_text_capacity, function_text_count + 1);
+                                function_texts[function_text_count] = (Build_Function_Text){
+                                    .start = cparse_token_use_location(&parser, first_token_index_of_declaration),
+                                    .end = cparse_token_use_location(&parser, parser.token_index - 1),
+                                };
+                                function_text_count += 1;
+                            }
+                        } break;
+                        case cparse_Node_SPECIFIER: is_extern = is_extern || cparse_token_kind(tokens[token_index]) == cparse_Token_EXTERN; break;
+                        default: break;
+                    }
+                }
+
+                parser.node_count = 0;
+                first_token_index_of_declaration = parser.token_index;
+                effect_in_macro_count = 0;
+            }
+
+            for (u32 lane_index = 0; lane_index < LANE_COUNT; lane_index += 1) {
+                Build_Function_Rules_Lane *lane = &function_rules_lanes[lane_index];
+                if (lane->is_on_thread) thread_join(&lane->thread);
+                u64 lane_mark_count = MIN(mark_count, lane->mark_count);
+                for (u64 i = 0; i < lane_mark_count; i += 1) marks[i].is_used = marks[i].is_used || lane->marks[i].is_used;
+            }
+            if (lexing_is_on_thread) thread_join(&lexing_thread);
+            if (source_scan_is_on_thread) thread_join(&source_scan_thread);
+            lexer = lexing->lexer;
+            parse_ok = lexing->parse_ok;
+            settings_changed = lexing->settings_changed;
+
+            if (parse_ok && !settings_changed) {
+                u32 rule_violation_count = build_reports_print(reports, REPORTS_COUNT);
+
+                String error = {0};
+                cparse_Location error_location = parser.error.location;
+                if (parser.error.kind != 0) {
+                    String text = build_cparse_error_text(scratch.arena, parser.error);
+                    String got = base_string_from_cparse_string(cparse_token_string_at(&parser, parser.error.token_index));
+                    error = string_print(scratch.arena, "%S; got '%S'", text, got);
+                } else if (shader_error != 0) {
+                    String at = base_string_from_cparse_string(cparse_token_string_at(&parser, shader_error_token_index));
+                    error = string_print(scratch.arena, "%s; at '%S'", shader_error, at);
+                    error_location = cparse_token_use_location(&parser, shader_error_token_index);
+                }
+
+                for (u64 i = 0; i < link_count && error.count == 0; i += 1) {
+                    Build_Link link = links[i];
+                    if (link.function_count == 0) {
+                        error = string_print(scratch.arena, "`META(link = \"%s\")` has no function declaration after it", link.library);
+                        error_location = link.end_location;
+                    }
+                }
+
+                for (u64 i = 0; i < shader_flat_count && error.count == 0; i += 1) {
+                    if (shader_flats[i].struct_index == 0) {
+                        error = S("`META(flat)` must be inside a struct, before a field");
+                        error_location = shader_flats[i].location;
+                    }
+                }
+
+                bool is_hlsl = shader_language == Build_Shader_Language_HLSL;
+                u32 *shader_reached = arena_make(scratch.arena, size_t_from_u64(shader_definition_count), u32);
+                for (u64 i = 0; i < shader_count && error.count == 0; i += 1) {
+                    enum { NOT_REACHED = 0, REACHED, CALLS_ARE_CHECKED };
+
+                    Build_Shader *shader = &shaders[i];
+                    if (shader->name.count == 0) error = S("`META(fragment_shader = ...)` must be directly before `extern const GPU_Shader name;`");
+
+                    u32 declared_indices[BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX] = {0};
+                    Build_Shader_Definition declared_definitions[BUILD_SHADER_FUNCTION_CHOICE_COUNT_MAX] = {0};
+                    u32 error_token_index = 0;
+                    u32 function_choice_count = shader->function_choice_count;
+                    for (u32 choice_index = 0; choice_index < function_choice_count; choice_index += 1) {
+                        Build_Shader_Function_Choice choice = shader->function_choices[choice_index];
+                        u32 declared_index = shader_definition_index_from_identifier_index[cparse_identifier_index(&lexer, cparse_string_from_base_string(choice.declared_name))];
+                        declared_indices[choice_index] = declared_index;
+                        Build_Shader_Definition declared = shader_definitions[declared_index];
+                        declared_definitions[choice_index] = declared;
+
+                        u32 chosen_index = shader_definition_index_from_identifier_index[cparse_identifier_index(&lexer, cparse_string_from_base_string(choice.chosen_name))];
+                        Build_Shader_Definition chosen = shader_definitions[chosen_index];
+                        if (error.count == 0) {
+                            if (!declared.is_function || declared.body.count > 0) error = string_print(scratch.arena, "shader code has no function `%S` that is declared without a body", choice.declared_name);
+                            else if (!chosen.is_function || chosen.body.count == 0) error = string_print(scratch.arena, "shader code has no function `%S`", choice.chosen_name);
+                            else if (chosen.function_type_index != declared.function_type_index) {
+                                error = string_print(scratch.arena, "`%S` must have the same type as `%S`", choice.chosen_name, choice.declared_name);
+                                error_token_index = chosen.token_index;
+                            }
+                        }
+                        if (error.count == 0) {
+                            chosen.head = declared.head;
+                            shader_definitions[declared_index] = chosen;
+                        }
+                    }
+
+                    Build_Shader_Definition mains[Build_Shader_Stage_COUNT] = {0};
+                    u32 main_indices[Build_Shader_Stage_COUNT] = {0};
+                    u8 *definition_states[Build_Shader_Stage_COUNT] = {0};
+                    for (Build_Shader_Stage stage = 0; stage < Build_Shader_Stage_COUNT && error.count == 0; stage += 1) {
+                        String function_name = shader->function_names[stage];
+
+                        bool has_function = function_name.count > 0;
+                        if (has_function) main_indices[stage] = shader_definition_index_from_identifier_index[cparse_identifier_index(&lexer, cparse_string_from_base_string(function_name))];
+                        u32 main_index = main_indices[stage];
+                        Build_Shader_Definition main = shader_definitions[main_index];
+                        mains[stage] = main;
+
+                        u32 other_stage_type_index = main.parameter_type_indices[Build_Shader_Parameter_VERTEX] | main.parameter_type_indices[Build_Shader_Parameter_INSTANCE];
+                        bool is_vertex = stage == Build_Shader_Stage_VERTEX;
+                        if (is_vertex) other_stage_type_index = main.parameter_type_indices[Build_Shader_Parameter_VARYINGS];
+
+                        bool main_has_no_body = !main.is_function || main.body.count == 0;
+                        if (has_function && main_has_no_body) error = string_print(scratch.arena, "shader code has no function `%S`", function_name);
+                        else if (!is_vertex && main.return_type_index != shader_vector_type_indices[Build_Shader_Vector_V4]) {
+                            error = S("a fragment function must return `V4`");
+                            error_token_index = main.token_index;
+                        } else if (main.parameter_unknown_token_index != 0 || other_stage_type_index != 0) {
+                            if (is_vertex) error = S("a vertex function can only take `GPU_Shader_Input gpu` and structs named `vertex`, `instance` and `arguments`");
+                            else error = S("a fragment function can only take `GPU_Shader_Input gpu` and structs named `varyings` and `arguments`");
+                            error_token_index = main.parameter_unknown_token_index != 0 ? main.parameter_unknown_token_index : main.token_index;
+                        } else if (main.arguments_whole_token_index != 0) {
+                            error = string_print(scratch.arena, "a %s function can only use the fields of `arguments`, not the whole struct", is_vertex ? "vertex" : "fragment");
+                            error_token_index = main.arguments_whole_token_index;
+                        }
+
+                        u8 *definition_state = arena_make(scratch.arena, size_t_from_u64(shader_definition_count), u8);
+                        definition_states[stage] = definition_state;
+                        u32 reached_count = 0;
+                        if (error.count == 0 && has_function) {
+                            definition_state[main_index] = REACHED;
+                            shader_reached[0] = main_index;
+                            reached_count = 1;
+                        }
+
+                        u32 arguments_type_index = main.parameter_type_indices[Build_Shader_Parameter_ARGUMENTS];
+                        for (u32 reached_index = 0; reached_index < shader_definition_count && reached_index < reached_count && error.count == 0; reached_index += 1) {
+                            u32 definition_index = shader_reached[reached_index];
+                            Build_Shader_Definition definition = shader_definitions[definition_index];
+                            for (u32 use = 0; use < definition.use_count; use += 1) {
+                                bool is_main_parameter = definition_index == main_index && use < definition.use_count_of_parameters;
+                                u32 used_index = shader_uses[definition.first_use_index + use];
+                                u32 used_type_index = shader_definitions[used_index].type_index;
+                                bool is_input_type = used_type_index == arguments_type_index || used_type_index == shader_input_type_index;
+                                bool is_global = is_main_parameter && used_type_index != 0 && is_input_type;
+                                if (definition_state[used_index] == NOT_REACHED && !is_global) {
+                                    definition_state[used_index] = REACHED;
+                                    shader_reached[reached_count] = used_index;
+                                    reached_count += 1;
+                                }
+                            }
+                            if (definition.has_texture) {
+                                error = S("shader code can only use a struct with a texture as `arguments`: pass the texture itself to the function");
+                                error_token_index = definition.token_index;
+                            }
+                            if (definition.is_function && definition.body.count == 0) {
+                                error = S("this shader function has no body: give it one, or choose one with `declared_function = function_name` in its `META`");
+                                error_token_index = definition.token_index;
+                            }
+                        }
+
+                        u32 checked_count = 0;
+                        bool found_more = error.count == 0;
+                        for (u32 round = 0; found_more && round <= reached_count; round += 1) {
+                            found_more = false;
+                            for (u32 reached_index = 0; reached_index < reached_count; reached_index += 1) {
+                                u32 definition_index = shader_reached[reached_index];
+                                Build_Shader_Definition definition = shader_definitions[definition_index];
+                                bool calls_are_checked = definition_state[definition_index] == REACHED;
+                                for (u32 use = 0; use < definition.use_count && calls_are_checked; use += 1) {
+                                    u32 used_index = shader_uses[definition.first_use_index + use];
+                                    calls_are_checked = !shader_definitions[used_index].is_function || definition_state[used_index] == CALLS_ARE_CHECKED;
+                                }
+                                if (calls_are_checked) {
+                                    definition_state[definition_index] = CALLS_ARE_CHECKED;
+                                    checked_count += 1;
+                                    found_more = true;
+                                }
+                            }
+                        }
+                        for (u32 reached_index = 0; reached_index < reached_count && checked_count < reached_count && error.count == 0; reached_index += 1) {
+                            u32 definition_index = shader_reached[reached_index];
+                            if (definition_state[definition_index] == REACHED) {
+                                error = S("a shader function can't call itself, directly or through another function");
+                                error_token_index = shader_definitions[definition_index].token_index;
+                            }
+                        }
+                    }
+
+                    Build_Shader_Definition vertex = mains[Build_Shader_Stage_VERTEX];
+                    u32 vertex_arguments_type_index = vertex.parameter_type_indices[Build_Shader_Parameter_ARGUMENTS];
+                    Build_Shader_Definition fragment = mains[Build_Shader_Stage_FRAGMENT];
+                    u32 arguments_type_index = fragment.parameter_type_indices[Build_Shader_Parameter_ARGUMENTS];
+                    bool arguments_differ = arguments_type_index != 0 && vertex_arguments_type_index != 0 && arguments_type_index != vertex_arguments_type_index;
+                    if (arguments_type_index == 0) arguments_type_index = vertex_arguments_type_index;
+
+                    bool has_vertex_function = main_indices[Build_Shader_Stage_VERTEX] != 0;
+                    if (error.count == 0) {
+                        bool has_mesh = vertex.parameter_type_indices[Build_Shader_Parameter_VERTEX] != 0;
+                        u32 varyings_type_index = fragment.parameter_type_indices[Build_Shader_Parameter_VARYINGS];
+                        bool reads_uv = vertex.uv_token_index != 0 || fragment.uv_token_index != 0;
+                        if (varyings_type_index != 0 && !has_vertex_function) error = S("this shader has no vertex function, so the fragment function can't have `varyings`");
+                        else if (varyings_type_index != 0 && varyings_type_index != vertex.return_type_index) error = S("`varyings` must have the type that the vertex function returns");
+                        else if (arguments_differ) error = S("the vertex function and the fragment function must have the same type of `arguments`");
+                        else if (has_mesh && reads_uv) error = S("`gpu.uv` is only known without `vertex`: put it in the vertices and in the varyings");
+                        if (error.count > 0) {
+                            bool is_about_uv = !arguments_differ && has_mesh && fragment.uv_token_index != 0;
+                            error_token_index = is_about_uv ? fragment.uv_token_index : fragment.token_index;
+                        }
+                    }
+
+                    enum { VECTOR_SIZE = 16 };
+                    enum { SLOT_COMPONENT_COUNT = 4, COMPONENT_SIZE = 4, VARYING_VECTORS_GUARANTEED = 15, VARYING_VECTORS_FOR_UV = 1 };
+                    typedef struct {
+                        u16 offset;
+                        u8 component_count;
+                        bool is_integer;
+                        bool is_flat;
+                    } Shader_Slot;
+
+                    String_Builder attribute_declarations = {0};
+                    String_Builder declarations[Build_Shader_Stage_COUNT] = {0};
+                    String_Builder parameter_values[Build_Shader_Parameter_COUNT] = {0};
+                    String_Builder texture_declarations = {0};
+                    String_Builder varying_copies = {0};
+                    bool varyings_have_position = false;
+                    bool arguments_have_values = false;
+                    u32 parameter_type_indices[Build_Shader_Parameter_COUNT] = {
+                        [Build_Shader_Parameter_ARGUMENTS] = arguments_type_index,
+                        [Build_Shader_Parameter_INSTANCE] = vertex.parameter_type_indices[Build_Shader_Parameter_INSTANCE],
+                        [Build_Shader_Parameter_VARYINGS] = has_vertex_function ? vertex.return_type_index : 0,
+                        [Build_Shader_Parameter_VERTEX] = vertex.parameter_type_indices[Build_Shader_Parameter_VERTEX],
+                    };
+                    for (Build_Shader_Parameter parameter_kind = 0; parameter_kind < Build_Shader_Parameter_COUNT; parameter_kind += 1) {
+                        bool is_arguments = parameter_kind == Build_Shader_Parameter_ARGUMENTS;
+                        bool is_varyings = parameter_kind == Build_Shader_Parameter_VARYINGS;
+
+                        cparse_Type struct_type = symbols.types.types[parameter_type_indices[parameter_kind]];
+                        bool is_struct = cparse_type_kind(struct_type) == cparse_Node_STRUCT;
+                        cparse_Struct parameter_struct = symbols.structs[is_struct ? struct_type.detail : 0];
+                        u32 offset = 0;
+                        Shader_Slot slots[VARYING_VECTORS_GUARANTEED] = {0};
+                        u32 slot_count = 0;
+                        static const u32 attribute_starts[Build_Shader_Parameter_COUNT] = META(partial) {
+                            [Build_Shader_Parameter_INSTANCE] = GPU_MAX_VERTEX_ATTRIBUTES,
+                        };
+                        const char *parameter_name = shader_parameter_names[parameter_kind];
+                        for (u32 field_index = 0; field_index < parameter_struct.field_count && error.count == 0; field_index += 1) {
+                            cparse_Field field = symbols.fields[parameter_struct.first_field_index + field_index];
+                            u32 type_index = symbols.types.types[field.type_index].type_index_without_typedefs;
+                            cparse_Type type = symbols.types.types[type_index];
+                            bool is_array = cparse_type_kind(type) == cparse_Node_ARRAY;
+                            if (is_array) type_index = symbols.types.types[cparse_type_inner_type_index(type)].type_index_without_typedefs;
+
+                            bool is_v2_integer = type_index == shader_vector_type_indices[Build_Shader_Vector_V2_I32] || type_index == shader_vector_type_indices[Build_Shader_Vector_V2_U32];
+                            bool is_v2 = is_v2_integer || type_index == shader_vector_type_indices[Build_Shader_Vector_V2];
+                            bool is_v3 = type_index == shader_vector_type_indices[Build_Shader_Vector_V3];
+                            bool is_v4_integer = type_index == shader_vector_type_indices[Build_Shader_Vector_V4_I32] || type_index == shader_vector_type_indices[Build_Shader_Vector_V4_U32];
+                            bool is_v4 = is_v4_integer || type_index == shader_vector_type_indices[Build_Shader_Vector_V4];
+
+                            String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, field.identifier_index));
+                            cparse_Node_Kind type_kind = cparse_type_kind(symbols.types.types[type_index]);
+                            bool is_number_integer = type_kind == cparse_Node_INT || type_kind == cparse_Node_INT_UNSIGNED;
+                            bool is_number = type_kind == cparse_Node_FLOAT || is_number_integer;
+                            bool is_padding = is_number && string_starts_with(name, S("padding"));
+
+                            if (is_arguments) {
+                                u32 alignment = VECTOR_SIZE;
+                                if (is_number) alignment = 4;
+                                if (is_v2) alignment = 8;
+                                offset = (offset + alignment - 1) / alignment * alignment;
+
+                                bool is_m4 = type_index == shader_vector_type_indices[Build_Shader_Vector_M4];
+                                bool is_small = is_number || is_v2 || is_v3;
+                                bool is_small_value = !is_array && is_small;
+                                bool type_ok = is_v4 || is_m4 || is_padding || is_small_value;
+                                if (!type_ok) error = string_print(scratch.arena, "`arguments.%S` can't have this type: use f32, i32, u32, V2, V3, V4, M4, an integer vector, or an array of V4 or M4", name);
+                                else if (offset != field.offset) error = string_print(scratch.arena, "`arguments.%S` is at byte %u, but the GPU needs a multiple of %u: add a padding field before it", name, field.offset, alignment);
+                                offset += (u32)cparse_type_layout(&symbols, field.type_index).size;
+
+                                String texture_name = build_shader_texture_name(shader_language, &symbols.types, shader_texture_identifier_indices, field.type_index);
+                                bool is_texture = texture_name.count > 0;
+                                bool has_value = !is_texture && !is_padding;
+                                arguments_have_values = arguments_have_values || has_value;
+                                bool has_free_slot = shader->data.texture_count < GPU_MAX_TEXTURES_PER_DRAW;
+                                if (is_texture && !has_free_slot) error = string_print(scratch.arena, "a shader can use at most %u textures", (u32)GPU_MAX_TEXTURES_PER_DRAW);
+                                if (is_texture && has_free_slot) {
+                                    u32 slot = shader->data.texture_count;
+                                    bool is_unsigned = string_equals(texture_name, string_from_cstring(build_shader_texture_names[shader_language][Build_Shader_Texture_UNSIGNED]));
+                                    if (is_hlsl) {
+                                        string_builder_print(scratch.arena, &texture_declarations, "Texture2D<%s> " GPU_SHADER_TEXTURE_NAME_FORMAT "_image : register(t%u);\n", is_unsigned ? "uint4" : "float4", slot, slot);
+                                        string_builder_print(scratch.arena, &texture_declarations, "SamplerState " GPU_SHADER_TEXTURE_NAME_FORMAT "_sampler : register(s%u);\n", slot, slot);
+                                        string_builder_print(scratch.arena, &texture_declarations, "static %S " GPU_SHADER_TEXTURE_NAME_FORMAT " = { " GPU_SHADER_TEXTURE_NAME_FORMAT "_image, " GPU_SHADER_TEXTURE_NAME_FORMAT "_sampler };\n", texture_name, slot, slot, slot);
+                                    } else string_builder_print(scratch.arena, &texture_declarations, "uniform %S " GPU_SHADER_TEXTURE_NAME_FORMAT ";\n", texture_name, slot);
+                                    shader->data.unsigned_integer_texture_slots |= (u8)(is_unsigned << shader->data.texture_count);
+                                    shader->data.texture_offsets[shader->data.texture_count] = (u16)field.offset;
+                                    shader->data.texture_count += 1;
+                                }
+                            } else {
+                                bool is_small = is_number || is_v2 || is_v3 || is_v4;
+                                bool is_small_value = !is_array && is_small;
+                                bool type_ok = is_padding || is_small_value;
+                                if (!type_ok) error = string_print(scratch.arena, "`%s.%S` can't have this type: use f32, i32, u32, V2, V3, V4 or an integer vector", parameter_name, name);
+
+                                String type_name = build_shader_type_name(shader_language, shader_vector_type_indices, type_index);
+                                String_Builder *values = &parameter_values[parameter_kind];
+                                const char *separator = field_index > 0 ? ", " : "";
+                                bool is_integer = is_number_integer || is_v2_integer || is_v4_integer;
+                                bool is_position = is_varyings && is_v4 && !is_integer && string_equals(name, S("position"));
+
+                                if (is_padding) {
+                                    u32 padding_count = is_array ? type.detail : 1;
+                                    for (u32 padding_index = 0; padding_index < padding_count; padding_index += 1) string_builder_print(scratch.arena, values, "%s%S(0)", padding_index > 0 ? ", " : separator, type_name);
+                                } else if (is_position) {
+                                    varyings_have_position = true;
+                                    const char *position_text = is_hlsl
+                                        ? "float4(gpu_varyings.position.xy + gpu_target_origin, gpu_varyings.position.z, 1.0 / gpu_varyings.position.w)"
+                                        : "vec4(vec2(gl_FragCoord.x, gpu_target_y_direction < 0.0 ? gpu_target_size.y - gl_FragCoord.y : gl_FragCoord.y) + gpu_target_origin, gl_FragCoord.zw)";
+                                    string_builder_print(scratch.arena, values, "%s%s", separator, position_text);
+                                } else {
+                                    bool is_flat = is_varyings && is_integer;
+                                    for (u64 flat_index = 0; flat_index < shader_flat_count && is_varyings; flat_index += 1) {
+                                        Build_Shader_Flat flat = shader_flats[flat_index];
+                                        bool is_after_flat = flat.struct_index == struct_type.detail && flat.first_field_index <= parameter_struct.first_field_index + field_index;
+                                        is_flat = is_flat || is_after_flat;
+                                    }
+
+                                    u32 component_count = 1;
+                                    if (is_v2) component_count = 2;
+                                    if (is_v3) component_count = 3;
+                                    if (is_v4) component_count = SLOT_COMPONENT_COUNT;
+
+                                    u32 slot_index = slot_count;
+                                    bool fits = false;
+                                    for (u32 checked_slot_index = 0; checked_slot_index < slot_count && !fits; checked_slot_index += 1) {
+                                        Shader_Slot slot = slots[checked_slot_index];
+                                        bool has_room = slot.component_count + component_count <= SLOT_COMPONENT_COUNT;
+                                        bool is_next_in_memory = (u32)slot.offset + slot.component_count * COMPONENT_SIZE == field.offset;
+                                        bool order_ok = is_varyings || is_next_in_memory;
+                                        fits = has_room && slot.is_integer == is_integer && slot.is_flat == is_flat && order_ok;
+                                        if (fits) slot_index = checked_slot_index;
+                                    }
+
+                                    static const u32 slot_limits[Build_Shader_Parameter_COUNT] = {
+                                        [Build_Shader_Parameter_ARGUMENTS] = 0,
+                                        [Build_Shader_Parameter_INSTANCE] = GPU_MAX_INSTANCE_ATTRIBUTES,
+                                        [Build_Shader_Parameter_VARYINGS] = VARYING_VECTORS_GUARANTEED - VARYING_VECTORS_FOR_UV,
+                                        [Build_Shader_Parameter_VERTEX] = GPU_MAX_VERTEX_ATTRIBUTES,
+                                    };
+                                    if (!fits && slot_count < slot_limits[parameter_kind]) {
+                                        slots[slot_count] = (Shader_Slot){ .offset = (u16)field.offset, .is_integer = is_integer, .is_flat = is_flat };
+                                        slot_count += 1;
+                                        fits = true;
+                                    }
+
+                                    if (!fits) error = string_print(scratch.arena, "the fields of `%s` need more than %u groups of 4 numbers, which is the most that every GPU can pass", parameter_name, slot_limits[parameter_kind]);
+                                    else {
+                                        Shader_Slot *slot = &slots[slot_index];
+                                        String components = string_range(S("xyzw"), slot->component_count, slot->component_count + component_count);
+                                        slot->component_count = (u8)(slot->component_count + component_count);
+
+                                        const char *slot_kind = is_varyings ? "varying" : "attribute";
+                                        u32 location = attribute_starts[parameter_kind] + slot_index;
+                                        const char *slot_owner = is_varyings ? "gpu_varyings." : "gpu_attributes.";
+                                        String slot_text = string_print(scratch.arena, "%sgpu_%s_%u.%S", is_hlsl ? slot_owner : "", slot_kind, location, components);
+                                        string_builder_print(scratch.arena, values, "%s%S", separator, build_shader_cast_text(scratch.arena, shader_language, type_name, slot_text));
+                                        if (is_varyings) {
+                                            u32 slot_type_index = type_index;
+                                            if (is_number_integer) slot_type_index = (u32)cparse_Node_INT_UNSIGNED;
+                                            if (is_v2_integer) slot_type_index = shader_vector_type_indices[Build_Shader_Vector_V2_U32];
+                                            if (is_v4_integer) slot_type_index = shader_vector_type_indices[Build_Shader_Vector_V4_U32];
+                                            String slot_type_name = build_shader_type_name(shader_language, shader_vector_type_indices, slot_type_index);
+                                            String value = build_shader_cast_text(scratch.arena, shader_language, slot_type_name, string_print(scratch.arena, "c_varyings.c_%S", name));
+                                            string_builder_print(scratch.arena, &varying_copies, "%S = %S;\n", slot_text, value);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        for (u32 slot_index = 0; slot_index < slot_count; slot_index += 1) {
+                            u32 location = attribute_starts[parameter_kind] + slot_index;
+                            Shader_Slot slot = slots[slot_index];
+                            Build_Shader_Vector slot_vector = slot.is_integer ? Build_Shader_Vector_V4_U32 : Build_Shader_Vector_V4;
+                            String slot_type_name = build_shader_type_name(shader_language, shader_vector_type_indices, shader_vector_type_indices[slot_vector]);
+                            if (is_varyings && is_hlsl) {
+                                const char *flat_text = slot.is_flat ? "nointerpolation " : "";
+                                for (Build_Shader_Stage stage = 0; stage < Build_Shader_Stage_COUNT; stage += 1) {
+                                    string_builder_print(scratch.arena, &declarations[stage], "%s%S gpu_varying_%u : VARYING%u;\n", flat_text, slot_type_name, location, location);
+                                }
+                            } else if (is_varyings) {
+                                const char *flat_text = slot.is_flat ? "flat " : "";
+                                string_builder_print(scratch.arena, &declarations[Build_Shader_Stage_VERTEX], "%sout %S gpu_varying_%u;\n", flat_text, slot_type_name, location);
+                                string_builder_print(scratch.arena, &declarations[Build_Shader_Stage_FRAGMENT], "%sin %S gpu_varying_%u;\n", flat_text, slot_type_name, location);
+                            } else {
+                                GPU_Vertex_Format first_format = slot.is_integer ? GPU_Vertex_Format_U32X1 : GPU_Vertex_Format_F32X1;
+                                shader->data.attributes[location] = (GPU_Shader_Attribute){ .offset = slot.offset, .format = (GPU_Vertex_Format)((u32)first_format + slot.component_count - 1) };
+                                if (is_hlsl) string_builder_print(scratch.arena, &attribute_declarations, "%S gpu_attribute_%u : ATTRIBUTE%u;\n", slot_type_name, location, location);
+                                else string_builder_print(scratch.arena, &attribute_declarations, "layout(location = %u) in %S gpu_attribute_%u;\n", location, slot_type_name, location);
+                            }
+                        }
+
+                        enum { STRUCT_SIZE_MAX = 0xffff };
+                        if (error.count == 0 && parameter_struct.size > STRUCT_SIZE_MAX) error = string_print(scratch.arena, "the `%s` struct is %u bytes, but can be at most %u", parameter_name, parameter_struct.size, (u32)STRUCT_SIZE_MAX);
+                        bool size_ok = !is_arguments || parameter_struct.size % VECTOR_SIZE == 0;
+                        if (error.count == 0 && !size_ok) error = string_print(scratch.arena, "the arguments struct is %u bytes, but the GPU needs a multiple of %u: add a padding field at the end", parameter_struct.size, (u32)VECTOR_SIZE);
+                        if (is_arguments) shader->data.arguments_size = (u16)parameter_struct.size;
+                        bool is_attributes = !is_arguments && !is_varyings;
+                        if (is_attributes && parameter_kind == Build_Shader_Parameter_VERTEX) shader->data.vertex_stride = (u16)parameter_struct.size;
+                        if (is_attributes && parameter_kind == Build_Shader_Parameter_INSTANCE) shader->data.instance_stride = (u16)parameter_struct.size;
+                    }
+                    if (error.count == 0 && has_vertex_function && !varyings_have_position) {
+                        error = S("a vertex function must return a struct with a field `V4 position`");
+                        error_token_index = vertex.token_index;
+                    }
+
+                    shader->data.has_arguments_block = arguments_have_values;
+                    shader->data.has_vertex_function = has_vertex_function;
+
+                    String_Builder input_fields = {0};
+                    cparse_Struct input_struct = symbols.structs[symbols.types.types[shader_input_type_index].detail];
+                    for (u32 field_index = 0; field_index < input_struct.field_count && error.count == 0; field_index += 1) {
+                        cparse_Field field = symbols.fields[input_struct.first_field_index + field_index];
+                        String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, field.identifier_index));
+                        u32 field_size = (u32)cparse_type_layout(&symbols, field.type_index).size;
+                        u32 alignment = MIN(field_size, VECTOR_SIZE);
+                        bool is_in_block = field.offset < GPU_SHADER_INPUT_BLOCK_SIZE;
+                        if (is_in_block && field.offset % alignment != 0) error = string_print(scratch.arena, "`GPU_Shader_Input.%S` is at byte %u, but the GPU needs a multiple of %u: add a padding field before it", name, field.offset, alignment);
+                        if (is_in_block) {
+                            String type_name = build_shader_type_name(shader_language, shader_vector_type_indices, symbols.types.types[field.type_index].type_index_without_typedefs);
+                            string_builder_print(scratch.arena, &input_fields, "%S gpu_%S;\n", type_name, name);
+                        }
+                    }
+
+                    for (Build_Shader_Stage stage = 0; stage < Build_Shader_Stage_COUNT && error.count == 0; stage += 1) {
+                        String_Builder builder = {0};
+
+                        String stage_declarations = string_builder_string(declarations[stage]);
+                        bool is_vertex = stage == Build_Shader_Stage_VERTEX;
+                        String attributes = is_vertex ? string_builder_string(attribute_declarations) : S("");
+                        if (is_hlsl) {
+                            static const char *start =
+                                "#pragma pack_matrix(row_major)\n"
+                                "struct gpu_Texture { Texture2D<float4> image; SamplerState image_sampler; };\n"
+                                "struct gpu_Texture_Unsigned { Texture2D<uint4> image; SamplerState image_sampler; };\n"
+                                "int2 gpu_texture_size(gpu_Texture source, int level) { uint3 size; source.image.GetDimensions(level, size.x, size.y, size.z); return int2(size.xy); }\n"
+                                "int2 gpu_texture_size(gpu_Texture_Unsigned source, int level) { uint3 size; source.image.GetDimensions(level, size.x, size.y, size.z); return int2(size.xy); }\n"
+                                "static float2 gpu_uv;\n";
+                            string_builder_print(scratch.arena, &builder, "%s", start);
+                            string_builder_print(scratch.arena, &builder, "cbuffer " GPU_SHADER_BLOCK_NAME_INPUT " : register(b0) {\n%S};\n", string_builder_string(input_fields));
+                            if (is_vertex) string_builder_print(scratch.arena, &builder, "struct gpu_Attributes {\n%Suint vertex_index : SV_VertexID;\n};\n", attributes);
+                            string_builder_print(scratch.arena, &builder, "struct gpu_Varyings {\nfloat2 uv : UV;\n%Sfloat4 position : SV_Position;\n};\n", stage_declarations);
+                        } else {
+                            string_builder_print(scratch.arena, &builder, "#version 300 es\nprecision highp float;\nprecision highp int;\n");
+                            string_builder_print(scratch.arena, &builder, "layout(std140) uniform " GPU_SHADER_BLOCK_NAME_INPUT " {\n%S};\n", string_builder_string(input_fields));
+                            string_builder_print(scratch.arena, &builder, "%s vec2 gpu_uv;\n%S%S", is_vertex ? "out" : "in", attributes, stage_declarations);
+                            if (!is_vertex) string_builder_print(scratch.arena, &builder, "out vec4 gpu_color_out;\n");
+                        }
+
+                        Build_Shader_Definition main = mains[stage];
+                        u32 stage_arguments_type_index = main.parameter_type_indices[Build_Shader_Parameter_ARGUMENTS];
+                        if (stage_arguments_type_index != 0) string_builder_print(scratch.arena, &builder, "%S", string_builder_string(texture_declarations));
+                        for (u64 definition_index = 1; definition_index < shader_definition_count && stage_arguments_type_index != 0 && arguments_have_values; definition_index += 1) {
+                            Build_Shader_Definition definition = shader_definitions[definition_index];
+                            if (definition.type_index == stage_arguments_type_index) {
+                                if (is_hlsl) string_builder_print(scratch.arena, &builder, "struct gpu_Arguments %S;\ncbuffer " GPU_SHADER_BLOCK_NAME_ARGUMENTS " : register(b1) {\ngpu_Arguments c_arguments;\n};\n", definition.body);
+                                else string_builder_print(scratch.arena, &builder, "layout(std140) uniform " GPU_SHADER_BLOCK_NAME_ARGUMENTS " %S c_arguments;\n", definition.body);
+                                stage_arguments_type_index = 0;
+                            }
+                        }
+
+                        u32 main_index = main_indices[stage];
+                        const u8 *definition_state = definition_states[stage];
+                        for (u64 definition_index = 1; definition_index < shader_definition_count; definition_index += 1) {
+                            bool is_reached = definition_state[definition_index] != NOT_REACHED;
+                            Build_Shader_Definition definition = shader_definitions[definition_index];
+                            bool is_struct = definition.type_index != 0;
+                            if (is_reached && definition.is_function && definition_index != main_index) string_builder_print(scratch.arena, &builder, "%S%S;\n", definition.head, definition.parameters);
+                            else if (is_reached && is_struct) string_builder_print(scratch.arena, &builder, "%S %S;\n", definition.head, definition.body);
+                            else if (is_reached && !definition.is_function) string_builder_print(scratch.arena, &builder, "%S\n", definition.head);
+
+                            if (is_reached && is_struct && is_hlsl) {
+                                String struct_name = string_range(definition.head, S("struct ").count, definition.head.count);
+                                String_Builder make_parameters = {0};
+                                String_Builder make_copies = {0};
+                                cparse_Struct made_struct = symbols.structs[symbols.types.types[definition.type_index].detail];
+                                for (u32 field_index = 0; field_index < made_struct.field_count; field_index += 1) {
+                                    cparse_Field field = symbols.fields[made_struct.first_field_index + field_index];
+                                    u32 field_type_index = symbols.types.types[field.type_index].type_index_without_typedefs;
+                                    cparse_Type field_type = symbols.types.types[field_type_index];
+                                    bool is_array = cparse_type_kind(field_type) == cparse_Node_ARRAY;
+                                    if (is_array) field_type_index = symbols.types.types[cparse_type_inner_type_index(field_type)].type_index_without_typedefs;
+
+                                    String type_name = build_shader_type_name(shader_language, shader_vector_type_indices, field_type_index);
+                                    for (u64 inner_index = 1; inner_index < shader_definition_count && type_name.count == 0; inner_index += 1) {
+                                        Build_Shader_Definition inner = shader_definitions[inner_index];
+                                        if (inner.type_index == field_type_index) type_name = string_range(inner.head, S("struct ").count, inner.head.count);
+                                    }
+
+                                    String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, field.identifier_index));
+                                    bool is_padding_array = is_array && string_starts_with(name, S("padding"));
+                                    u32 part_count = is_padding_array ? field_type.detail : 1;
+                                    for (u32 part_index = 0; part_index < part_count; part_index += 1) {
+                                        String part_name = string_print(scratch.arena, "c_%S", name);
+                                        if (is_padding_array) part_name = string_print(scratch.arena, "c_%S_%u", name, part_index);
+                                        bool is_first = field_index == 0 && part_index == 0;
+                                        string_builder_print(scratch.arena, &make_parameters, "%s%S %S", is_first ? "" : ", ", type_name, part_name);
+                                        if (is_array && !is_padding_array) string_builder_print(scratch.arena, &make_parameters, "[%u]", field_type.detail);
+                                        string_builder_print(scratch.arena, &make_copies, "made.%S = %S;\n", part_name, part_name);
+                                    }
+                                }
+                                string_builder_print(scratch.arena, &builder, "%S make_%S(%S)\n{\n%S made;\n%Sreturn made;\n}\n", struct_name, struct_name, string_builder_string(make_parameters), struct_name, string_builder_string(make_copies));
+                            }
+                        }
+                        for (u64 definition_index = 1; definition_index < shader_definition_count; definition_index += 1) {
+                            Build_Shader_Definition definition = shader_definitions[definition_index];
+                            bool is_reached_function = definition.is_function && definition_state[definition_index] != NOT_REACHED;
+                            String parameters = definition.parameters;
+                            if (definition_index == main_index) parameters = string_print(scratch.arena, "(%S)", definition.main_parameters);
+                            if (is_reached_function) string_builder_print(scratch.arena, &builder, "%S%S\n%S\n", definition.head, parameters, definition.body);
+                        }
+
+                        const char *main_start = "void main() {\n";
+                        if (is_vertex) main_start = "void main() {\ngpu_uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);\n";
+                        if (is_hlsl && is_vertex) main_start = "gpu_Varyings main(gpu_Attributes gpu_attributes) {\ngpu_uv = float2(gpu_attributes.vertex_index & 1, gpu_attributes.vertex_index >> 1);\ngpu_Varyings gpu_varyings = (gpu_Varyings)0;\ngpu_varyings.uv = gpu_uv;\n";
+                        if (is_hlsl && !is_vertex) main_start = "float4 main(gpu_Varyings gpu_varyings) : SV_Target {\ngpu_uv = gpu_varyings.uv;\n";
+                        string_builder_print(scratch.arena, &builder, "%s", main_start);
+                        for (Build_Shader_Parameter parameter_kind = 0; parameter_kind < Build_Shader_Parameter_COUNT; parameter_kind += 1) {
+                            bool has_value = parameter_kind != Build_Shader_Parameter_ARGUMENTS && main.parameter_type_indices[parameter_kind] != 0;
+                            if (has_value) {
+                                String type_name = main.parameter_type_names[parameter_kind];
+                                String values = string_builder_string(parameter_values[parameter_kind]);
+                                string_builder_print(scratch.arena, &builder, "%S c_%s = %S;\n", type_name, shader_parameter_names[parameter_kind], build_shader_construct_text(scratch.arena, shader_language, type_name, values));
+                            }
+                        }
+                        const char *position_name = is_hlsl ? "gpu_varyings.position" : "gl_Position";
+                        if (is_vertex && !has_vertex_function) {
+                            const char *corner = is_hlsl
+                                ? "mul(float4(lerp(gpu_rectangle.xy, gpu_rectangle.zw, gpu_uv), 0.0, 1.0), gpu_transform)"
+                                : "gpu_transform * vec4(mix(gpu_rectangle.xy, gpu_rectangle.zw, gpu_uv), 0.0, 1.0)";
+                            string_builder_print(scratch.arena, &builder, "%s = %s;\n", position_name, corner);
+                        } else if (is_vertex) {
+                            string_builder_print(scratch.arena, &builder, "%S c_varyings = c_%S(%S);\n", main.return_type_name, shader->function_names[stage], main.main_values);
+                            string_builder_print(scratch.arena, &builder, "%s = c_varyings.c_position;\n%S", position_name, string_builder_string(varying_copies));
+                        } else string_builder_print(scratch.arena, &builder, "%s c_%S(%S);\n", is_hlsl ? "return" : "gpu_color_out =", shader->function_names[stage], main.main_values);
+                        if (is_vertex && is_hlsl) string_builder_print(scratch.arena, &builder, "gpu_varyings.position.z = (gpu_varyings.position.z + gpu_varyings.position.w) * 0.5;\nreturn gpu_varyings;\n");
+                        string_builder_print(scratch.arena, &builder, "}\n");
+
+                        shader->texts[stage] = string_builder_string(builder);
+                    }
+
+                    for (u32 choice_index = 0; choice_index < function_choice_count; choice_index += 1) {
+                        shader_definitions[declared_indices[choice_index]] = declared_definitions[choice_index];
+                    }
+
+                    error_location = error_token_index != 0 ? cparse_token_use_location(&parser, error_token_index) : shader->location;
+                }
+
+                if (error.count > 0) {
+                    build_log_error_start(&lexer, error_location);
+                    print("%S\n", error);
+                }
+
+                for (u64 i = 0; i < mark_count && error.count == 0; i += 1) if (!marks[i].is_used) {
+                    Build_Mark mark = marks[i];
+                    bool is_of_function = mark.meta == Build_Meta_ALLOCATES || mark.meta == Build_Meta_ALLOW_IGNORED_RESULT || mark.meta == Build_Meta_CLOSED_BY || mark.meta == Build_Meta_INVALIDATES || mark.meta == Build_Meta_NEVER_RETURNS;
+                    u32 function_identifier_indices[] = { mark.applies_to_identifier_index, mark.meta == Build_Meta_CLOSED_BY ? mark.value_identifier_index : 0 };
+                    u32 missing_identifier_index = 0;
+                    for (u32 name_index = 0; is_of_function && name_index < COUNT_OF(function_identifier_indices); name_index += 1) {
+                        u32 identifier_index = function_identifier_indices[name_index];
+                        bool is_found = identifier_index == 0 || symbols.symbols[cparse_symbol_index(&symbols, identifier_index, false)].kind == cparse_Symbol_FUNCTION;
+                        for (u32 field_index = 0; !is_found && field_index < symbols.field_count; field_index += 1) is_found = symbols.fields[field_index].identifier_index == identifier_index;
+                        for (u64 step_index = 0; !is_found && step_index < step_count; step_index += 1) is_found = steps[step_index].called_identifier_index == identifier_index;
+                        if (!is_found) missing_identifier_index = identifier_index;
+                    }
+
+                    bool has_no_place = mark.applies_to_identifier_index == 0 || !is_of_function;
+                    bool has_no_parameter = mark.meta == Build_Meta_INVALIDATES;
+                    if (has_no_place || has_no_parameter || missing_identifier_index != 0) {
+                        build_log_error_start(&lexer, mark.location);
+                        const char *place = build_metas[mark.meta].place_if_apart;
+                        if (mark.meta == Build_Meta_MAY_NEVER_END) print("this `META(may_never_end)` does nothing. Either delete it, or put it right before the loop, or use `META(applies_to = function_name: may_never_end)`\n");
+                        else if (mark.meta == Build_Meta_PARTIAL) print("this `META(partial)` does nothing. Either delete it, or put it right before the `{` of the table, or use `META(applies_to = table_name: partial)`\n");
+                        else if (place == 0) print("this `%s` does nothing. Either delete it, or put it right before an uninitialised local\n", build_metas[mark.meta].format);
+                        else if (has_no_parameter && mark.value_identifier_index == 0) print("what does this `META(invalidates)` apply to? Either put it right before a parameter, or use `META(invalidates = parameter_name)`\n");
+                        else if (has_no_place) print("`%s` must apply to %s. Either put it right before the declaration, or use `META(applies_to = name: ...)`\n", build_metas[mark.meta].format, place);
+                        else if (missing_identifier_index != 0) print("there is no function `%S`\n", base_string_from_cparse_string(cparse_identifier_string(&lexer, missing_identifier_index)));
+                        else {
+                            String applies_to = base_string_from_cparse_string(cparse_identifier_string(&lexer, mark.applies_to_identifier_index));
+                            print("`%S` has no parameter `%S`\n", applies_to, base_string_from_cparse_string(cparse_identifier_string(&lexer, mark.value_identifier_index)));
+                        }
+                        rule_violation_count += 1;
+                    }
+                }
+
+                for (u64 i = 0; i < function_name_count && error.count == 0; i += 1) if (!function_names[i].is_allowed) {
+                    Build_Function_Name name = function_names[i];
+                    bool has_body = symbols.symbols[globals[global_index_from_identifier_index[name.identifier_index]].symbol_index].definition_token_index != 0;
+                    bool rules_apply = rules_apply_from_buffer_index[cparse_token_location(&parser, name.token_index).buffer_index];
+                    if (has_body && rules_apply) {
+                        build_log_error_start(&lexer, cparse_token_use_location(&parser, name.token_index));
+                        print("don't use `%S` as a function pointer. Either call it by its name, or use `META(called_by_os)` before the `typedef` of the pointer if the OS calls it\n", base_string_from_cparse_string(cparse_identifier_string(&lexer, name.identifier_index)));
+                        rule_violation_count += 1;
+                    }
+                }
+
+                u32 *remaining_call_counts = arena_make(scratch.arena, lexer.identifier_capacity, u32);
+                for (u64 i = 0; i < call_count; i += 1) remaining_call_counts[calls[i].from_identifier_index] += 1;
+                bool searching = error.count == 0;
+                for (u64 cycle_number = 0; searching && cycle_number <= call_count; cycle_number += 1) {
+                    bool found_more = true;
+                    for (u64 round = 0; found_more && round <= call_count; round += 1) {
+                        found_more = false;
+                        for (u64 i = 0; i < call_count; i += 1) {
+                            bool ends_here = !calls[i].is_removed && remaining_call_counts[calls[i].to_identifier_index] == 0;
+                            if (ends_here) {
+                                calls[i].is_removed = true;
+                                remaining_call_counts[calls[i].from_identifier_index] -= 1;
+                                found_more = true;
+                            }
+                        }
+                    }
+
+                    u64 first_call_index = 0;
+                    while (first_call_index < call_count && calls[first_call_index].is_removed) first_call_index += 1;
+                    searching = first_call_index < call_count;
+                    if (searching) {
+                        u32 *path_position_from_identifier_index = arena_make(scratch.arena, lexer.identifier_capacity, u32);
+                        u64 *path = arena_make(scratch.arena, (size_t)call_count + 1, u64);
+                        u32 path_count = 0;
+                        u32 identifier_index = calls[first_call_index].from_identifier_index;
+                        while (path_count < call_count && path_position_from_identifier_index[identifier_index] == 0) {
+                            u64 call_index = call_count;
+                            for (u64 i = 0; i < call_count && call_index == call_count; i += 1) {
+                                bool is_from_here = !calls[i].is_removed && calls[i].from_identifier_index == identifier_index;
+                                if (is_from_here) call_index = i;
+                            }
+                            path_count += 1;
+                            path[path_count] = call_index;
+                            path_position_from_identifier_index[identifier_index] = path_count;
+                            identifier_index = calls[call_index].to_identifier_index;
+                        }
+
+                        u32 cycle_start = path_position_from_identifier_index[identifier_index];
+                        u32 cycle_count = path_count + 1 - cycle_start;
+                        u32 reported_position = 0;
+                        bool rules_apply = false;
+                        for (u32 i = 0; i < cycle_count && !rules_apply; i += 1) {
+                            reported_position = i;
+                            rules_apply = rules_apply_from_buffer_index[cparse_token_location(&parser, calls[path[cycle_start + i]].token_index).buffer_index];
+                        }
+
+                        Build_Call reported = calls[path[cycle_start + reported_position]];
+                        if (rules_apply) {
+                            build_log_error_start(&lexer, cparse_token_use_location(&parser, reported.token_index));
+                            String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, reported.from_identifier_index));
+                            print("`%S` calls itself: `%S`", name, name);
+                            for (u32 i = 0; i < cycle_count; i += 1) {
+                                Build_Call call = calls[path[cycle_start + (reported_position + i) % cycle_count]];
+                                print(" -> `%S`", base_string_from_cparse_string(cparse_identifier_string(&lexer, call.to_identifier_index)));
+                            }
+                            print(". Use a loop\n");
+                            rule_violation_count += 1;
+                        }
+                        for (u64 i = 0; i < call_count; i += 1) {
+                            bool is_same_call = calls[i].from_identifier_index == reported.from_identifier_index && calls[i].to_identifier_index == reported.to_identifier_index;
+                            if (is_same_call && !calls[i].is_removed) {
+                                calls[i].is_removed = true;
+                                remaining_call_counts[calls[i].from_identifier_index] -= 1;
+                            }
+                        }
+                    }
+                }
+
+                // TODO(felix): Try disallowing public functions in standalone libraries from using types of other libraries, allocating, opening files or printing.
+                typedef struct {
+                    u32 allocating_call_identifier_index;
+                    Build_Reach reach;
+                    bool allocates;
+                    bool has_body;
+                    bool never_returns;
+                } Function_Effect;
+
+                Function_Effect *function_effects = arena_make(scratch.arena, lexer.identifier_capacity, Function_Effect);
+                for (u64 i = 0; i < mark_count; i += 1) {
+                    Function_Effect *effect = &function_effects[marks[i].applies_to_identifier_index];
+                    effect->allocates = effect->allocates || marks[i].meta == Build_Meta_ALLOCATES;
+                    effect->never_returns = effect->never_returns || marks[i].meta == Build_Meta_NEVER_RETURNS;
+                }
+                for (u64 i = 0; i < function_steps_count; i += 1) function_effects[function_steps[i].identifier_index].has_body = true;
+
+                enum { STEP_DEPTH_MAX = 256 };
+                for (u64 function_index = 0; function_index < function_steps_count && error.count == 0; function_index += 1) {
+                    Build_Function_Steps function = function_steps[function_index];
+                    bool may_leave_early = !rules_apply_from_buffer_index[cparse_token_location(&parser, function.token_index).buffer_index];
+                    bool process_ends[STEP_DEPTH_MAX] = {0};
+                    bool loop_body_always_runs[STEP_DEPTH_MAX] = {0};
+                    u32 depth = 0;
+                    for (u64 steps_left = function.step_count; steps_left > 0; steps_left -= 1) {
+                        Build_Step *step = &steps[function.first_step_index + steps_left - 1];
+                        switch (step->kind) {
+                            case Build_Step_BRANCH_END: {
+                                depth += 1;
+                                ensure(depth < STEP_DEPTH_MAX);
+                                process_ends[depth] = process_ends[depth - 1];
+                            } break;
+                            case Build_Step_BRANCH_OTHER: case Build_Step_CASE_END: process_ends[depth] = process_ends[depth - 1]; break;
+                            case Build_Step_BRANCH_START: depth -= 1; break;
+                            case Build_Step_CALL: process_ends[depth] = process_ends[depth] || function_effects[step->called_identifier_index].never_returns; break;
+                            case Build_Step_CASE: case Build_Step_CHANGE: break;
+                            case Build_Step_LOOP_END: {
+                                depth += 1;
+                                ensure(depth < STEP_DEPTH_MAX);
+                                process_ends[depth] = false;
+                                loop_body_always_runs[depth] = step->loop_body_always_runs;
+                            } break;
+                            case Build_Step_LOOP_START: {
+                                depth -= 1;
+                                bool process_ends_in_loop = loop_body_always_runs[depth + 1] && process_ends[depth + 1];
+                                process_ends[depth] = process_ends[depth] || process_ends_in_loop;
+                            } break;
+                            default: unreachable;
+                        }
+                        step->process_ends_after = process_ends[depth] && !may_leave_early;
+                    }
+                }
+
+                bool effects_grow = error.count == 0;
+                for (u64 round = 0; effects_grow && round <= 4 * function_steps_count; round += 1) {
+                    effects_grow = false;
+                    for (u64 function_index = 0; function_index < function_steps_count; function_index += 1) {
+                        Build_Function_Steps function = function_steps[function_index];
+                        Function_Effect effect = function_effects[function.identifier_index];
+                        for (u64 i = 0; i < function.step_count; i += 1) {
+                            Build_Step step = steps[function.first_step_index + i];
+                            Build_Reach reach = step.reach;
+                            if (step.kind == Build_Step_CALL) {
+                                Function_Effect called = function_effects[step.called_identifier_index];
+                                if (!called.has_body) reach = step.reach_without_body;
+                                else if (called.reach != Build_Reach_ARGUMENTS) reach = called.reach;
+                                bool starts_to_allocate = called.allocates && !effect.allocates;
+                                if (starts_to_allocate) {
+                                    effect.allocates = true;
+                                    effect.allocating_call_identifier_index = step.called_identifier_index;
+                                    effects_grow = true;
+                                }
+                            }
+                            if (reach > effect.reach && !step.process_ends_after) {
+                                effect.reach = reach;
+                                effects_grow = true;
+                            }
+                        }
+                        function_effects[function.identifier_index] = effect;
+                    }
+                }
+                assert(!effects_grow);
+
+                // TODO(felix): Disallow zeroing memory that gets fully overwritten anyway.
+                for (u64 function_index = 0; function_index < function_steps_count && error.count == 0; function_index += 1) {
+                    Build_Function_Steps function = function_steps[function_index];
+                    bool rules_apply = rules_apply_from_buffer_index[cparse_token_location(&parser, function.token_index).buffer_index];
+                    bool is_checked = rules_apply && function_effects[function.identifier_index].allocates;
+                    u32 changed_token_index = 0;
+                    u32 depth = 0;
+                    struct {
+                        u32 token_index_at_start;
+                        u32 token_index_at_end;
+                        bool has_every_branch;
+                        bool case_has_ended;
+                    } levels[STEP_DEPTH_MAX] = {0};
+                    for (u64 i = 0; is_checked && i < function.step_count; i += 1) {
+                        u64 step_index = function.first_step_index + i;
+                        Build_Step step = steps[step_index];
+                        switch (step.kind) {
+                            case Build_Step_BRANCH_START: {
+                                depth += 1;
+                                ensure(depth < STEP_DEPTH_MAX);
+                                levels[depth].token_index_at_start = changed_token_index;
+                                levels[depth].token_index_at_end = 0;
+                                levels[depth].has_every_branch = false;
+                                levels[depth].case_has_ended = false;
+                            } break;
+                            case Build_Step_BRANCH_OTHER: {
+                                levels[depth].token_index_at_end = MAX(levels[depth].token_index_at_end, changed_token_index);
+                                levels[depth].has_every_branch = true;
+                                changed_token_index = levels[depth].token_index_at_start;
+                            } break;
+                            case Build_Step_BRANCH_END: {
+                                changed_token_index = MAX(levels[depth].token_index_at_end, changed_token_index);
+                                if (!levels[depth].has_every_branch) changed_token_index = MAX(levels[depth].token_index_at_start, changed_token_index);
+                                depth -= 1;
+                            } break;
+                            case Build_Step_CASE: {
+                                if (levels[depth].case_has_ended) changed_token_index = levels[depth].token_index_at_start;
+                                levels[depth].case_has_ended = false;
+                            } break;
+                            case Build_Step_CASE_END: {
+                                levels[depth].token_index_at_end = MAX(levels[depth].token_index_at_end, changed_token_index);
+                                levels[depth].case_has_ended = true;
+                            } break;
+                            case Build_Step_LOOP_END: {
+                                if (!step.loop_body_always_runs) changed_token_index = MAX(levels[depth].token_index_at_start, changed_token_index);
+                                depth -= 1;
+                            } break;
+                            case Build_Step_LOOP_START: case Build_Step_CHANGE: case Build_Step_CALL: {
+                                Function_Effect called = function_effects[step.called_identifier_index];
+                                bool is_too_late = step.kind == Build_Step_CALL && called.allocates && changed_token_index != 0;
+                                if (is_too_late) {
+                                    int column = 0;
+                                    int line = cparse_location_line(&lexer, cparse_token_use_location(&parser, changed_token_index), &column);
+                                    build_log_error_start(&lexer, cparse_token_use_location(&parser, step.token_index));
+                                    print("`%S` may ask the system for memory", base_string_from_cparse_string(cparse_identifier_string(&lexer, step.called_identifier_index)));
+                                    u32 path_identifier_index = called.allocating_call_identifier_index;
+                                    for (u64 path_number = 0; path_identifier_index != 0 && path_number < function_steps_count; path_number += 1) {
+                                        print(" -> `%S`", base_string_from_cparse_string(cparse_identifier_string(&lexer, path_identifier_index)));
+                                        path_identifier_index = function_effects[path_identifier_index].allocating_call_identifier_index;
+                                    }
+                                    print(", but line %d already changed something outside this function. Get all memory first\n", line);
+                                    rule_violation_count += 1;
+                                }
+
+                                u64 last_step_index = step_index;
+                                if (step.kind == Build_Step_LOOP_START) {
+                                    depth += 1;
+                                    ensure(depth < STEP_DEPTH_MAX);
+                                    levels[depth].token_index_at_start = changed_token_index;
+                                    u32 loop_depth = 1;
+                                    for (; loop_depth > 0 && last_step_index + 1 < function.first_step_index + function.step_count;) {
+                                        last_step_index += 1;
+                                        if (steps[last_step_index].kind == Build_Step_LOOP_START) loop_depth += 1;
+                                        if (steps[last_step_index].kind == Build_Step_LOOP_END) loop_depth -= 1;
+                                    }
+                                }
+                                for (u64 change_index = step_index; changed_token_index == 0 && change_index <= last_step_index; change_index += 1) {
+                                    Build_Step change = steps[change_index];
+                                    Function_Effect effect = function_effects[change.called_identifier_index];
+                                    Build_Reach reach = change.reach;
+                                    if (change.kind == Build_Step_CALL && !effect.has_body) reach = change.reach_without_body;
+                                    else if (change.kind == Build_Step_CALL && effect.reach != Build_Reach_ARGUMENTS) reach = effect.reach;
+                                    bool is_before_next_step = change_index == step_index || !change.process_ends_after;
+                                    if (reach != Build_Reach_LOCAL && is_before_next_step) changed_token_index = change.token_index;
+                                }
+                                if (called.never_returns) changed_token_index = 0;
+                            } break;
+                            default: unreachable;
+                        }
+                    }
+                }
+
+                bool *is_reached = arena_make(scratch.arena, lexer.identifier_capacity, bool);
+                is_reached[0] = true;
+                static const char *entry_names[] = { "entrypoint", "main" };
+                for (u64 i = 0; i < COUNT_OF(entry_names); i += 1) {
+                    const char *name = entry_names[i];
+                    is_reached[cparse_identifier_index(&lexer, (cparse_String){ .start = name, .end = name + cstring_length(name) })] = true;
+                }
+                u64 linker_extra_flag_count = lexing->linker_extra_flags.count;
+                for (u64 i = 0; i < linker_extra_flag_count; i += 1) {
+                    static const char *export_flags[] = { "-Wl,--export=", "-Wl,--export-if-defined=" };
+                    String flag = string_from_cstring(lexing->linker_extra_flags.items[i]);
+                    for (u64 export_index = 0; export_index < COUNT_OF(export_flags); export_index += 1) {
+                        String export_flag = string_from_cstring(export_flags[export_index]);
+                        bool is_export = string_starts_with(flag, export_flag);
+                        if (is_export) is_reached[cparse_identifier_index(&lexer, cparse_string_from_base_string(string_range(flag, export_flag.count, flag.count)))] = true;
+                    }
+                }
+
+                for (u64 i = 0; i < shader_count; i += 1) {
+                    Build_Shader shader = shaders[i];
+                    for (Build_Shader_Stage stage = 0; stage < Build_Shader_Stage_COUNT; stage += 1) is_reached[cparse_identifier_index(&lexer, cparse_string_from_base_string(shader.function_names[stage]))] = true;
+                    for (u32 choice = 0; choice < shader.function_choice_count; choice += 1) is_reached[cparse_identifier_index(&lexer, cparse_string_from_base_string(shader.function_choices[choice].chosen_name))] = true;
+                }
+
+                bool some_global_may_move = false;
+                for (u32 global_index = 1; global_index < global_count && error.count == 0; global_index += 1) {
+                    Build_Global *global = &globals[global_index];
+                    Build_Global user = globals[global_index_from_identifier_index[global->user_identifier_index]];
+                    cparse_Symbol symbol = symbols.symbols[global->symbol_index];
+                    bool is_unused = global->use_count == 0;
+                    bool belongs_in_user = global->is_variable && !is_unused;
+                    u32 body_token_index = belongs_in_user ? symbols.symbols[user.symbol_index].definition_token_index : symbol.definition_token_index;
+                    bool may_move = body_token_index != 0 && !global->must_stay;
+                    bool has_one_user = global->use_count == 1 && !global->calls_itself;
+                    bool may_be_local = global->is_variable || is_unused || has_one_user;
+                    may_move = may_move && may_be_local;
+
+                    bool may_be_used_from_outside = false;
+                    cparse_Location body = cparse_token_location(&parser, body_token_index);
+                    if (may_move && is_unused) {
+                        String path = base_string_from_cparse_string(lexer.paths[body.buffer_index]);
+                        bool is_public_data = global->is_variable && !string_equals(string_cut_last(path, '.').tail, S("c"));
+                        String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, global->identifier_index));
+                        bool is_reserved_name = string_starts_with(name, S("_"));
+                        may_be_used_from_outside = is_public_data || is_reserved_name;
+                    }
+                    may_move = may_move && !may_be_used_from_outside;
+                    bool is_entry_or_export = is_reached[global->identifier_index];
+                    may_move = may_move && !is_entry_or_export;
+                    may_move = may_move && rules_apply_from_buffer_index[body.buffer_index];
+
+                    u32 declaration_token_index = global->is_variable ? symbol.definition_token_index : symbol.declaration_token_index;
+                    bool has_declaration = may_move && declaration_token_index != body_token_index;
+                    if (has_declaration) {
+                        cparse_Location declaration = cparse_token_location(&parser, declaration_token_index);
+                        may_move = declaration.buffer_index == body.buffer_index;
+
+                        bool declaration_is_first = may_move && declaration.byte_index < body.byte_index;
+                        if (declaration_is_first) {
+                            u32 edge_index = source_scan.first_edge_index_from_buffer_index[body.buffer_index];
+                            u32 edge_end = source_scan.first_edge_index_from_buffer_index[body.buffer_index + 1];
+                            u32 search_count = edge_end - edge_index;
+                            for (u32 search_number = 0; search_number < 32 && search_count > 0; search_number += 1) {
+                                u32 half = search_count / 2;
+                                bool is_before = source_scan.edges[edge_index + half].byte_index < declaration.byte_index;
+                                if (is_before) edge_index += half + 1;
+                                search_count = is_before ? search_count - half - 1 : half;
+                            }
+                            int if_depth = 0;
+                            int if_depth_lowest = 0;
+                            for (; edge_index < edge_end && source_scan.edges[edge_index].byte_index < body.byte_index; edge_index += 1) {
+                                if_depth += source_scan.edges[edge_index].depth_change;
+                                if_depth_lowest = MIN(if_depth_lowest, if_depth);
+                            }
+                            bool has_no_body = if_depth_lowest < 0 || !global->is_variable;
+                            bool declaration_is_seen_without_body = if_depth > if_depth_lowest && has_no_body;
+                            may_move = !declaration_is_seen_without_body;
+                        }
+                    }
+
+                    global->may_move = may_move;
+                    some_global_may_move = some_global_may_move || may_move;
+                }
+
+                u32 *text_use_count_from_global_index = arena_make(scratch.arena, global_count, u32);
+                if (error.count == 0) {
+                    for (u32 i = 0; i < LANE_COUNT; i += 1) ensure(text_rules_lanes[i].depth_ok);
+                    u32 path_count = text_rules.path_count;
+                    for (u32 path_index = 0; path_index < path_count; path_index += 1) {
+                        const u32 *events = text_rules.events_from_path_index[path_index];
+                        u32 event_count = text_rules.event_count_from_path_index[path_index];
+                        u32 user_identifier_index = 0;
+                        for (u32 event_index = 0; event_index < event_count; event_index += 1) {
+                            u32 identifier_index = events[event_index] & ((1u << BUILD_TEXT_EVENT_KIND_SHIFT) - 1);
+                            u32 global_index = global_index_from_identifier_index[identifier_index];
+                            const Build_Global *global = &globals[global_index];
+                            bool is_function = global->identifier_index != 0 && !global->is_variable;
+                            switch ((Build_Text_Event)(events[event_index] >> BUILD_TEXT_EVENT_KIND_SHIFT)) {
+                                case Build_Text_Event_NAME_OUTSIDE_BRACES: if (is_function) user_identifier_index = identifier_index; break;
+                                case Build_Text_Event_UNPARSED_USE: {
+                                    bool is_new_use = is_function || global->use_count == 0 || user_identifier_index != global->user_identifier_index;
+                                    text_use_count_from_global_index[global_index] += is_new_use;
+                                } break;
+                                case Build_Text_Event_MACRO_USE: text_use_count_from_global_index[global_index] += 1; break;
+                                case Build_Text_Event_USER_END: user_identifier_index = 0; break;
+                                default: unreachable;
+                            }
+                        }
+                    }
+                    rule_violation_count += build_reports_print(text_reports, LANE_COUNT);
+                }
+
+                // TODO(felix): Disallow fields that are never read or never change, and parameters that are the same in every call.
+                // TODO(felix): Try disallowing public functions from changing the caller's data through private functions. The caller should be able to replace a big call with smaller ones.
+                for (u32 global_index = 1; global_index < global_count && some_global_may_move; global_index += 1) {
+                    Build_Global global = globals[global_index];
+                    bool must_move = global.may_move && text_use_count_from_global_index[global_index] == 0;
+                    if (must_move) {
+                        String user = {0};
+                        if (global.use_count > 0) user = base_string_from_cparse_string(cparse_identifier_string(&lexer, global.user_identifier_index));
+                        build_log_error_start(&lexer, cparse_token_use_location(&parser, symbols.symbols[global.symbol_index].definition_token_index));
+                        String name = base_string_from_cparse_string(cparse_identifier_string(&lexer, global.identifier_index));
+                        if (global.use_count == 0) print("`%S` is never used. Delete it\n", name);
+                        else if (global.is_variable) print("`%S` is only used by `%S`. Make it a `static` in there\n", name, user);
+                        else print("`%S` is only called once, by `%S`. Inline it\n", name, user);
+                        rule_violation_count += 1;
+                    }
+                }
+
+                typedef struct {
+                    u32 function_index;
+                    u32 branch_index;
+                    u32 end_byte_index;
+                    u32 text_first_byte_index;
+                    u32 text_end_byte_index;
+                    u32 first_token_index;
+                    u32 end_token_index;
+                    bool needs_preprocessor;
+                } Build_Plain_If;
+
+                const u32 *definition_count_from_identifier_index = source_scan.definition_count_from_identifier_index;
+                Build_Preprocessor_Branch *branches = source_scan.branches;
+                u32 branch_count = source_scan.branch_count;
+                for (u32 branch_index = 1; branch_index < branch_count; branch_index += 1) {
+                    Build_Preprocessor_Branch *branch = &branches[branch_index];
+                    String condition = branch->is_else ? (String){0} : branch->condition;
+                    bool all_are_tested = branch->tests_definition;
+                    bool follows_defined = false;
+                    u64 name_start = 0;
+                    for (u64 i = 0; i <= condition.count; i += 1) {
+                        bool is_in_name = i < condition.count && build_character_is_in_name(condition.data[i]);
+                        if (!is_in_name) {
+                            String name = { .data = condition.data + name_start, .count = i - name_start };
+                            bool is_name = name.count > 0 && name.data[0] > '9';
+                            bool is_defined_operator = is_name && string_equals(name, S("defined"));
+                            if (is_name && !is_defined_operator) {
+                                bool is_tested = all_are_tested || follows_defined;
+                                branch->tests_value = branch->tests_value || !is_tested;
+                                u32 identifier_index = cparse_identifier_index(&lexer, cparse_string_from_base_string(name));
+                                u32 name_definition_count = definition_count_from_identifier_index[identifier_index];
+                                branch->differs_between_builds = branch->differs_between_builds || !is_tested || name_definition_count == 0;
+
+                                bool is_switch = name_definition_count > 0 && source_scan.switch_definition_count_from_identifier_index[identifier_index] == name_definition_count;
+                                bool is_checked = rules_apply_from_buffer_index[branch->buffer_index] && !source_scan.is_read_again_from_buffer_index[branch->buffer_index];
+                                if (is_tested && is_switch && is_checked) {
+                                    bool gives_default = false;
+                                    for (u64 definition_index = 0; definition_index < source_scan.definition_count; definition_index += 1) {
+                                        Build_Macro_Definition definition = source_scan.definitions[definition_index];
+                                        if (definition.identifier_index == identifier_index) {
+                                            bool is_in_branch = definition.location.buffer_index == branch->buffer_index && branch->first_byte_index <= definition.location.byte_index && definition.location.byte_index < branch->end_byte_index;
+                                            gives_default = gives_default || is_in_branch;
+                                        }
+                                    }
+                                    if (!gives_default) {
+                                        build_log_error_start(&lexer, (cparse_Location){ .buffer_index = branch->buffer_index, .byte_index = branch->directive_byte_index });
+                                        print("`%S` is always defined, as 0 or 1. Test its value\n", name);
+                                        rule_violation_count += 1;
+                                    }
+                                }
+                            }
+                            branch->tests_definition = branch->tests_definition || is_defined_operator;
+                            if (is_name) follows_defined = is_defined_operator;
+                            name_start = i + 1;
+                        }
+                    }
+
+                    bool earlier_differs = false;
+                    for (u32 earlier_index = branch->group_index; earlier_index < branch_index; earlier_index += 1) if (branches[earlier_index].group_index == branch->group_index) earlier_differs = earlier_differs || branches[earlier_index].differs_between_builds;
+                    branch->differs_between_builds = branch->differs_between_builds || earlier_differs;
+                }
+
+                u32 source_buffer_count = lexer.buffer_count;
+                const u32 *first_branch_index_from_buffer_index = source_scan.first_branch_index_from_buffer_index;
+                Build_Plain_If *plain_ifs = 0;
+                u64 plain_if_count = 0;
+                u64 plain_if_capacity = 0;
+                for (u64 function_index = 0; function_index < function_text_count && error.count == 0; function_index += 1) {
+                    Build_Function_Text function = function_texts[function_index];
+                    u32 group_end = first_branch_index_from_buffer_index[function.start.buffer_index + 1];
+                    u32 first_group_index = first_branch_index_from_buffer_index[function.start.buffer_index];
+                    u32 search_count = group_end - first_group_index;
+                    for (u32 search_number = 0; search_number < 32 && search_count > 0; search_number += 1) {
+                        u32 half = search_count / 2;
+                        bool is_before = branches[first_group_index + half].directive_byte_index < function.start.byte_index;
+                        if (is_before) first_group_index += half + 1;
+                        search_count = is_before ? search_count - half - 1 : half;
+                    }
+                    bool ends_in_same_buffer = function.start.buffer_index == function.end.buffer_index;
+                    if (!ends_in_same_buffer) group_end = first_group_index;
+                    for (u32 group_index = first_group_index; group_index < group_end && branches[group_index].directive_byte_index < function.end.byte_index; group_index += 1) {
+                        Build_Preprocessor_Branch group = branches[group_index];
+                        if (group.tests_definition) {
+                            build_log_error_start(&lexer, (cparse_Location){ .buffer_index = group.buffer_index, .byte_index = group.directive_byte_index });
+                            print("don't test if a macro is defined inside a function. Always define it, as 0 or 1, and test its value\n");
+                            rule_violation_count += 1;
+                        }
+
+                        bool is_group = group.group_index == group_index;
+                        if (is_group) {
+                            plain_ifs = arena_array_reserve(scratch.arena, plain_ifs, plain_if_count, &plain_if_capacity, plain_if_count + 1);
+                            Build_Plain_If *plain_if = &plain_ifs[plain_if_count];
+                            *plain_if = (Build_Plain_If){ .function_index = (u32)function_index, .branch_index = group_index };
+                            plain_if_count += 1;
+
+                            for (u32 branch_index = group_index; branch_index < group_end; branch_index += 1) {
+                                Build_Preprocessor_Branch branch = branches[branch_index];
+                                if (branch.group_index == group_index) {
+                                    plain_if->needs_preprocessor = plain_if->needs_preprocessor || branch.tests_definition;
+                                    plain_if->end_byte_index = branch.end_byte_index;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                u64 plain_if_left_count = 0;
+                for (u64 plain_if_index = 0; plain_if_index < plain_if_count; plain_if_index += 1) {
+                    Build_Plain_If plain_if = plain_ifs[plain_if_index];
+                    Build_Preprocessor_Branch group = branches[plain_if.branch_index];
+                    cparse_Location group_location = { .buffer_index = group.buffer_index, .byte_index = group.directive_byte_index };
+                    const char *text = lexer.buffers[group.buffer_index];
+                    u32 branch_end = first_branch_index_from_buffer_index[group.buffer_index + 1];
+                    u32 name_start = group.directive_byte_index;
+                    for (u32 i = group.directive_byte_index; i < plain_if.end_byte_index && !plain_if.needs_preprocessor; i += 1) {
+                        if (!build_character_is_in_name(text[i])) {
+                            u32 identifier_index = 0;
+                            char before = name_start > 0 ? text[name_start - 1] : 0;
+                            bool is_member = before == '.' || before == '>';
+                            if (i > name_start && !is_member) identifier_index = cparse_identifier_index(&lexer, (cparse_String){ .start = text + name_start, .end = text + i });
+
+                            for (u32 branch_index = plain_if.branch_index + 1; branch_index < branch_end && identifier_index != 0; branch_index += 1) {
+                                Build_Preprocessor_Branch nested = branches[branch_index];
+                                bool is_nested = nested.group_index != plain_if.branch_index && nested.directive_byte_index <= name_start && name_start < nested.end_byte_index;
+                                if (is_nested) identifier_index = 0;
+                            }
+
+                            cparse_Symbol symbol = symbols.symbols[cparse_symbol_index(&symbols, identifier_index, false)];
+                            cparse_Identifier identifier = lexer.identifiers[identifier_index];
+                            bool is_macro = !!(identifier.buffer_index_and_flags & cparse_Identifier_Flag_DEFINED);
+                            u32 declaration_token_index = is_macro ? 0 : symbol.declaration_token_index;
+                            bool is_defined_once = is_macro && definition_count_from_identifier_index[identifier_index] == 1;
+                            if (is_defined_once || declaration_token_index != 0) {
+                                cparse_Location location = { .buffer_index = identifier.buffer_index_and_flags >> CPARSE_IDENTIFIER_BUFFER_INDEX_SHIFT, .byte_index = cparse_token_byte_index(identifier.name) };
+                                if (!is_macro) location = cparse_token_use_location(&parser, declaration_token_index);
+                                plain_if.needs_preprocessor = build_declaration_may_be_absent(branches, first_branch_index_from_buffer_index, lexing->include_location_from_buffer_index, source_buffer_count, group_location, location);
+                            }
+                            name_start = i + 1;
+                        }
+                    }
+                    if (!plain_if.needs_preprocessor) {
+                        plain_ifs[plain_if_left_count] = plain_if;
+                        plain_if_left_count += 1;
+                    }
+                }
+                plain_if_count = plain_if_left_count;
+
+                if (plain_if_count > 0) {
+                    String_Builder plain_if_text = {0};
+                    for (u64 i = 0; i < plain_if_count; i += 1) {
+                        Build_Plain_If *plain_if = &plain_ifs[i];
+                        Build_Function_Text function = function_texts[plain_if->function_index];
+                        Build_Preprocessor_Branch group = branches[plain_if->branch_index];
+                        const char *text = lexer.buffers[group.buffer_index];
+                        string_builder_print(scratch.arena, &plain_if_text, "%S", (String){ .data = text + function.start.byte_index, .count = group.directive_byte_index - function.start.byte_index });
+                        plain_if->text_first_byte_index = (u32)plain_if_text.count;
+                        for (u32 branch_index = plain_if->branch_index; branch_index < branch_count; branch_index += 1) {
+                            Build_Preprocessor_Branch branch = branches[branch_index];
+                            if (branch.group_index == plain_if->branch_index) {
+                                if (branch.number_in_group > 0) string_builder_print(scratch.arena, &plain_if_text, "else ");
+                                if (!branch.is_else) string_builder_print(scratch.arena, &plain_if_text, "if (%S\n)", branch.condition);
+                                string_builder_print(scratch.arena, &plain_if_text, "%S", (String){ .data = text + branch.first_byte_index, .count = branch.end_byte_index - branch.first_byte_index });
+                            }
+                        }
+                        plain_if->text_end_byte_index = (u32)plain_if_text.count;
+                        u32 rest_byte_index = plain_if->end_byte_index;
+                        while (rest_byte_index < function.end.byte_index && text[rest_byte_index] != '\n') rest_byte_index += 1;
+                        string_builder_print(scratch.arena, &plain_if_text, "%S\n", (String){ .data = text + rest_byte_index, .count = function.end.byte_index + 1 - rest_byte_index });
+                    }
+                    string_builder_null_terminate(scratch.arena, &plain_if_text);
+                    u32 plain_if_buffer_index = lexer.buffer_count;
+                    bool text_ok = cparse_push_file(&lexer, cparse_string_from_base_string(S("<plain if>")), cparse_string_from_base_string((String){ .data = plain_if_text.data, .count = plain_if_text.count }));
+                    ensure(text_ok);
+
+                    cparse_Token *plain_if_tokens = 0;
+                    cparse_Token_Source *plain_if_token_sources = 0;
+                    u32 *order_from_plain_if = arena_make(scratch.arena, (size_t)plain_if_count + 1, u32);
+                    u32 plain_if_token_count = 0;
+                    u64 plain_if_token_capacity = 0;
+                    u64 plain_if_token_source_capacity = 0;
+                    u64 plain_if_index = 0;
+                    u32 meta_parenthesis_depth = 0;
+                    bool is_in_meta = false;
+                    u32 brace_depth = 0;
+                    int file_depth = lexer.depth;
+                    bool reading = true;
+                    for (u64 token_number = 0; token_number <= plain_if_text.count && reading; token_number += 1) {
+                        reading = cparse_lex(&lexer);
+                        u32 text_byte_index = reading ? (u32)(lexer.stack[file_depth].c - lexer.stack[file_depth].start) : (u32)plain_if_text.count;
+                        Build_Plain_If *plain_if = &plain_ifs[MIN(plain_if_index, plain_if_count - 1)];
+                        bool is_inside = plain_if->text_first_byte_index < text_byte_index && text_byte_index <= plain_if->text_end_byte_index;
+
+                        cparse_Token_Kind kind = cparse_token_kind(lexer.token);
+                        bool is_directive = reading && kind <= cparse_Token__DIRECTIVE_LAST;
+                        if (is_directive && is_inside && kind != cparse_Token_PRAGMA) plain_if->needs_preprocessor = true;
+
+                        bool starts_meta = kind == cparse_Token_IDENTIFIER && string_equals(base_string_from_cparse_token(&lexer), S("META"));
+                        is_in_meta = is_in_meta || starts_meta;
+                        if (!is_directive && !is_in_meta) {
+                            plain_if_tokens = arena_array_reserve(scratch.arena, plain_if_tokens, plain_if_token_count, &plain_if_token_capacity, (u64)plain_if_token_count + 1);
+                            plain_if_token_sources = arena_array_reserve(scratch.arena, plain_if_token_sources, plain_if_token_count, &plain_if_token_source_capacity, (u64)plain_if_token_count + 1);
+                            plain_if_tokens[plain_if_token_count] = lexer.token;
+                            plain_if_token_sources[plain_if_token_count] = cparse_token_source_current(&lexer);
+                            if (is_inside && plain_if->first_token_index == 0) plain_if->first_token_index = plain_if_token_count;
+                            plain_if_token_count += 1;
+                            if (is_inside) plain_if->end_token_index = plain_if_token_count;
+
+                            brace_depth += kind == '{';
+                            bool ends_function = kind == '}' && brace_depth == 1;
+                            brace_depth -= kind == '}' && brace_depth > 0;
+                            if (ends_function) {
+                                plain_if_index += 1;
+                                order_from_plain_if[MIN(plain_if_index, plain_if_count)] = plain_if_token_count;
+                            }
+                        }
+                        if (is_in_meta) {
+                            meta_parenthesis_depth += kind == '(';
+                            meta_parenthesis_depth -= kind == ')';
+                            is_in_meta = kind != ')' || meta_parenthesis_depth > 0;
+                        }
+                    }
+                    ensure(!reading && lexer.error.kind == 0 && plain_if_index == plain_if_count);
+
+                    cparse_Parser plain_if_parser = {
+                        .lexer = &lexer,
+                        .tokens = plain_if_tokens,
+                        .token_sources = plain_if_token_sources,
+                        .token_count = plain_if_token_count,
+                        .nodes = parser.nodes,
+                        .node_capacity = NODE_CAPACITY,
+                        .symbols = &symbols,
+                    };
+                    u32 app_field_count = symbols.field_count;
+                    for (plain_if_index = 0; plain_if_index < plain_if_count; plain_if_index += 1) {
+                        Build_Plain_If plain_if = plain_ifs[plain_if_index];
+                        bool can_be_plain = plain_if.first_token_index != 0 && !plain_if.needs_preprocessor;
+                        if (can_be_plain) {
+                            plain_if_parser.error = (cparse_Error){0};
+                            plain_if_parser.node_count = 0;
+                            plain_if_parser.token_index = order_from_plain_if[plain_if_index];
+                            bool parsed = cparse_parse(&plain_if_parser);
+                            cparse_Error_Kind error_kind = plain_if_parser.error.kind;
+                            ensure(error_kind != cparse_Error_NODES_FULL && error_kind != cparse_Error_SYMBOLS_FULL && error_kind != cparse_Error_TOKENS_FULL && error_kind != cparse_Error_TYPES_FULL);
+                            can_be_plain = parsed && error_kind == 0;
+                        }
+
+                        const cparse_Node *nodes = plain_if_parser.nodes;
+                        u32 node_count = can_be_plain ? plain_if_parser.node_count : 0;
+                        for (u32 node_index = 0; node_index < node_count; node_index += 1) {
+                            u32 token_index = cparse_node_token_index(nodes[node_index]);
+                            bool is_inside = plain_if.first_token_index <= token_index && token_index < plain_if.end_token_index;
+                            cparse_Node_Kind node_kind = cparse_node_kind(nodes[node_index]);
+                            bool is_member = is_inside && node_kind == cparse_Node_MEMBER;
+                            if (is_member) {
+                                cparse_Field field = symbols.fields[cparse_member_field_index(&plain_if_parser, node_index)];
+                                bool is_declared_in_app = field.token_index != 0 && field.declared_field_index < app_field_count;
+                                if (is_declared_in_app) {
+                                    cparse_Location declaration = cparse_token_use_location(&parser, field.token_index);
+                                    Build_Preprocessor_Branch group = branches[plain_if.branch_index];
+                                    cparse_Location group_location = { .buffer_index = group.buffer_index, .byte_index = group.directive_byte_index };
+                                    can_be_plain = can_be_plain && !build_declaration_may_be_absent(branches, first_branch_index_from_buffer_index, lexing->include_location_from_buffer_index, source_buffer_count, group_location, declaration);
+                                }
+                            }
+                            if (is_inside) switch (node_kind) {
+                                case cparse_Node_NAME: {
+                                    bool is_unknown = symbols.symbol_or_type_index_from_node_index[node_index] == 0;
+                                    if (is_unknown) {
+                                        bool is_written_here = cparse_token_source_buffer_index(plain_if_token_sources[token_index]) == plain_if_buffer_index;
+                                        bool is_known_builtin = is_builtin_from_identifier_index[cparse_token_identifier_index(&plain_if_parser, token_index)];
+                                        can_be_plain = can_be_plain && !is_written_here && is_known_builtin;
+                                    }
+                                } break;
+                                case cparse_Node_CALL: {
+                                    u32 called_index = node_index + 1 - nodes[node_index].subtree_size;
+                                    bool calls_builtin = cparse_node_kind(nodes[called_index]) == cparse_Node_NAME && symbols.symbol_or_type_index_from_node_index[called_index] == 0;
+                                    bool type_is_known = calls_builtin || cparse_node_type_index(&plain_if_parser, node_index) != 0;
+                                    can_be_plain = can_be_plain && type_is_known;
+                                } break;
+                                case cparse_Node_CAST: {
+                                    cparse_Node_Kind type_kind = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&plain_if_parser, node_index)));
+                                    can_be_plain = can_be_plain && type_kind != 0 && type_kind != cparse_Node_STRUCT && type_kind != cparse_Node_UNION;
+                                } break;
+                                case cparse_Node_CASE: case cparse_Node_DEFAULT: can_be_plain = false; break;
+                                case cparse_Node_DECLARATOR: {
+                                    bool declares_function = symbols.symbols[symbols.symbol_or_type_index_from_node_index[node_index]].kind == cparse_Symbol_FUNCTION;
+                                    can_be_plain = can_be_plain && !declares_function;
+                                } break;
+                                case cparse_Node_INFIX: {
+                                    cparse_Token_Kind infix_kind = cparse_token_kind(plain_if_tokens[token_index]);
+                                    bool sets_place = build_effect(&plain_if_parser, node_index) == Build_Effect_SETS;
+                                    cparse_Node_Kind place_kind = cparse_type_kind(symbols.types.types[symbols.types.types[cparse_node_type_index(&plain_if_parser, node_index)].type_index_without_typedefs]);
+                                    bool place_has_fields = place_kind == cparse_Node_STRUCT || place_kind == cparse_Node_UNION;
+                                    bool calculates_with_fields = sets_place && infix_kind != '=' && place_has_fields;
+                                    can_be_plain = can_be_plain && !calculates_with_fields && place_kind != 0;
+                                } break;
+                                case cparse_Node_COMPOUND_LITERAL: case cparse_Node_INDEX: case cparse_Node_MEMBER:
+                                case cparse_Node_POSTFIX: case cparse_Node_PREFIX: case cparse_Node_TERNARY: {
+                                    can_be_plain = can_be_plain && cparse_node_type_index(&plain_if_parser, node_index) != 0;
+                                } break;
+                                default: break;
+                            }
+                        }
+                        plain_ifs[plain_if_index].needs_preprocessor = !can_be_plain;
+                    }
+
+                    for (plain_if_index = 0; plain_if_index < plain_if_count; plain_if_index += 1) if (!plain_ifs[plain_if_index].needs_preprocessor) {
+                        Build_Preprocessor_Branch group = branches[plain_ifs[plain_if_index].branch_index];
+                        build_log_error_start(&lexer, (cparse_Location){ .buffer_index = group.buffer_index, .byte_index = group.directive_byte_index });
+                        print("every branch of this `#if` compiles in every build. Use a plain `if`\n");
+                        rule_violation_count += 1;
+                    }
+                }
+
+                parse_ok = error.count == 0 && rule_violation_count == 0;
+
+                bool found_more = true;
+                for (u64 round = 0; found_more && round <= mention_count; round += 1) {
+                    found_more = false;
+                    for (u64 i = mention_count; i > 0; i -= 1) {
+                        Build_Mention mention = mentions[i - 1];
+                        bool is_newly_reached = is_reached[mention.from_identifier_index] && !is_reached[mention.to_identifier_index];
+                        if (is_newly_reached) {
+                            is_reached[mention.to_identifier_index] = true;
+                            found_more = true;
+                        }
+                    }
+                }
+
+                for (u64 link_index = 0; link_index < link_count; link_index += 1) {
+                    Build_Link link = links[link_index];
+                    bool must_link = false;
+                    for (u32 i = 0; i < link.function_count && !must_link; i += 1) {
+                        must_link = is_reached[linked_functions[link.first_function_index + i]];
+                    }
+                    for (u64 i = 0; i < link_libraries.count && must_link; i += 1) {
+                        must_link = !cstring_equals_case_insensitive(link_libraries.items[i], link.library);
+                    }
+                    if (must_link) build_push_argument(&link_libraries, link.library);
+                }
+
+                shader_reached_count = 0;
+                for (u64 i = 0; i < shader_count && parse_ok; i += 1) {
+                    Build_Shader shader = shaders[i];
+                    bool shader_is_reached = is_reached[cparse_identifier_index(&lexer, cparse_string_from_base_string(shader.name))];
+                    if (shader_is_reached) {
+                        shaders[i] = shaders[shader_reached_count];
+                        shaders[shader_reached_count] = shader;
+                        shader_reached_count += 1;
+                    }
+                }
+            }
+        }
+
+        parsing = parse_ok && settings_changed;
+        link_crt = lexing->link_crt_from_meta;
+        subsystem_is_windows = lexing->subsystem_is_windows_from_meta;
+    }
+
+    if (parse_ok) parse_ok = os_write_entire_file(cstring_print(scratch.arena, "%s/meta.generated.c", build_folder), source.generated_code.data, source.generated_code.count);
 
     if (parse_ok) {
         f64 parse_seconds = time_seconds_between_relative_timestamps(time_at_parse_start, time_relative_timestamp());
 
         u64 line_count = 0;
-        for (u64 i = 0; i < source_file_count; i += 1) {
-            String contents = source_files[i];
+        for (u64 i = 0; i < lexing->source_file_count; i += 1) {
+            String contents = lexing->source_files[i];
             const char *at = contents.data;
             const char *end = contents.data + contents.count;
 
             for (; at < end && (u64)at % sizeof(u64) != 0; at += 1) line_count += *at == '\n';
             for (; end - at >= (i64)sizeof(u64); at += sizeof(u64)) {
-                static const u64 low_bits = 0x7f7f7f7f7f7f7f7f;
-                static const u64 newlines = 0x0a0a0a0a0a0a0a0a;
                 static const u64 ones = 0x0101010101010101;
+                static const u64 newlines = 0x0a0a0a0a0a0a0a0a;
                 u64 difference = *(const u64 *)at ^ newlines;
+                static const u64 low_bits = 0x7f7f7f7f7f7f7f7f;
                 u64 high_bit_where_newline = ~(((difference & low_bits) + low_bits) | difference | low_bits);
                 line_count += ((high_bit_where_newline >> 7) * ones) >> 56;
             }
@@ -3705,92 +10986,71 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
 
         print(
             "Parsing took %.2lf seconds in %u pass%s over %llu file%s containing %llu line%s.\n",
-            parse_seconds, pass_count, pass_count == 1 ? "" : "es", source_file_count, source_file_count == 1 ? "" : "s", line_count, line_count == 1 ? "" : "s"
+            parse_seconds, pass_count, pass_count == 1 ? "" : "es", lexing->source_file_count, lexing->source_file_count == 1 ? "" : "s", line_count, line_count == 1 ? "" : "s"
         );
     }
 
-    if (parse_ok && files_to_embed_count > 0) {
-        object_Bundle_Flags flags = object_Bundle_READ;
-        switch (target_os) {
-            case BASE_OS_WINDOWS: flags |= object_Bundle_COFF; break;
-            // TODO(felix): Handle iOS separately from iOS-simulator.
-            case BASE_OS_IOS_DEVICE: flags |= object_Bundle_MACHO_IOS; break;
-            case BASE_OS_IOS_SIMULATOR: flags |= object_Bundle_MACHO_IOS_SIMULATOR; break;
-            case BASE_OS_MACOS: flags |= object_Bundle_MACHO_MACOS; break;
-            case BASE_OS_WASM: flags |= object_Bundle_WASM; break;
-            default: {
-                log_error("`META(embed)` is not supported for this target");
-                parse_ok = false;
-            } break;
-        }
-
-        u64 entries_offset = sizeof(u64);
-        u64 names_offset = entries_offset + files_to_embed_count * sizeof(Embedded_File_Entry);
-        u64 table_size = names_offset;
-        u64 terminator_size = 1;
-        for (u64 i = 0; i < files_to_embed_count; i += 1) table_size += files_to_embed[i].name.count + terminator_size + files_to_embed[i].contents.count + terminator_size;
-        if (table_size > UINT32_MAX) {
-            log_error("embedded files total %llu bytes, but object files support at most %u", table_size, UINT32_MAX);
-            parse_ok = false;
-        }
-
-        if (parse_ok) {
-            u8 *table = arena_make(scratch.arena, size_t_from_u64(table_size), u8);
-            memcpy(table, &files_to_embed_count, sizeof files_to_embed_count);
-
-            u64 cursor = names_offset;
-            for (u64 i = 0; i < files_to_embed_count; i += 1) {
-                Build_Embedded_File *file = &files_to_embed[i];
-                Embedded_File_Entry entry = { .name_offset = cursor };
-                memcpy(table + cursor, file->name.data, file->name.count);
-                cursor += file->name.count;
-                table[cursor] = 0;
-                cursor += terminator_size;
-
-                entry.data_offset = cursor;
-                entry.data_size = file->contents.count;
-                memcpy(table + cursor, file->contents.data, file->contents.count);
-                cursor += file->contents.count;
-                table[cursor] = 0;
-                cursor += terminator_size;
-
-                memcpy(table + entries_offset + i * sizeof entry, &entry, sizeof entry);
+    bool has_hlsl = parse_ok && shader_language == Build_Shader_Language_HLSL && shader_reached_count > 0;
+    Build_HLSL hlsl = {0};
+    if (has_hlsl) {
+        #if BASE_OS == BASE_OS_WINDOWS
+        {
+            // TODO(felix): Custom compiler. Don't depend on d3dcompiler
+            void *d3dcompiler = LoadLibraryA("d3dcompiler_47.dll");
+            if (d3dcompiler != 0) {
+                *(PROC *)&hlsl.D3DCompile = GetProcAddress(d3dcompiler, "D3DCompile");
+                *(PROC *)&hlsl.D3DStripShader = GetProcAddress(d3dcompiler, "D3DStripShader");
             }
-            assert(cursor == table_size);
-
-            const char array_name[] = "embedded_files";
-            u64 byte_count = 0;
-            u8 *to_write = object_bundle(array_name, sizeof array_name - 1, table, (u32)table_size, 0, &byte_count, flags);
-            assert(to_write == 0 && byte_count > 0);
-
-            u8 *bytes = arena_make(scratch.arena, size_t_from_u64(byte_count), u8);
-            to_write = object_bundle(array_name, sizeof array_name - 1, table, (u32)table_size, bytes, &byte_count, flags);
-
-            const char *output_name = cstring_print(scratch.arena, "meta.generated.%s", object_extension);
-            const char *output_in_build_folder = cstring_print(scratch.arena, "%s/%s", build_folder, output_name);
-            parse_ok = to_write != 0 && os_write_entire_file(output_in_build_folder, bytes, byte_count);
-            if (!parse_ok) log_error("failure writing the object file for embedded files to '%s'", output_in_build_folder);
-
-            build_objects_push(&objects, (Build_Object){ .object_path = output_name });
         }
+        #else
+        {
+            panic("TODO(felix): Custom compiler. Don't depend on d3dcompiler");
+        }
+        #endif
+
+        parse_ok = hlsl.D3DCompile != 0 && hlsl.D3DStripShader != 0;
+        if (!parse_ok) log_error("can't load d3dcompiler_47.dll");
+    }
+    Thread *hlsl_threads = 0;
+    u32 hlsl_thread_count = 0;
+    if (has_hlsl && parse_ok) {
+        hlsl.stage_count = (u32)shader_reached_count * (u32)Build_Shader_Stage_COUNT;
+        hlsl.stages = arena_make(scratch.arena, hlsl.stage_count, Build_HLSL_Stage);
+        for (u32 i = 0; i < hlsl.stage_count; i += 1) {
+            const Build_Shader *shader = &shaders[i / (u32)Build_Shader_Stage_COUNT];
+            Build_Shader_Stage stage = (Build_Shader_Stage)(i % (u32)Build_Shader_Stage_COUNT);
+            hlsl.stages[i] = (Build_HLSL_Stage){
+                .name = cstring_from_string(scratch.arena, shader->name),
+                .target = stage == Build_Shader_Stage_VERTEX ? "vs_5_0" : "ps_5_0",
+                .text = shader->texts[stage],
+            };
+        }
+
+        // TODO(felix): Won't be necessary to multithread this with a custom compiler.
+        enum { HLSL_THREAD_COUNT_MAX = 4 };
+        u32 thread_count = MIN((u32)HLSL_THREAD_COUNT_MAX, hlsl.stage_count);
+        hlsl_threads = arena_make(scratch.arena, thread_count, Thread);
+        bool started = true;
+        for (u32 i = 0; started && i < thread_count; i += 1) {
+            started = thread_start(&hlsl_threads[hlsl_thread_count], build_hlsl_compile, &hlsl);
+            hlsl_thread_count += started;
+        }
+        if (hlsl_thread_count == 0) (void)build_hlsl_compile(&(Thread){ .data = &hlsl });
     }
 
-    bool metaprogram_output_ok = parse_ok;
-    if (metaprogram_output_ok && metaprogram_code.count > 0) {
-        if (metaprogram_output_file.count == 0) {
-            log_error("missing `META(%S)` followed by #include to designate codegen destination", generate_here_directive);
-            metaprogram_output_ok = false;
-        } else {
-            const char *file = cstring_from_string(scratch.arena, metaprogram_output_file);
-            metaprogram_output_ok = os_write_entire_file(file, metaprogram_code.data, metaprogram_code.count);
-        }
-    }
-
+    bool has_generated_object = lexing->files_to_embed_count > 0 || shader_count > 0;
+    static const char *build_object_extension[BASE_OS_COUNT] = {
+        [BASE_OS_WINDOWS]       = "obj",
+        [BASE_OS_MACOS]         = "o",
+        [BASE_OS_IOS_DEVICE]    = "o",
+        [BASE_OS_IOS_SIMULATOR] = "o",
+        [BASE_OS_WASM]          = "o",
+    };
+    const char *object_extension = build_object_extension[target_os];
+    const char *generated_object_name = cstring_print(scratch.arena, "meta.generated.%s", object_extension);
+    Build_Objects objects = {0};
+    if (has_generated_object) build_objects_push(&objects, (Build_Object){ .object_path = generated_object_name });
     build_objects_push(&objects, (Build_Object){ .code_path = c_file_path });
-
-    bool link_crt = settings_from_earlier_passes.link_crt == Build_Meta_Setting_TRUE;
-    if (settings_from_earlier_passes.link_crt == Build_Meta_Setting_UNSET) link_crt = !!(target_os & BASE_OS_ANY_APPLE);
-    bool subsystem_is_windows = settings_from_earlier_passes.subsystem_windows != Build_Meta_Setting_FALSE;
 
     // TODO(felix): should be handled by metaprogram
     const char *include_paths[] = {
@@ -3800,7 +11060,6 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         0,
     };
 
-    Build_Linker linker = compiler == Build_Compiler_CLANG ? Build_Linker_CLANG : Build_Linker_MSVC;
     bool use_asan = link_crt && build_mode == Build_Mode_DEBUG;
 
     // NOTE(felix): MSVC and LLVM ship incompatible clang_rt.asan_dynamic-x86_64.dll, so the executable must find the one from its own compiler before any on PATH.
@@ -3813,7 +11072,13 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 OS_Process_Result result = os_process_run(scratch.arena, query, 0, OS_Process_Flag_CAPTURE_OUTPUT);
                 query_exit_code = result.exit_code;
                 String resource_folder = result.output;
-                while (resource_folder.count > 0 && ascii_is_whitespace(resource_folder.data[resource_folder.count - 1])) resource_folder.count -= 1;
+                bool ends_with_whitespace = true;
+                u64 output_size = result.output.count;
+                for (u64 i = 0; ends_with_whitespace && i <= output_size; i += 1) {
+                    char last = resource_folder.count > 0 ? resource_folder.data[resource_folder.count - 1] : 0;
+                    ends_with_whitespace = last == ' ' || last == '\n' || last == '\r' || last == '\t';
+                    if (ends_with_whitespace) resource_folder.count -= 1;
+                }
                 runtime_folder = string_print(scratch.arena, "%S\\lib\\windows", resource_folder);
             } break;
             case Build_Compiler_MSVC: {
@@ -3826,7 +11091,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 String first_compiler_path = string_range(compiler_paths, 0, first_path_length);
                 runtime_folder = string_cut_last(first_compiler_path, '\\').head;
             } break;
-            default: unreachable;
+            case Build_Compiler_COUNT: default: unreachable;
         }
 
         const char *runtime_name = "clang_rt.asan_dynamic-x86_64.dll";
@@ -3836,7 +11101,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         bool read_ok = false;
         String runtime = query_exit_code == 0 ? os_read_entire_file(scratch.arena, runtime_source, &read_ok) : (String){0};
         bool copy_ok = read_ok && os_write_entire_file(runtime_destination, runtime.data, runtime.count);
-        if (!copy_ok) log_error("unable to copy the address sanitiser runtime from '%s' to '%s'", runtime_source, runtime_destination);
+        if (!copy_ok) log_error("can't copy the address sanitiser runtime from '%s' to '%s'", runtime_source, runtime_destination);
     }
 
     OS_Process_Flags process_flags =
@@ -3844,8 +11109,10 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         OS_Process_Flag_PRINT_EXIT_CODE |
         OS_Process_Flag_PRINT_EXECUTION_TIME;
 
-    bool compile_ok = metaprogram_output_ok;
-    for (u64 i = 0; compile_ok && i < objects.count; i += 1) {
+    bool compile_ok = parse_ok;
+    u32 exit_code = 1;
+    u64 object_count = objects.count;
+    for (u64 i = 0; compile_ok && i < object_count; i += 1) {
         Build_Object *object = &objects.items[i];
 
         bool should_compile = object->code_path != 0;
@@ -3862,9 +11129,31 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
 
             Build_Arguments compile = {0};
 
+            static const char *build_compiler_initial_command[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                [Build_Compiler_MSVC] = {
+                    "cl",
+                    "-c",
+                    "-nologo",
+                    "-FC",
+                    "-diagnostics:column",
+                    "-std:c11",
+                    "-Oi",
+                    0,
+                },
+                [Build_Compiler_CLANG] = {
+                    "clang",
+                    "-c",
+                    "-std=c11",
+                    "-fdiagnostics-absolute-paths",
+                    "-ferror-limit=1",
+                    "-pedantic",
+                    "-fno-strict-aliasing",
+                    0,
+                },
+            };
             build_push_arguments(&compile, build_compiler_initial_command[compiler]);
 
-            build_push_arguments(&compile, compiler_extra_flags.items);
+            build_push_arguments(&compile, lexing->compiler_extra_flags.items);
 
             // TODO(felix): should be handled by reading META() annotations
             if (target_os == BASE_OS_WASM) {
@@ -3888,12 +11177,65 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 build_push_argument(&compile, subsystem_is_windows ? "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_WINDOWS" : "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_CONSOLE");
             }
 
-            if (!object->no_extra_errors) build_push_arguments(&compile, build_compiler_extra_errors[compiler]);
+            if (!object->no_extra_errors) {
+                static const char *build_compiler_extra_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                    [Build_Compiler_MSVC] = { "-W4", "-WX", 0 },
+                    [Build_Compiler_CLANG] = {
+                        // https://clang.llvm.org/docs/DiagnosticsReference.html
+                        "-Wall",
+                        "-Werror",
+                        "-Wextra",
+                        "-Wshadow",
+                        "-Wconversion",
+                        "-Wfloat-equal",
+                        "-Wswitch-default",
+                        "-Wundef",
+                        "-Wshift-overflow",
+                        0,
+                    },
+                };
+
+                build_push_arguments(&compile, build_compiler_extra_errors[compiler]);
+            }
+            static const char *build_compiler_disabled_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                [Build_Compiler_MSVC] = {
+                    "-wd4127", // conditional expression is constant
+                    "-wd4210", // function declared inside a function
+                },
+                [Build_Compiler_CLANG] = {
+                    "-Wno-dollar-in-identifier-extension", // for raddbg_type_view
+                    "-Wno-unused-function",
+                    "-Wno-assume",
+                    "-Wno-deprecated-declarations",
+                    "-Wno-overlength-strings",
+                },
+            };
             build_push_arguments(&compile, build_compiler_disabled_errors[compiler]);
 
+            static const char *build_compiler_mode_flags[Build_Mode_COUNT][Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                [Build_Mode_DEBUG] = {
+                    [Build_Compiler_MSVC] = { "-MTd", "-Z7", 0 },
+                    // NOTE(felix): With clang for wasm, ubsan traps with no stack trace, which at the stage in WASM platform development I'm at while writing this, gets in the way of the stack traces for my `panic()`s in C code.
+                    // TODO(felix): Make this configurable - the sanitisers are helpful too.
+                    [Build_Compiler_CLANG] = {
+                        "-g3",
+                        "-fsanitize=undefined",
+                        "-fsanitize-trap",
+                        "-O0",
+                        0,
+                    },
+                },
+                [Build_Mode_RELEASE] = {
+                    [Build_Compiler_MSVC]  = { "-MT", "-O2", 0 },
+                    [Build_Compiler_CLANG] = { "-O3", 0 },
+                },
+            };
             build_push_arguments(&compile, build_compiler_mode_flags[build_mode][compiler]);
             build_push_argument(&compile, build_mode == Build_Mode_DEBUG ? "-DBUILD_DEBUG=1" : "-DBUILD_DEBUG=0");
+            build_push_argument(&compile, "-DBUILD_HAS_METAPROGRAM=1");
             if (use_asan) build_push_argument(&compile, "-fsanitize=address");
+            if (compiler == Build_Compiler_CLANG) build_push_argument(&compile, "-include");
+            build_push_argument(&compile, compiler == Build_Compiler_CLANG ? "build/meta.generated.c" : "-FIbuild/meta.generated.c");
 
             build_push_arguments(&compile, object->extra_flags);
 
@@ -3906,12 +11248,16 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 const char *pdb_file = cstring_print(scratch.arena, "%S.pdb", object_basename);
                 if (fs_exists(pdb_file)) {
                     ok = fs_remove_file(pdb_file);
-                    if (!ok) log_internal("warning: failure removing old PDB '%s'", pdb_file);
+                    if (!ok) log_internal("warning: can't delete the old PDB '%s'", pdb_file);
                 }
             }
 
             build_push_argument(&compile, object->code_path);
 
+            static const char *build_compiler_out[Build_Compiler_COUNT] = {
+                [Build_Compiler_MSVC] = "-Fo:",
+                [Build_Compiler_CLANG] = "-o",
+            };
             const char *output = cstring_print(scratch.arena, "%s%s", build_compiler_out[compiler], object->object_path);
             build_push_argument(&compile, output);
 
@@ -3920,8 +11266,269 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         }
     }
 
+    if (hlsl.stage_count > 0) {
+        f64 time_at_wait_start = time_relative_timestamp();
+        for (u32 i = 0; i < hlsl_thread_count; i += 1) thread_join(&hlsl_threads[i]);
+        print("Waited %.2lf seconds for shaders.\n", time_seconds_between_relative_timestamps(time_at_wait_start, time_relative_timestamp()));
+
+        String error = {0};
+        for (u32 i = 0; i < hlsl.stage_count; i += 1) {
+            Build_HLSL_Stage stage = hlsl.stages[i];
+            shaders[i / (u32)Build_Shader_Stage_COUNT].texts[(Build_Shader_Stage)(i % (u32)Build_Shader_Stage_COUNT)] = stage.bytecode;
+            if (error.count == 0) error = stage.error;
+        }
+        if (error.count > 0) {
+            os_write_console(error.data, error.count);
+            compile_ok = false;
+            exit_code = 1;
+        }
+    }
+
+    if (compile_ok && has_generated_object) {
+        object_Format object_format = 0;
+        switch (target_os) {
+            case BASE_OS_WINDOWS: object_format = object_Format_COFF; break;
+            // TODO(felix): Handle iOS separately from iOS-simulator.
+            case BASE_OS_IOS_DEVICE: object_format = object_Format_MACHO_IOS; break;
+            case BASE_OS_IOS_SIMULATOR: object_format = object_Format_MACHO_IOS_SIMULATOR; break;
+            case BASE_OS_MACOS: object_format = object_Format_MACHO_MACOS; break;
+            case BASE_OS_WASM: object_format = object_Format_WASM; break;
+            default: {
+                log_error("`META(embed)` and `META(fragment_shader)` are not supported for this target");
+                compile_ok = false;
+            } break;
+        }
+
+        u64 entries_offset = sizeof(u64);
+        u64 names_offset = entries_offset + lexing->files_to_embed_count * sizeof(Embedded_File_Entry);
+        u64 table_size = names_offset;
+        u64 terminator_size = 1;
+        for (u64 i = 0; i < lexing->files_to_embed_count; i += 1) table_size += lexing->files_to_embed[i].name.count + terminator_size + lexing->files_to_embed[i].contents.count + terminator_size;
+
+        u64 shader_count_offset = (table_size + sizeof(u32) - 1) / sizeof(u32) * sizeof(u32);
+        u64 shaders_offset = shader_count_offset + sizeof(u32);
+        u64 shader_texts_offset = shaders_offset + shader_count * sizeof(GPU_Shader);
+        u64 data_size = shader_texts_offset;
+        for (u64 i = 0; i < shader_reached_count; i += 1) data_size += shaders[i].texts[Build_Shader_Stage_VERTEX].count + shaders[i].texts[Build_Shader_Stage_FRAGMENT].count;
+        if (data_size > UINT32_MAX) {
+            log_error("embedded files and shaders total %llu bytes, but object files support at most %u", data_size, UINT32_MAX);
+            compile_ok = false;
+        }
+
+        if (compile_ok) {
+            // TODO(felix): Might make more sense to continue using a single exposed variable from the object bundle and generate its type.
+            object_Symbol fixed_symbols[] = {
+                { .name = "embedded_files", .name_length = sizeof "embedded_files" - 1, .size = (u32)table_size },
+                { .name = "gpu_shader_count", .name_length = sizeof "gpu_shader_count" - 1, .offset = (u32)shader_count_offset, .size = sizeof(u32) },
+                { .name = "gpu_shaders", .name_length = sizeof "gpu_shaders" - 1, .offset = (u32)shaders_offset, .size = (u32)(shader_count * sizeof(GPU_Shader)) },
+            };
+            object_Symbol *symbols = arena_make(scratch.arena, size_t_from_u64(COUNT_OF(fixed_symbols) + shader_count), object_Symbol);
+            memcpy(symbols, fixed_symbols, sizeof fixed_symbols);
+            for (u64 i = 0; i < shader_count; i += 1) {
+                symbols[COUNT_OF(fixed_symbols) + i] = (object_Symbol){
+                    .name = shaders[i].name.data,
+                    .name_length = (u32)shaders[i].name.count,
+                    .offset = (u32)(shaders_offset + i * sizeof(GPU_Shader)),
+                    .size = sizeof(GPU_Shader),
+                };
+            }
+
+            object_File object = {
+                .symbols = symbols,
+                .symbol_count = (u32)(COUNT_OF(fixed_symbols) + shader_count),
+                .data_size = (u32)data_size,
+                .format = object_format,
+            };
+            object_Layout layout = object_file_write(&object, 0, 0);
+            u8 *bytes = arena_make(scratch.arena, size_t_from_u64(layout.size), u8);
+            (void)object_file_write(&object, bytes, layout.size);
+
+            u8 *table = bytes + layout.data_offset;
+            memcpy(table, &lexing->files_to_embed_count, sizeof lexing->files_to_embed_count);
+
+            u64 cursor = names_offset;
+            u64 files_to_embed_count = lexing->files_to_embed_count;
+            for (u64 i = 0; i < files_to_embed_count; i += 1) {
+                Build_Embedded_File *file = &lexing->files_to_embed[i];
+                memcpy(table + cursor, file->name.data, file->name.count);
+                Embedded_File_Entry entry = { .name_offset = cursor };
+                cursor += file->name.count;
+                table[cursor] = 0;
+                cursor += terminator_size;
+
+                entry.data_offset = cursor;
+                entry.data_size = file->contents.count;
+                memcpy(table + cursor, file->contents.data, file->contents.count);
+                cursor += file->contents.count;
+                table[cursor] = 0;
+                cursor += terminator_size;
+
+                memcpy(table + entries_offset + i * sizeof entry, &entry, sizeof entry);
+            }
+            assert(cursor == table_size);
+
+            u32 shader_reached_count_u32 = (u32)shader_reached_count;
+            memcpy(table + shader_count_offset, &shader_reached_count_u32, sizeof shader_reached_count_u32);
+            cursor = shader_texts_offset;
+            for (u64 i = 0; i < shader_reached_count; i += 1) {
+                u64 shader_offset = shaders_offset + i * sizeof(GPU_Shader);
+                GPU_Shader shader = shaders[i].data;
+
+                shader.vertex_offset = (u32)(cursor - shader_offset);
+                String vertex_text = shaders[i].texts[Build_Shader_Stage_VERTEX];
+                shader.vertex_size = (u32)vertex_text.count;
+                memcpy(table + cursor, vertex_text.data, vertex_text.count);
+                cursor += vertex_text.count;
+
+                shader.fragment_offset = (u32)(cursor - shader_offset);
+                String fragment_text = shaders[i].texts[Build_Shader_Stage_FRAGMENT];
+                shader.fragment_size = (u32)fragment_text.count;
+                memcpy(table + cursor, fragment_text.data, fragment_text.count);
+                cursor += fragment_text.count;
+
+                memcpy(table + shader_offset, &shader, sizeof shader);
+            }
+            assert(cursor == data_size);
+
+            const char *output_in_build_folder = cstring_print(scratch.arena, "%s/%s", build_folder, generated_object_name);
+            compile_ok = os_write_entire_file(output_in_build_folder, bytes, layout.size);
+            if (!compile_ok) log_error("can't write the object file for embedded files to '%s'", output_in_build_folder);
+        }
+        if (!compile_ok) exit_code = 1;
+    }
+
+    const char *icon_object_name = cstring_print(scratch.arena, "icon.generated.%s", object_extension);
+    const char *icon_object_path = cstring_print(scratch.arena, "%s%c%s", build_folder, path_separator, icon_object_name);
+    bool windows_icon_ok = false;
+    if (compile_ok && target_os == BASE_OS_WINDOWS) {
+        fs_File_Info icon_info = {0};
+        bool times_known = fs_file_info(icon_path, &icon_info);
+        char build_executable_path[4096] = {0};
+        times_known = times_known && fs_executable_path(build_executable_path, sizeof build_executable_path);
+        fs_File_Info build_executable_info = {0};
+        times_known = times_known && fs_file_info(build_executable_path, &build_executable_info);
+        fs_File_Info icon_object_info = {0};
+        times_known = times_known && fs_file_info(icon_object_path, &icon_object_info);
+        u64 newest_input_time = MAX(icon_info.modification_time, build_executable_info.modification_time);
+
+        windows_icon_ok = times_known && icon_object_info.modification_time > newest_input_time;
+        if (windows_icon_ok) print("Reused '%s'.\n", icon_object_path);
+
+        build_objects_push(&objects, (Build_Object){ .object_path = icon_object_name });
+    }
+
+    bool windows_icon_is_out_of_date = compile_ok && target_os == BASE_OS_WINDOWS && !windows_icon_ok;
+    if (windows_icon_is_out_of_date) {
+        f64 time_at_icon_start = time_relative_timestamp();
+
+        enum { ICON_PARSE_MEMORY_SIZE = 1 << 19 };
+        void *icon_memory = arena_make_(scratch.arena, ICON_PARSE_MEMORY_SIZE, 1, false);
+        svg_Image icon = svg_parse(icon_svg.data, icon_svg.count, icon_memory, ICON_PARSE_MEMORY_SIZE);
+
+        static const u32 icon_sizes[] = { 16, 20, 24, 30, 32, 36, 40, 48, 64, 256 };
+        enum { ICON_SIZE_COUNT = COUNT_OF(icon_sizes) };
+
+        object_COFF_Icon_Group group = { .type = object_COFF_Icon_Group_Type_ICON, .number_of_entries = ICON_SIZE_COUNT };
+        u8 group_bytes[sizeof group + ICON_SIZE_COUNT * OBJECT_COFF_ICON_GROUP_ENTRY_SIZE] = {0};
+        memcpy(group_bytes, &group, sizeof group);
+
+        enum { RESOURCE_GROUP = ICON_SIZE_COUNT, RESOURCE_COUNT };
+        object_COFF_Resource resources[RESOURCE_COUNT] = {
+            [RESOURCE_GROUP] = { .type = object_COFF_Resource_Type_GROUP_ICON, .id = BUILD_WINDOWS_ICON_ID, .data = group_bytes, .data_size = sizeof group_bytes },
+        };
+
+        bool icon_drawn = icon.error == svg_Error_OK;
+        for (u64 i = 0; icon_drawn && i < ICON_SIZE_COUNT; i += 1) {
+            enum { COLOR_BLACK = 0x000000ff };
+            object_COFF_Resource *resource = &resources[i];
+            resource->type = object_COFF_Resource_Type_ICON;
+            resource->id = (u32)i + 1;
+
+            u32 size = icon_sizes[i];
+            u32 *pixels = arena_make(scratch.arena, size * size, u32);
+            icon_drawn = svg_draw(icon, COLOR_BLACK, pixels, (int)size, (int)size) == svg_Error_OK;
+
+            void *png_memory = arena_make_(scratch.arena, (size_t)png_encode_memory_size((int)size, (int)size), 1, false);
+            png_File png = png_encode(pixels, (int)size, (int)size, png_memory);
+            resource->data = png.bytes;
+            resource->data_size = png.count;
+
+            object_COFF_Icon_Group_Entry group_entry = {
+                .width = (u8)size,
+                .height = (u8)size,
+                .planes = 1,
+                .bits_per_pixel = 32,
+                .image_size = resource->data_size,
+                .image_id = (u16)resource->id,
+            };
+            memcpy(&group_bytes[sizeof group + i * OBJECT_COFF_ICON_GROUP_ENTRY_SIZE], &group_entry, OBJECT_COFF_ICON_GROUP_ENTRY_SIZE);
+        }
+
+        if (icon_drawn) {
+            u64 object_size = object_coff_resources_write(resources, RESOURCE_COUNT, object_COFF_Machine_AMD64, 0, 0);
+            u8 *object = arena_make(scratch.arena, size_t_from_u64(object_size), u8);
+            (void)object_coff_resources_write(resources, RESOURCE_COUNT, object_COFF_Machine_AMD64, object, object_size);
+
+            windows_icon_ok = os_write_entire_file(icon_object_path, object, object_size);
+            if (!windows_icon_ok) {
+                log_error("can't write '%s'", icon_object_path);
+                (void)fs_remove_file(icon_object_path);
+            }
+        } else log_error("can't draw icon '%s'", icon_path);
+
+        if (windows_icon_ok) print("Icon handling took %.2lf seconds.\n", time_seconds_between_relative_timestamps(time_at_icon_start, time_relative_timestamp()));
+        else exit_code = 1;
+    }
+
+    bool target_icon_ok = target_os != BASE_OS_WINDOWS || windows_icon_ok;
+    bool link_inputs_ok = compile_ok && target_icon_ok;
     bool link_attempted = false;
-    if (compile_ok) {
+    if (link_inputs_ok) {
+        static const char *build_linker_initial_command[Build_Linker_COUNT][BASE_OS_COUNT][BUILD_FLAGS_MAX] = {
+            [Build_Linker_MSVC][BASE_OS_WINDOWS] = {
+                "link",
+                "-nologo",
+                "-machine:X64",
+                "-incremental:no",
+                "-fixed",
+                0,
+            },
+            [Build_Linker_CLANG][BASE_OS_WINDOWS] = {
+                "clang",
+                "-Xlinker", "-machine:X64",
+                "-Xlinker", "-incremental:no", // incremental PDBs are buggy
+                0,
+            },
+            [Build_Linker_CLANG][BASE_OS_MACOS] = {
+                "clang",
+                // TODO(felix): Move to META(framework "") directive (see what the Odin syntax is).
+                0,
+            },
+            [Build_Linker_CLANG][BASE_OS_IOS_DEVICE] = {
+                "clang",
+                0,
+            },
+            [Build_Linker_CLANG][BASE_OS_IOS_SIMULATOR] = {
+                "clang",
+                0,
+            },
+            [Build_Linker_CLANG][BASE_OS_WASM] = {
+                "clang",
+                "--target=wasm32",
+                "-nostdlib",
+                "-Wl,--no-entry",
+                "-Wl,--allow-undefined", // TODO(felix): Consider --allow-undefined-file for an explicit list.
+                "-Wl,--stack-first",
+                "-Wl,-z,stack-size=1048576", // NOTE(felix): 1mb matches windows. I ran into stack overflow on macOS but not on Windows for some reason--on the same project, in the same browser
+                "-Wl,--import-memory",
+                "-Wl,--initial-memory=67108864", // NOTE(felix): Must match WASM_MEMORY_INITIAL_PAGES in base_platform_wasm.js.
+                "-Wl,--max-memory=4294967296",
+                "-Wl,--export=__stack_pointer",
+                0,
+            },
+        };
+
+        Build_Linker linker = compiler == Build_Compiler_CLANG ? Build_Linker_CLANG : Build_Linker_MSVC;
         Build_Arguments link = {0};
 
         build_push_arguments(&link, build_linker_initial_command[linker][target_os]);
@@ -3952,14 +11559,15 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         if (target_os == BASE_OS_WASM && build_mode == Build_Mode_RELEASE) build_push_argument(&link, "-Wl,--strip-all");
         if (target_os == BASE_OS_WASM && !is_single_threaded) build_push_argument(&link, "-Wl,--shared-memory");
 
-        for (u64 i = 0; i < objects.count; i += 1) build_push_argument(&link, objects.items[i].object_path);
+        u64 linked_object_count = objects.count;
+        for (u64 i = 0; i < linked_object_count; i += 1) build_push_argument(&link, objects.items[i].object_path);
 
         const char *link_prefix = "";
         const char *link_suffix = "";
         switch (linker) {
             case Build_Linker_MSVC: link_suffix = ".lib"; break;
             case Build_Linker_CLANG: link_prefix = "-l"; break;
-            default: unreachable;
+            case Build_Linker_COUNT: default: unreachable;
         }
         for (u64 i = 0; i < link_libraries.count; i += 1) {
             const char *library = link_libraries.items[i];
@@ -3967,10 +11575,9 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             build_push_argument(&link, to_push);
         }
 
-        build_push_arguments(&link, linker_extra_flags.items);
+        build_push_arguments(&link, lexing->linker_extra_flags.items);
 
         const char *syntax = target_os == BASE_OS_WINDOWS && (linker == Build_Linker_MSVC) ? "-out:" : "-o";
-        const char *extension = build_binary_extension[target_os];
 
         const char *output = 0;
         bool app_folder_ok = true;
@@ -3978,11 +11585,22 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             const char *app_folder = cstring_print(scratch.arena, "%s%c%s.app", build_folder, path_separator, program_name);
             if (!fs_exists(app_folder)) {
                 app_folder_ok = fs_make_folder(app_folder);
-                if (!app_folder_ok) log_error("failure making folder '%s'", app_folder);
+                if (!app_folder_ok) log_error("can't create folder '%s'", app_folder);
             }
             output = cstring_print(scratch.arena, "%s%s.app%c%s", syntax, program_name, path_separator, program_name);
         }
-        else output = cstring_print(scratch.arena, "%s%s.%s", syntax, program_name, extension);
+        else {
+            static const char *build_binary_extension[BASE_OS_COUNT] = {
+                [BASE_OS_WINDOWS]       = "exe",
+                [BASE_OS_MACOS]         = "bin",
+                [BASE_OS_IOS_DEVICE]    = "bin",
+                [BASE_OS_IOS_SIMULATOR] = "bin",
+                [BASE_OS_WASM]          = "wasm",
+            };
+
+            const char *extension = build_binary_extension[target_os];
+            output = cstring_print(scratch.arena, "%s%s.%s", syntax, program_name, extension);
+        }
         build_push_argument(&link, output);
 
         if (app_folder_ok) {
@@ -3994,16 +11612,16 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             const char *glue_path = cstring_print(scratch.arena, "%sbase%cbase_platform_wasm.js", &source_folder[3], path_separator);
             bool glue_ok = false;
             String glue = os_read_entire_file(scratch.arena, glue_path, &glue_ok);
-            if (!glue_ok) log_error("failed reading '%s'", glue_path);
+            if (!glue_ok) log_error("can't read '%s'", glue_path);
 
             bool glue_written = false;
             const char *glue_output_path = cstring_print(scratch.arena, "%s%c%s.js", build_folder, path_separator, program_name);
             if (glue_ok) {
-                fs_remove_file(glue_output_path);
+                (void)fs_remove_file(glue_output_path);
                 glue_written = os_write_entire_file(glue_output_path, glue.data, glue.count);
 
                 if (glue_written) print("wrote '%s'\n", glue_output_path);
-                else print("unable to write '%s'\n", glue_output_path);
+                else print("can't write '%s'\n", glue_output_path);
             }
 
             const char *page_path = cstring_print(scratch.arena, "%sbase%cbase_platform_wasm.html", &source_folder[3], path_separator);
@@ -4011,17 +11629,35 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             String page = {0};
             if (glue_written) {
                 page = os_read_entire_file(scratch.arena, page_path, &page_ok);
-                if (!page_ok) log_error("failed reading '%s'", page_path);
+                if (!page_ok) log_error("can't read '%s'", page_path);
+            }
+
+            String program_name_marker = S("PROGRAM_NAME");
+            u64 marker_index = 0;
+            while (marker_index < page.count && !string_starts_with(string_range(page, marker_index, page.count), program_name_marker)) marker_index += 1;
+            bool marker_is_missing = page_ok && marker_index == page.count;
+            if (marker_is_missing) log_error("`%S` is missing from '%s'", program_name_marker, page_path);
+            page_ok = page_ok && !marker_is_missing;
+
+            bool icon_written = false;
+            const char *icon_output_path = cstring_print(scratch.arena, "%s%c%s.svg", build_folder, path_separator, program_name);
+            if (page_ok) {
+                page = string_print(scratch.arena, "%S%s%S", string_range(page, 0, marker_index), program_name, string_range(page, marker_index + program_name_marker.count, page.count));
+                (void)fs_remove_file(icon_output_path);
+                icon_written = os_write_entire_file(icon_output_path, icon_svg.data, icon_svg.count);
+
+                if (icon_written) print("wrote '%s'\n", icon_output_path);
+                else print("can't write '%s'\n", icon_output_path);
             }
 
             bool html_ok = false;
             const char *html_output_path = cstring_print(scratch.arena, "%s%c%s.html", build_folder, path_separator, program_name);
-            if (page_ok) {
-                fs_remove_file(html_output_path);
+            if (icon_written) {
+                (void)fs_remove_file(html_output_path);
                 html_ok = os_write_entire_file(html_output_path, page.data, page.count);
 
                 if (html_ok) print("wrote '%s'\n", html_output_path);
-                else print("unable to write '%s'\n", html_output_path);
+                else print("can't write '%s'\n", html_output_path);
             }
             exit_code = !html_ok;
         }
@@ -4031,7 +11667,9 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         ok = false;
         const char *bundle_identifier = 0;
         if (exit_code == 0) {
-            const char *plist_format = STRINGIFY(
+            // TODO(felix): Programmatically get user instead of hardcoding to "felix".
+            bundle_identifier = cstring_print(scratch.arena, "com.felix.%c%s", program_name[0] | 0x20, &program_name[1]);
+            String plist = string_print(scratch.arena, STRINGIFY(
                 <?xml version="1.0" encoding="UTF-8"?>
                 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
                   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -4053,17 +11691,13 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                     <array><string>iPhoneSimulator</string></array>
                 </dict>
                 </plist>
-            );
-
-            // TODO(felix): Programmatically get user instead of hardcoding to "felix".
-            bundle_identifier = cstring_print(scratch.arena, "com.felix.%c%s", program_name[0] | 0x20, &program_name[1]);
-            String plist = string_print(scratch.arena, plist_format, program_name, program_name, program_name, bundle_identifier);
+            ), program_name, program_name, program_name, bundle_identifier);
 
             const char *path = cstring_print(scratch.arena, "%s%c%s.app%cInfo.plist", build_folder, path_separator, program_name, path_separator);
 
             ok = os_write_entire_file(path, plist.data, plist.count);
             if (!ok) {
-                log_error("failure writing '%s' (%llu bytes)", path, plist.count);
+                log_error("can't write '%s' (%llu bytes)", path, plist.count);
             } else print("Wrote %llu bytes to '%s'.\n", plist.count, path);
         }
 
@@ -4089,6 +11723,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         exit_code = ok ? 0 : 1;
     }
 
+    for (u32 i = 0; i < THREAD_ARENA_COUNT; i += 1) arena_free(thread_arena_needs[i].arena);
     scratch_end(scratch);
     return exit_code;
 }
@@ -4138,7 +11773,6 @@ static void base_platform_begin_frame(Platform *platform) {
     frame->seconds_since_last_frame = frame->timestamp_at_frame_start != 0.0 ? (f32)time_seconds_between_relative_timestamps(frame->timestamp_at_frame_start, now) : 0;
     frame->timestamp_at_frame_start = now;
     frame->id += 1;
-    atomic_store_u32(&platform->frame_is_requested, 0);
     platform->frame_requested_timestamp = 0;
     platform->mouse_position_is_read = false;
 }
@@ -4149,33 +11783,55 @@ static bool base_platform_camera_should_be_on(Platform *platform) {
 }
 
 static void base_platform_camera_still_copy(Platform *platform, Camera_Image image) {
+    Arena *arena = &platform->camera_still_arena;
+    arena_clear(arena);
     size_t size = size_t_from_u64((u64)image.stride * image.height);
-    arena_free(&platform->camera_still_arena);
-    u8 *pixels = arena_make_(&platform->camera_still_arena, size, 1, false);
-    memcpy(pixels, image.pixels, size);
-    u64 index = platform->frame.camera_still.index + 1;
-    platform->frame.camera_still = image;
-    platform->frame.camera_still.pixels = pixels;
-    platform->frame.camera_still.index = index;
+    bool has_memory = size <= arena_room(arena);
+    if (has_memory) {
+        u8 *pixels = arena_make_(arena, size, 1, false);
+        memcpy(pixels, image.pixels, size);
+        u64 index = platform->frame.camera_still.index + 1;
+        platform->frame.camera_still = image;
+        platform->frame.camera_still.pixels = pixels;
+        platform->frame.camera_still.index = index;
+    } else platform->frame.camera_still.pixels = 0;
     platform->camera_still_is_requested = false;
+}
+
+static bool base_platform_memory_get(Platform *platform, Arena *persistent_arena, Arena *frame_arena, u64 camera_image_byte_count) {
+    enum { PERSISTENT_ROOM = BASE_PLATFORM_PERSISTENT_ROOM, FRAME_ROOM = BASE_PLATFORM_FRAME_ROOM };
+    arena_Need needs[APP_MEMORY_NEED_COUNT_MAX + 3] = {
+        { persistent_arena, PERSISTENT_ROOM },
+        { frame_arena, FRAME_ROOM },
+        { &platform->camera_still_arena, platform->camera_still_is_requested ? camera_image_byte_count : 0 },
+    };
+    u32 app_need_count = 0;
+
+    #if !PLATFORM_NONE
+    {
+        app_need_count = app_memory_needs(platform, camera_image_byte_count, &needs[3]);
+    }
+    #endif
+
+    assert(app_need_count <= APP_MEMORY_NEED_COUNT_MAX);
+    return arenas_grow(needs, 3 + app_need_count);
 }
 
 static bool base_platform_mouse_is_resting(Platform *platform) {
     App_Frame_Info *frame = &platform->frame;
     bool a_mouse_button_is_down = false;
-    for (u32 button = 0; button < App_Mouse_Button_MAX_VALUE; button += 1) a_mouse_button_is_down = a_mouse_button_is_down || frame->mouse_down[button];
-    calc_V2 mouse = frame->mouse_position_read_without_redraw_on_move;
-    calc_V4 rest = platform->mouse_rest_rectangle;
+    for (App_Mouse_Button button = 0; button < App_Mouse_Button_MAX_VALUE; button += 1) a_mouse_button_is_down = a_mouse_button_is_down || frame->mouse_down[button];
+    V2 mouse = frame->mouse_position_read_without_redraw_on_move;
+    V4 rest = platform->mouse_rest_rectangle;
     bool mouse_is_resting = !a_mouse_button_is_down && rest.x <= mouse.x && mouse.x < rest.z && rest.y <= mouse.y && mouse.y < rest.w;
     return mouse_is_resting;
 }
 
-static calc_V2 base_platform_mouse_position(Platform *platform) {
+static V2 base_platform_mouse_position(Platform *platform) {
     platform->mouse_position_is_read = true;
     return platform->frame.mouse_position_read_without_redraw_on_move;
 }
 
-// TODO(felix): Damage tracking. Redraw only the window regions that changed since the last presented frame, and present only those with EGL_KHR_swap_buffers_with_damage, DXGI Present1 dirty rectangles or setNeedsDisplayInRect. Glass materials sample the backdrop, so a change below glass also damages the glass.
 static void base_platform_request_frame(Platform *platform) {
     bool frame_was_requested = atomic_exchange_u32(&platform->frame_is_requested, 1) != 0;
     if (!frame_was_requested) base_platform__wake(platform);
@@ -4186,35 +11842,22 @@ static void base_platform_request_frame_at(Platform *platform, f64 timestamp) {
     if (is_earlier) platform->frame_requested_timestamp = timestamp;
 }
 
-static void base_platform_reserve_frame_arena(Platform *platform) {
-    bool app_start_didnt_allocate_from_platform_arenas = platform->persistent_arena->memory == 0 && platform->frame_arena->memory == 0;
-    assert(app_start_didnt_allocate_from_platform_arenas);
-
-    u64 frame_arena_reservation = platform->frame_arena_startup_reservation_in_bytes;
-    if (frame_arena_reservation == 0) frame_arena_reservation = ARENA_DEFAULT_RESERVE_SIZE;
-    *platform->frame_arena = arena_reserve(size_t_from_u64(frame_arena_reservation));
-}
-
-static void base_platform__update_lanes(void *data) {
+static void base_platform__update_lanes(Platform *platform) {
     #if PLATFORM_NONE
     {
-        (void)data;
+        (void)platform;
         panic("PLATFORM=NONE");
     }
     #else
     {
-        app_update_lanes(data);
+        app_update_lanes(platform);
     }
     #endif
 }
 
 static void base_platform_start_lanes(Platform *platform) {
     u32 processor_count = 1;
-    #if BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_WASM
-    {
-        processor_count = thread_processor_count();
-    }
-    #endif
+    if (BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_WASM) processor_count = thread_processor_count();
 
     bool uses_worker_threads = processor_count > 1;
     u32 lane_count = 1;
@@ -4224,13 +11867,13 @@ static void base_platform_start_lanes(Platform *platform) {
         if (platform->lane_count_at_startup > 0) lane_count = platform->lane_count_at_startup;
     }
 
-    lanes_start(&platform->lanes, platform->persistent_arena, lane_count, uses_worker_threads, base_platform__update_lanes, platform);
+    lanes_start(platform, lane_count, uses_worker_threads);
 }
 
-static void lanes__worker_loop(void *data) {
-    Lanes_Worker *worker = data;
-    Lanes *lanes = worker->lanes;
-    thread_lane_set((Thread_Lane){ .group = &lanes->group, .index = worker->index });
+static Thread_Result lanes__worker_loop(void *thread) {
+    Lanes_Worker *worker = thread_entry_start(thread);
+    Lanes *lanes = &worker->platform->lanes;
+    (void)thread_lane_set((Thread_Lane){ .group = &lanes->group, .index = worker->index });
     u64 handled_wake_count = 0;
     for (;;) {
         if (thread_lane_index() == 0) {
@@ -4239,7 +11882,7 @@ static void lanes__worker_loop(void *data) {
         }
         thread_lane_broadcast_u64(&handled_wake_count, 0);
 
-        lanes->procedure(lanes->data);
+        base_platform__update_lanes(worker->platform);
         thread_lane_sync();
 
         if (thread_lane_index() == 0) {
@@ -4249,16 +11892,17 @@ static void lanes__worker_loop(void *data) {
     }
 }
 
-static void lanes_start(Lanes *lanes, Arena *arena, u32 lane_count, bool uses_worker_threads, Lanes_Procedure *procedure, void *data) {
+static void lanes_start(Platform *platform, u32 lane_count, bool uses_worker_threads) {
     assert(lane_count > 0);
     assert(lane_count == 1 || uses_worker_threads);
-    *lanes = (Lanes){ .procedure = procedure, .data = data };
+    Lanes *lanes = &platform->lanes;
+    *lanes = (Lanes){0};
     thread_lane_group_init(&lanes->group, lane_count);
     if (uses_worker_threads) {
-        lanes->workers = arena_make(arena, lane_count, Lanes_Worker);
+        lanes->workers = arena_make(platform->persistent_arena, lane_count, Lanes_Worker);
         for (u32 index = 0; index < lane_count; index += 1) {
             Lanes_Worker *worker = &lanes->workers[index];
-            *worker = (Lanes_Worker){ .lanes = lanes, .index = index };
+            *worker = (Lanes_Worker){ .platform = platform, .index = index };
             bool started = thread_start(&worker->thread, lanes__worker_loop, worker);
             assert(started);
         }
@@ -4268,157 +11912,23 @@ static void lanes_start(Lanes *lanes, Arena *arena, u32 lane_count, bool uses_wo
 static void lanes_wait(Lanes *lanes) {
     u32 wanted_wake_count = atomic_load_u32(&lanes->wake_count);
     u32 finished_wake_count = atomic_load_u32(&lanes->finished_wake_count);
-    while ((i32)(finished_wake_count - wanted_wake_count) < 0) {
+    i32 unfinished_wake_count = (i32)(wanted_wake_count - finished_wake_count);
+    for (i32 i = 0; i < unfinished_wake_count && (i32)(finished_wake_count - wanted_wake_count) < 0; i += 1) {
         thread_address_wait_while_equal(&lanes->finished_wake_count, finished_wake_count);
         finished_wake_count = atomic_load_u32(&lanes->finished_wake_count);
     }
+    assert((i32)(finished_wake_count - wanted_wake_count) >= 0);
 }
 
-static void lanes_wake(Lanes *lanes) {
+static void lanes_wake(Platform *platform) {
+    Lanes *lanes = &platform->lanes;
     u32 wake_count = atomic_add_u32(&lanes->wake_count, 1) + 1;
     if (lanes->workers != 0) {
         thread_address_wake_all(&lanes->wake_count);
     } else {
-        lanes->procedure(lanes->data);
+        base_platform__update_lanes(platform);
         atomic_store_u32(&lanes->finished_wake_count, wake_count);
     }
-}
-
-typedef struct {
-    u64 key;
-    u64 last_used_frame;
-    u32 generation;
-    u32 next_in_bucket;
-    u32 older_slot;
-    u32 newer_slot;
-    bool is_used;
-    bool is_keyed_by_content;
-    bool must_not_be_evicted;
-} GPU_Cache_Entry;
-
-typedef struct {
-    GPU_Cache_Entry *entries;
-    u32 *first_slot_from_bucket;
-    u32 exponent;
-    u32 oldest_slot;
-    u32 newest_slot;
-} GPU_Cache;
-
-static u32 gpu__cache_bucket(const GPU_Cache *cache, u64 key) {
-    return (u32)(key ^ (key >> 32)) & ((1u << cache->exponent) - 1);
-}
-
-static u32 gpu__cache_find(const GPU_Cache *cache, u64 key, bool is_keyed_by_content) {
-    u32 found_slot = 0;
-    u32 slot = cache->first_slot_from_bucket[gpu__cache_bucket(cache, key)];
-    while (slot != 0 && found_slot == 0) {
-        const GPU_Cache_Entry *entry = &cache->entries[slot];
-        if (entry->key == key && entry->is_keyed_by_content == is_keyed_by_content) found_slot = slot;
-        slot = entry->next_in_bucket;
-    }
-    return found_slot;
-}
-
-static void gpu__cache_link_as_newest(GPU_Cache *cache, u32 slot) {
-    GPU_Cache_Entry *entry = &cache->entries[slot];
-    entry->older_slot = cache->newest_slot;
-    entry->newer_slot = 0;
-    if (cache->newest_slot != 0) cache->entries[cache->newest_slot].newer_slot = slot;
-    else cache->oldest_slot = slot;
-    cache->newest_slot = slot;
-}
-
-static void gpu__cache_unlink(GPU_Cache *cache, u32 slot) {
-    GPU_Cache_Entry *entry = &cache->entries[slot];
-    if (entry->older_slot != 0) cache->entries[entry->older_slot].newer_slot = entry->newer_slot;
-    else cache->oldest_slot = entry->newer_slot;
-    if (entry->newer_slot != 0) cache->entries[entry->newer_slot].older_slot = entry->older_slot;
-    else cache->newest_slot = entry->older_slot;
-}
-
-static u32 gpu__cache_insert(GPU_Cache *cache, u64 key, bool is_keyed_by_content, u64 frame_index) {
-    u32 slot = cache->oldest_slot;
-    GPU_Cache_Entry *entry = &cache->entries[slot];
-    assert(!entry->is_used);
-
-    u32 bucket = gpu__cache_bucket(cache, key);
-    entry->key = key;
-    entry->last_used_frame = frame_index;
-    entry->is_used = true;
-    entry->is_keyed_by_content = is_keyed_by_content;
-    entry->next_in_bucket = cache->first_slot_from_bucket[bucket];
-    cache->first_slot_from_bucket[bucket] = slot;
-    gpu__cache_unlink(cache, slot);
-    gpu__cache_link_as_newest(cache, slot);
-    return slot;
-}
-
-static GPU_Cache gpu__cache_make(Arena *persistent_arena, u32 exponent) {
-    u32 capacity = 1u << exponent;
-    GPU_Cache cache = {
-        .entries = arena_make(persistent_arena, capacity + 1, GPU_Cache_Entry),
-        .first_slot_from_bucket = arena_make(persistent_arena, capacity, u32),
-        .exponent = exponent,
-    };
-    for (u32 slot = 1; slot <= capacity; slot += 1) gpu__cache_link_as_newest(&cache, slot);
-    return cache;
-}
-
-static void gpu__cache_mark_used(GPU_Cache *cache, u32 slot, u64 frame_index) {
-    GPU_Cache_Entry *entry = &cache->entries[slot];
-    if (entry->last_used_frame != frame_index) {
-        gpu__cache_unlink(cache, slot);
-        gpu__cache_link_as_newest(cache, slot);
-        entry->last_used_frame = frame_index;
-    }
-}
-
-static u32 gpu__cache_oldest_evictable_slot(const GPU_Cache *cache) {
-    u32 slot = cache->oldest_slot;
-    while (slot != 0 && (!cache->entries[slot].is_used || cache->entries[slot].must_not_be_evicted)) slot = cache->entries[slot].newer_slot;
-    return slot;
-}
-
-#define GPU_MAX_MESHES_EXPONENT 12
-#define GPU_MAX_SHADERS_EXPONENT 8
-#define GPU_MAX_TEXTURES_EXPONENT 10
-#define GPU_ID_SLOT_BITS 20
-#define GPU_ID_GENERATION_MASK ((1u << (32 - GPU_ID_SLOT_BITS)) - 1)
-_Static_assert(GPU_MAX_MESHES_EXPONENT < GPU_ID_SLOT_BITS && GPU_MAX_SHADERS_EXPONENT < GPU_ID_SLOT_BITS && GPU_MAX_TEXTURES_EXPONENT < GPU_ID_SLOT_BITS, "every cache slot fits in an Id");
-static void gpu__cache_remove(GPU_Cache *cache, u32 slot) {
-    GPU_Cache_Entry *entry = &cache->entries[slot];
-
-    u32 *link = &cache->first_slot_from_bucket[gpu__cache_bucket(cache, entry->key)];
-    while (*link != slot) link = &cache->entries[*link].next_in_bucket;
-    *link = entry->next_in_bucket;
-
-    gpu__cache_unlink(cache, slot);
-    entry->older_slot = 0;
-    entry->newer_slot = cache->oldest_slot;
-    if (cache->oldest_slot != 0) cache->entries[cache->oldest_slot].older_slot = slot;
-    else cache->newest_slot = slot;
-    cache->oldest_slot = slot;
-    entry->is_used = false;
-    entry->must_not_be_evicted = false;
-    entry->generation = (entry->generation + 1) & GPU_ID_GENERATION_MASK;
-}
-
-static u32 gpu__id_from_slot(const GPU_Cache *cache, u32 slot) {
-    return (cache->entries[slot].generation << GPU_ID_SLOT_BITS) | slot;
-}
-
-static u32 gpu__slot_from_id(const GPU_Cache *cache, u32 id, bool *ok) {
-    u32 slot = id & ((1u << GPU_ID_SLOT_BITS) - 1);
-    u32 generation = id >> GPU_ID_SLOT_BITS;
-    u32 capacity = 1u << cache->exponent;
-
-    bool slot_is_in_range = slot != 0 && slot <= capacity;
-    u32 checked_slot = slot_is_in_range ? slot : 0;
-    const GPU_Cache_Entry *entry = &cache->entries[checked_slot];
-    bool is_valid = slot_is_in_range && entry->is_used && entry->generation == generation;
-
-    *ok = is_valid;
-    return is_valid ? slot : 0;
 }
 
 #define BASE_GPU_IMPLEMENTATION
@@ -4426,7 +11936,6 @@ static u32 gpu__slot_from_id(const GPU_Cache *cache, u32 id, bool *ok) {
 
 #define BASE_UI_IMPLEMENTATION
 #include "base/base_ui.h"
-
 
 
 #endif // defined(BASE_IMPLEMENTATION)

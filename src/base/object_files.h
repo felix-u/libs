@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-11-15
+// https://github.com/felix-u 2026-12-28
 // Public domain. NO WARRANTY - use at your own risk
 
 
@@ -23,49 +23,67 @@
     #endif
 #endif
 
-typedef enum {
-    object_Bundle_COFF                  = 1 << 0,
-    object_Bundle_MACHO_MACOS           = 1 << 1,
-    object_Bundle_MACHO_IOS             = 1 << 2,
-    object_Bundle_MACHO_IOS_SIMULATOR   = 1 << 3,
-    object_Bundle_WASM                  = 1 << 4,
+typedef unsigned char object_Format;
+enum {
+    object_Format_COFF = 0,
+    object_Format_MACHO_IOS,
+    object_Format_MACHO_IOS_SIMULATOR,
+    object_Format_MACHO_MACOS,
+    object_Format_WASM,
+};
 
-    object_Bundle_READ = 1 << 5,
-    object_Bundle_WRITE = 1 << 6,
-} object_Bundle_Flags;
-#define OBJECT_BUNDLE_ANY_MACHO (object_Bundle_MACHO_MACOS | object_Bundle_MACHO_IOS | object_Bundle_MACHO_IOS_SIMULATOR)
+typedef struct {
+    const char *name;
+    unsigned name_length;
+    unsigned offset;
+    unsigned size;
+} object_Symbol;
 
-OBJECT_FUNCTION unsigned char *object_bundle(
-    const char *array_name, unsigned array_name_length,
-    void *data, unsigned data_size,
-    unsigned char *buffer, unsigned long long *buffer_size,
-    object_Bundle_Flags flags
-);
+typedef struct {
+    const void *data;
+    const object_Symbol *symbols;
+    unsigned data_size;
+    unsigned symbol_count;
+    object_Format format;
+    _Bool data_is_writable;
+} object_File;
+
+typedef struct {
+    unsigned long long size;
+    unsigned long long data_offset;
+} object_Layout;
 
 // COFF:
 //      https://learn.microsoft.com/en-us/windows/win32/debug/pe-format
 
 typedef unsigned short object_COFF_File_Header_Flags;
 enum {
-    object_COFF_File_Header_RELOCS_STRIPPED         = 0x0001,
-    object_COFF_File_Header_EXECUTABLE_IMAGE        = 0x0002,
-    object_COFF_File_Header_LINE_NUMS_STRIPPED      = 0x0004, // deprecated, should be 0
-    object_COFF_File_Header_LOCAL_SYMS_STRIPPED     = 0x0008, // deprecated, should be 0
-    object_COFF_File_Header_AGGRESSIVE_WS_TRIM      = 0x0010, // deprecated, should be 0
-    object_COFF_File_Header_LARGE_ADDRESS_AWARE     = 0x0020,
-    object_COFF_File_Header_BYTES_REVERSED_LO       = 0x0080, // deprecated, should be 0
-    object_COFF_File_Header_32BIT_MACHINE           = 0x0100,
-    object_COFF_File_Header_DEBUG_STRIPPED          = 0x0200,
-    object_COFF_File_Header_REMOVABLE_RUN_FROM_SWAP = 0x0400,
-    object_COFF_File_Header_NET_RUN_FROM_SWAP       = 0x0800,
-    object_COFF_File_Header_SYSTEM                  = 0x1000,
-    object_COFF_File_Header_DLL                     = 0x2000,
-    object_COFF_File_Header_UP_SYSTEM_ONLY          = 0x4000,
-    object_COFF_File_Header_BYTES_REVERSED_HI       = 0x8000, // deprecated, should be 0
+    object_COFF_File_Header_RELOCS_STRIPPED         = 1 <<  0,
+    object_COFF_File_Header_EXECUTABLE_IMAGE        = 1 <<  1,
+    object_COFF_File_Header_LINE_NUMS_STRIPPED      = 1 <<  2, // deprecated, should be 0
+    object_COFF_File_Header_LOCAL_SYMS_STRIPPED     = 1 <<  3, // deprecated, should be 0
+    object_COFF_File_Header_AGGRESSIVE_WS_TRIM      = 1 <<  4, // deprecated, should be 0
+    object_COFF_File_Header_LARGE_ADDRESS_AWARE     = 1 <<  5,
+    object_COFF_File_Header_BYTES_REVERSED_LO       = 1 <<  7, // deprecated, should be 0
+    object_COFF_File_Header_32BIT_MACHINE           = 1 <<  8,
+    object_COFF_File_Header_DEBUG_STRIPPED          = 1 <<  9,
+    object_COFF_File_Header_REMOVABLE_RUN_FROM_SWAP = 1 << 10,
+    object_COFF_File_Header_NET_RUN_FROM_SWAP       = 1 << 11,
+    object_COFF_File_Header_SYSTEM                  = 1 << 12,
+    object_COFF_File_Header_DLL                     = 1 << 13,
+    object_COFF_File_Header_UP_SYSTEM_ONLY          = 1 << 14,
+    object_COFF_File_Header_BYTES_REVERSED_HI       = 1 << 15, // deprecated, should be 0
+};
+
+typedef unsigned short object_COFF_Machine;
+enum {
+    object_COFF_Machine_UNKNOWN = 0x0000,
+    object_COFF_Machine_AMD64   = 0x8664,
+    object_COFF_Machine_ARM64   = 0xaa64,
 };
 
 typedef struct {
-    unsigned short machine; // also given as "magic"
+    object_COFF_Machine machine; // also given as "magic"
     unsigned short number_of_sections;
     unsigned time_date_stamp;
     unsigned pointer_to_symbol_table;
@@ -77,42 +95,42 @@ OBJECT_STATIC_ASSERT(sizeof(object_COFF_File_Header) == 20, "code assumes no add
 
 typedef unsigned object_COFF_Section_Header_Flags;
 enum {
-    object_COFF_Section_Header_TYPE_NO_PAD            = 0x00000008, // deprecated, use ALIGN_1BYTES
-    object_COFF_Section_Header_CNT_CODE               = 0x00000020,
-    object_COFF_Section_Header_CNT_INITIALIZED_DATA   = 0x00000040,
-    object_COFF_Section_Header_CNT_UNINITIALIZED_DATA = 0x00000080,
-    object_COFF_Section_Header_LNK_OTHER              = 0x00000100, // reserved for future use
-    object_COFF_Section_Header_LNK_INFO               = 0x00000200,
-    object_COFF_Section_Header_LNK_REMOVE             = 0x00000800,
-    object_COFF_Section_Header_LNK_COMDAT             = 0x00001000,
-    object_COFF_Section_Header_GPREL                  = 0x00008000,
-    object_COFF_Section_Header_MEM_PURGEABLE          = 0x00020000, // reserved for future use
-    object_COFF_Section_Header_MEM_16BIT              = 0x00020000, // reserved for future use
-    object_COFF_Section_Header_MEM_LOCKED             = 0x00040000, // reserved for future use
-    object_COFF_Section_Header_MEM_PRELOAD            = 0x00080000, // reserved for future use
-    object_COFF_Section_Header_ALIGN_1BYTES           = 0x00100000,
-    object_COFF_Section_Header_ALIGN_2BYTES           = 0x00200000,
-    object_COFF_Section_Header_ALIGN_4BYTES           = 0x00300000,
-    object_COFF_Section_Header_ALIGN_8BYTES           = 0x00400000,
-    object_COFF_Section_Header_ALIGN_16BYTES          = 0x00500000,
-    object_COFF_Section_Header_ALIGN_32BYTES          = 0x00600000,
-    object_COFF_Section_Header_ALIGN_64BYTES          = 0x00700000,
-    object_COFF_Section_Header_ALIGN_128BYTES         = 0x00800000,
-    object_COFF_Section_Header_ALIGN_256BYTES         = 0x00900000,
-    object_COFF_Section_Header_ALIGN_512BYTES         = 0x00A00000,
-    object_COFF_Section_Header_ALIGN_1024BYTES        = 0x00B00000,
-    object_COFF_Section_Header_ALIGN_2048BYTES        = 0x00C00000,
-    object_COFF_Section_Header_ALIGN_4096BYTES        = 0x00D00000,
-    object_COFF_Section_Header_ALIGN_8192BYTES        = 0x00E00000,
-    object_COFF_Section_Header_LNK_NRELOC_OVFL        = 0x01000000,
-    object_COFF_Section_Header_MEM_DISCARDABLE        = 0x02000000,
-    object_COFF_Section_Header_MEM_NOT_CACHED         = 0x04000000,
-    object_COFF_Section_Header_MEM_NOT_PAGED          = 0x08000000,
-    object_COFF_Section_Header_MEM_SHARED             = 0x10000000,
-    object_COFF_Section_Header_MEM_EXECUTE            = 0x20000000,
-    object_COFF_Section_Header_MEM_READ               = 0x40000000,
+    object_COFF_Section_Header_TYPE_NO_PAD            = 1 <<  3, // deprecated, use ALIGN_1BYTES
+    object_COFF_Section_Header_CNT_CODE               = 1 <<  5,
+    object_COFF_Section_Header_CNT_INITIALIZED_DATA   = 1 <<  6,
+    object_COFF_Section_Header_CNT_UNINITIALIZED_DATA = 1 <<  7,
+    object_COFF_Section_Header_LNK_OTHER              = 1 <<  8, // reserved for future use
+    object_COFF_Section_Header_LNK_INFO               = 1 <<  9,
+    object_COFF_Section_Header_LNK_REMOVE             = 1 << 11,
+    object_COFF_Section_Header_LNK_COMDAT             = 1 << 12,
+    object_COFF_Section_Header_GPREL                  = 1 << 15,
+    object_COFF_Section_Header_MEM_PURGEABLE          = 1 << 17, // reserved for future use
+    object_COFF_Section_Header_MEM_16BIT              = 1 << 17, // reserved for future use
+    object_COFF_Section_Header_MEM_LOCKED             = 1 << 18, // reserved for future use
+    object_COFF_Section_Header_MEM_PRELOAD            = 1 << 19, // reserved for future use
+    object_COFF_Section_Header_ALIGN_1BYTES           = 1 << 20,
+    object_COFF_Section_Header_ALIGN_2BYTES           = 2 << 20,
+    object_COFF_Section_Header_ALIGN_4BYTES           = 3 << 20,
+    object_COFF_Section_Header_ALIGN_8BYTES           = 4 << 20,
+    object_COFF_Section_Header_ALIGN_16BYTES          = 5 << 20,
+    object_COFF_Section_Header_ALIGN_32BYTES          = 6 << 20,
+    object_COFF_Section_Header_ALIGN_64BYTES          = 7 << 20,
+    object_COFF_Section_Header_ALIGN_128BYTES         = 8 << 20,
+    object_COFF_Section_Header_ALIGN_256BYTES         = 9 << 20,
+    object_COFF_Section_Header_ALIGN_512BYTES         = 10 << 20,
+    object_COFF_Section_Header_ALIGN_1024BYTES        = 11 << 20,
+    object_COFF_Section_Header_ALIGN_2048BYTES        = 12 << 20,
+    object_COFF_Section_Header_ALIGN_4096BYTES        = 13 << 20,
+    object_COFF_Section_Header_ALIGN_8192BYTES        = 14 << 20,
+    object_COFF_Section_Header_LNK_NRELOC_OVFL        = 1 << 24,
+    object_COFF_Section_Header_MEM_DISCARDABLE        = 1 << 25,
+    object_COFF_Section_Header_MEM_NOT_CACHED         = 1 << 26,
+    object_COFF_Section_Header_MEM_NOT_PAGED          = 1 << 27,
+    object_COFF_Section_Header_MEM_SHARED             = 1 << 28,
+    object_COFF_Section_Header_MEM_EXECUTE            = 1 << 29,
+    object_COFF_Section_Header_MEM_READ               = 1 << 30,
     // NOTE(felix): this bypasses error "enumerator value is not representable in the underlying type". I suppose the anonymous enum is treated as a signed int while parsing
-    #define object_COFF_Section_Header_MEM_WRITE 0x80000000
+    #define object_COFF_Section_Header_MEM_WRITE ((object_COFF_Section_Header_Flags)(1u << 31))
 };
 
 typedef struct {
@@ -128,6 +146,83 @@ typedef struct {
     object_COFF_Section_Header_Flags flags;
 } object_COFF_Section_Header;
 OBJECT_STATIC_ASSERT(sizeof(object_COFF_Section_Header) == 40, "code assumes no added padding");
+
+typedef unsigned short object_COFF_Relocation_Type;
+enum {
+    object_COFF_Relocation_Type_AMD64_ADDR32NB = 0x0003,
+    object_COFF_Relocation_Type_ARM64_ADDR32NB = 0x0002,
+};
+
+typedef struct {
+    unsigned virtual_address;
+    unsigned symbol_table_index;
+    object_COFF_Relocation_Type type;
+} object_COFF_Relocation;
+#define OBJECT_COFF_RELOCATION_SIZE 10
+OBJECT_STATIC_ASSERT(sizeof(object_COFF_Relocation) == OBJECT_COFF_RELOCATION_SIZE + 2, "code assumes 2 added trailing padding bytes");
+
+typedef struct {
+    unsigned characteristics;
+    unsigned time_date_stamp;
+    unsigned short major_version;
+    unsigned short minor_version;
+    unsigned short number_of_name_entries;
+    unsigned short number_of_id_entries;
+} object_COFF_Resource_Directory;
+OBJECT_STATIC_ASSERT(sizeof(object_COFF_Resource_Directory) == 16, "code assumes no added padding");
+
+#define OBJECT_COFF_RESOURCE_DIRECTORY_ENTRY_OFFSET_IS_SUBDIRECTORY 0x80000000
+typedef struct {
+    unsigned id;
+    unsigned offset;
+} object_COFF_Resource_Directory_Entry;
+OBJECT_STATIC_ASSERT(sizeof(object_COFF_Resource_Directory_Entry) == 8, "code assumes no added padding");
+
+typedef struct {
+    unsigned data_rva;
+    unsigned size;
+    unsigned codepage;
+    unsigned reserved;
+} object_COFF_Resource_Data_Entry;
+OBJECT_STATIC_ASSERT(sizeof(object_COFF_Resource_Data_Entry) == 16, "code assumes no added padding");
+
+typedef enum {
+    object_COFF_Resource_Type_ICON = 3,
+    object_COFF_Resource_Type_GROUP_ICON = 14,
+} object_COFF_Resource_Type;
+
+typedef unsigned short object_COFF_Icon_Group_Type;
+enum {
+    object_COFF_Icon_Group_Type_ICON = 1,
+    object_COFF_Icon_Group_Type_CURSOR = 2,
+};
+
+typedef struct {
+    unsigned short reserved;
+    object_COFF_Icon_Group_Type type;
+    unsigned short number_of_entries;
+} object_COFF_Icon_Group;
+OBJECT_STATIC_ASSERT(sizeof(object_COFF_Icon_Group) == 6, "code assumes no added padding");
+
+typedef struct {
+    unsigned char width;
+    unsigned char height;
+    unsigned char number_of_colors;
+    unsigned char reserved;
+    unsigned short planes;
+    unsigned short bits_per_pixel;
+    unsigned image_size;
+    unsigned short image_id;
+} object_COFF_Icon_Group_Entry;
+#define OBJECT_COFF_ICON_GROUP_ENTRY_SIZE 14
+OBJECT_STATIC_ASSERT(sizeof(object_COFF_Icon_Group_Entry) == OBJECT_COFF_ICON_GROUP_ENTRY_SIZE + 2, "code assumes 2 added trailing padding bytes");
+
+typedef struct {
+    object_COFF_Resource_Type type;
+    unsigned id;
+    const void *data;
+    unsigned data_size;
+} object_COFF_Resource;
 
 typedef union {
     char short_name[8];
@@ -363,18 +458,18 @@ enum {
 
 typedef unsigned object_MachO_Memory_Permissions;
 enum {
-    object_MachO_Memory_Permission_READ    = 0x01,
-    object_MachO_Memory_Permission_WRITE   = 0x02,
-    object_MachO_Memory_Permission_EXECUTE = 0x04,
+    object_MachO_Memory_Permission_READ    = 1 <<  0,
+    object_MachO_Memory_Permission_WRITE   = 1 <<  1,
+    object_MachO_Memory_Permission_EXECUTE = 1 <<  2,
 };
 
 typedef unsigned object_MachO_Segment_Flags;
 enum {
-    object_MachO_Segment_Flag_CONTENTS_HIGH_LOW_ZERO       = 0x00001, // for stacks in core files
-    object_MachO_Segment_Flag_VM_ALLOCATED_BY_FIXED_VM_LIB = 0x00010,
-    object_MachO_Segment_Flag_NO_RELOCATION                = 0x00100,
-    object_MachO_Segment_Flag_PROTECTED                    = 0x01000,
-    object_MachO_Segment_Flag_READ_ONLY_AFTER_RELOCATIONS  = 0x10000,
+    object_MachO_Segment_Flag_CONTENTS_HIGH_LOW_ZERO       = 1 <<  0, // for stacks in core files
+    object_MachO_Segment_Flag_VM_ALLOCATED_BY_FIXED_VM_LIB = 1 <<  4,
+    object_MachO_Segment_Flag_NO_RELOCATION                = 1 <<  8,
+    object_MachO_Segment_Flag_PROTECTED                    = 1 << 12,
+    object_MachO_Segment_Flag_READ_ONLY_AFTER_RELOCATIONS  = 1 << 16,
 };
 
 typedef struct {
@@ -394,7 +489,7 @@ OBJECT_STATIC_ASSERT(sizeof(object_MachO_Load_Command_Segment_64_Bit) == 72, "co
 
 typedef unsigned object_MachO_Segment_Section_Flag_Or_Type;
 enum {
-    #define object_MachO_Segment_Section_Flag_ONLY_MACHINE_INSTRUCTIONS    (1 << 31)
+    #define object_MachO_Segment_Section_Flag_ONLY_MACHINE_INSTRUCTIONS    ((object_MachO_Segment_Section_Flag_Or_Type)1 << 31)
     object_MachO_Segment_Section_Flag_CONTAINS_COALESCED_SYMBOLS          = 1 << 30,
     object_MachO_Segment_Section_Flag_STRIP_STATIC_SYMBOLS_IF_MH_DYLDLINK = 1 << 29,
     object_MachO_Segment_Section_Flag_NO_DEAD_STRIPPING                   = 1 << 28,
@@ -405,11 +500,11 @@ enum {
     object_MachO_Segment_Section_Flag_HAS_EXTERNAL_RELOCATIONS            = 1 <<  9,
     object_MachO_Segment_Section_Flag_HAS_LOCAL_RELOCATIONS               = 1 <<  8,
 
-    object_MachO_Segment_Section_Type_ONLY_NON_LAZY_SYMBOL_POINTERS                   = 0x06,
-    object_MachO_Segment_Section_Type_ONLY_LAZY_SYMBOL_POINTERS                       = 0x07,
-    object_MachO_Segment_Section_Type_ONLY_SYMBOL_STUBS                               = 0x08,
-    object_MachO_Segment_Section_Type_ZERO_FILL_ON_DEMAND                             = 0x0c,
-    object_MachO_Segment_Section_Type_ONLY_LAZY_SYMBOL_POINTERS_TO_LAZY_LOADED_DYLIBS = 0x10,
+    object_MachO_Segment_Section_Type_ONLY_NON_LAZY_SYMBOL_POINTERS                   = 6 << 0,
+    object_MachO_Segment_Section_Type_ONLY_LAZY_SYMBOL_POINTERS                       = 7 << 0,
+    object_MachO_Segment_Section_Type_ONLY_SYMBOL_STUBS                               = 8 << 0,
+    object_MachO_Segment_Section_Type_ZERO_FILL_ON_DEMAND                             = 12 << 0,
+    object_MachO_Segment_Section_Type_ONLY_LAZY_SYMBOL_POINTERS_TO_LAZY_LOADED_DYLIBS = 16 << 0,
 };
 
 typedef struct {
@@ -488,29 +583,29 @@ OBJECT_STATIC_ASSERT(sizeof(object_MachO_Load_Command_Min_OS_Version) == 24, "co
 
 typedef unsigned char object_MachO_Symbol_Type;
 enum {
-    object_MachO_Symbol_Type_UNDEFINED                 = 0x00,
-    object_MachO_Symbol_Type_ABSOLUTE                  = 0x02,
-    object_MachO_Symbol_Type_INDIRECT                  = 0x0a,
-    object_MachO_Symbol_Type_PREBOUND_UNDEFINED        = 0x0c,
-    object_MachO_Symbol_Type_DEFINED_IN_SECTION_NUMBER = 0x0e,
+    object_MachO_Symbol_Type_UNDEFINED                 = 0,
+    object_MachO_Symbol_Type_ABSOLUTE                  = 1 << 1,
+    object_MachO_Symbol_Type_INDIRECT                  = 5 << 1,
+    object_MachO_Symbol_Type_PREBOUND_UNDEFINED        = 6 << 1,
+    object_MachO_Symbol_Type_DEFINED_IN_SECTION_NUMBER = 7 << 1,
 
-    object_MachO_Symbol_Type_PRIVATE  = 0x10,
-    object_MachO_Symbol_Type_EXTERNAL = 0x01,
+    object_MachO_Symbol_Type_PRIVATE  = 1 <<  4,
+    object_MachO_Symbol_Type_EXTERNAL = 1 <<  0,
 };
 
 typedef unsigned char object_MachO_Symbol_Dynamic_Loader_Flags_And_Address_Type;
 enum {
-    object_MachO_Symbol_Dynamic_Loader_Flag_SYMBOL_DEFINED_AND_REFERENCED     = 0x10,
-    object_MachO_Symbol_Dynamic_Loader_Flag_USED_BY_DYNAMIC_LINKER_AT_RUNTIME = 0x20,
-    object_MachO_Symbol_Dynamic_Loader_Flag_ADDRESS_0_IF_UNDEFINED            = 0x40,
-    object_MachO_Symbol_Dynamic_Loader_Flag_IGNORE_DEFINITION_IF_REPEATED     = 0x80,
+    object_MachO_Symbol_Dynamic_Loader_Flag_SYMBOL_DEFINED_AND_REFERENCED     = 1 <<  4,
+    object_MachO_Symbol_Dynamic_Loader_Flag_USED_BY_DYNAMIC_LINKER_AT_RUNTIME = 1 <<  5,
+    object_MachO_Symbol_Dynamic_Loader_Flag_ADDRESS_0_IF_UNDEFINED            = 1 <<  6,
+    object_MachO_Symbol_Dynamic_Loader_Flag_IGNORE_DEFINITION_IF_REPEATED     = 1 <<  7,
 
-    object_MachO_Symbol_Address_Type_NON_LAZY_METHOD_CALL             = 0x00,
-    object_MachO_Symbol_Address_Type_LAZY_METHOD_CALL                 = 0x01,
-    object_MachO_Symbol_Address_Type_METHOD_CALL_DEFINED_HERE         = 0x02,
-    object_MachO_Symbol_Address_Type_PRIVATE_METHOD_CALL_DEFINED_HERE = 0x03,
-    object_MachO_Symbol_Address_Type_PRIVATE_NON_LAZY_METHOD_CALL     = 0x04,
-    object_MachO_Symbol_Address_Type_PRIVATE_LAZY_METHOD_CALL         = 0x05,
+    object_MachO_Symbol_Address_Type_NON_LAZY_METHOD_CALL             = 0,
+    object_MachO_Symbol_Address_Type_LAZY_METHOD_CALL                 = 1 << 0,
+    object_MachO_Symbol_Address_Type_METHOD_CALL_DEFINED_HERE         = 2 << 0,
+    object_MachO_Symbol_Address_Type_PRIVATE_METHOD_CALL_DEFINED_HERE = 3 << 0,
+    object_MachO_Symbol_Address_Type_PRIVATE_NON_LAZY_METHOD_CALL     = 4 << 0,
+    object_MachO_Symbol_Address_Type_PRIVATE_LAZY_METHOD_CALL         = 5 << 0,
 };
 
 typedef struct {
@@ -527,6 +622,9 @@ typedef struct {
     unsigned long long address;
 } object_MachO_Symbol_64_Bit;
 OBJECT_STATIC_ASSERT(sizeof(object_MachO_Symbol_64_Bit) == 16, "code assumes no added padding");
+
+OBJECT_FUNCTION unsigned long long object_coff_resources_write(const object_COFF_Resource *resources, unsigned resource_count, object_COFF_Machine machine, void *buffer, unsigned long long buffer_size);
+OBJECT_FUNCTION object_Layout      object_file_write(const object_File *file, void *buffer, unsigned long long buffer_size);
 
 
 #endif // OBJECT_H
@@ -553,11 +651,6 @@ static inline void object__write(unsigned char *buffer, unsigned long long *writ
     *written += size;
 }
 
-static inline unsigned object__macho_version(unsigned short major, unsigned char minor, unsigned char patch) {
-    unsigned result = ((unsigned)major << 16) | ((unsigned)minor << 8) | (unsigned)patch;
-    return result;
-}
-
 #define OBJECT__WASM_PADDED_LEB128_SIZE 5
 
 static inline void object__write_wasm_padded_u32(unsigned char *buffer, unsigned long long *written, unsigned value) {
@@ -575,385 +668,477 @@ static inline void object__write_wasm_name(unsigned char *buffer, unsigned long 
     object__write(buffer, written, name, name_length);
 }
 
-OBJECT_FUNCTION unsigned char *object_bundle(
-    const char *array_name, unsigned array_name_length,
-    void *data, unsigned data_size,
-    unsigned char *buffer, unsigned long long *buffer_size,
-    object_Bundle_Flags flags
+static object_Layout object__coff_write(
+    object_COFF_File_Header file_header,
+    object_COFF_Section_Header section_header,
+    object_COFF_Symbol symbol_template,
+    const object_Symbol *symbols, unsigned symbol_count,
+    unsigned char *buffer, unsigned long long buffer_size
 ) {
-    unsigned char *data_in_object_file = 0;
-    unsigned long long written = 0;
+    unsigned long long string_table_size = sizeof(unsigned);
+    for (unsigned i = 0; i < symbol_count; i += 1) {
+        _Bool name_is_in_string_table = symbols[i].name_length > sizeof symbol_template.name.short_name;
+        if (name_is_in_string_table) string_table_size += (unsigned long long)symbols[i].name_length + 1;
+    }
 
-    _Bool read = !!(flags & object_Bundle_READ);
-    _Bool write = !!(flags & object_Bundle_WRITE);
+    unsigned long long size_of_headers = sizeof file_header + sizeof section_header;
+    // docs: "For object files, the value should be aligned on a 4-byte boundary for best performance."
+    unsigned long long align_padding = (4 - (size_of_headers & 3)) & 3;
+    object_Layout layout = { .data_offset = size_of_headers + align_padding };
+    unsigned long long relocations_offset = layout.data_offset + section_header.size_of_raw_data;
+    unsigned long long symbols_offset = relocations_offset + (unsigned long long)section_header.number_of_relocations * OBJECT_COFF_RELOCATION_SIZE;
+    unsigned long long string_table_offset = symbols_offset + (unsigned long long)symbol_count * OBJECT_COFF_SYMBOL_SIZE;
+    layout.size = string_table_offset + string_table_size;
+    OBJECT_ASSERT(layout.size <= 0xffffffff && "COFF file offsets are 32-bit");
 
-    if (flags & object_Bundle_COFF) {
-        OBJECT_ASSERT(!(flags & OBJECT_BUNDLE_ANY_MACHO));
+    _Bool buffer_is_big_enough = buffer != 0 && buffer_size >= layout.size;
+    if (buffer_is_big_enough) {
+        file_header.number_of_sections = 1;
+        file_header.number_of_symbols = symbol_count;
+        file_header.pointer_to_symbol_table = (unsigned)symbols_offset;
+        section_header.pointer_to_raw_data = (unsigned)layout.data_offset;
+        section_header.pointer_to_relocations = section_header.number_of_relocations > 0 ? (unsigned)relocations_offset : 0;
 
-        unsigned long long size_of_headers = sizeof(object_COFF_File_Header) + sizeof(object_COFF_Section_Header);
-
-        // docs: "For object files, the value should be aligned on a 4-byte boundary for best performance."
-        unsigned long long align_padding = (4 - (size_of_headers & 3)) & 3;
-
-        _Bool array_name_is_in_string_table = array_name_length > 8;
-        unsigned string_table_size = sizeof string_table_size;
-        string_table_size += (unsigned)array_name_is_in_string_table * (array_name_length + 1);
-
-        unsigned long long bytes_needed = size_of_headers + align_padding + (unsigned long long)data_size;
-        bytes_needed += OBJECT_COFF_SYMBOL_SIZE;
-        bytes_needed += (unsigned long long)string_table_size;
-
-        OBJECT_ASSERT(bytes_needed <= 0xffffffff && "COFF file offsets are 32-bit");
-
-        if (buffer == 0 || *buffer_size < bytes_needed) {
-            *buffer_size = bytes_needed;
-            return 0;
-        }
-
-        object_COFF_File_Header file_header = {
-            .machine = 0, // unknown / applicable to any
-            .number_of_sections = 1,
-            .time_date_stamp = 0, // none
-            .pointer_to_symbol_table = (unsigned)(size_of_headers + align_padding) + data_size,
-            .number_of_symbols = 1,
-            .size_of_optional_header = 0, // should be zero for object file
-            .flags = object_COFF_File_Header_LARGE_ADDRESS_AWARE | object_COFF_File_Header_DEBUG_STRIPPED,
-        };
+        unsigned long long written = 0;
         object__write(buffer, &written, &file_header, sizeof file_header);
+        object__write(buffer, &written, &section_header, sizeof section_header);
+        object__write(buffer, &written, "\0\0\0", align_padding);
+        OBJECT_ASSERT(written == layout.data_offset);
 
-        object_COFF_Section_Header section_header = {
-            .virtual_size = 0, // should be 0 for object files
-            .virtual_address = 0, // "for simplicity, compilers should set this to zero"
-            .size_of_raw_data = data_size,
-            .pointer_to_raw_data = (unsigned)(written + sizeof section_header + align_padding),
-            .pointer_to_relocations = 0, // none
-            .pointer_to_line_numbers = 0, // none
-            .number_of_relocations = 0,
-            .number_of_line_numbers = 0,
-        };
-        {
-            if (write) OBJECT_MEMCPY(section_header.name, ".data", sizeof ".data" - 1);
-            else {
-                OBJECT_ASSERT(read);
-                OBJECT_MEMCPY(section_header.name, ".rdata", sizeof ".rdata" - 1);
+        written = symbols_offset;
+        unsigned long long strings_written = string_table_offset;
+        unsigned string_table_size_u32 = (unsigned)string_table_size;
+        object__write(buffer, &strings_written, &string_table_size_u32, sizeof string_table_size_u32);
+
+        for (unsigned i = 0; i < symbol_count; i += 1) {
+            object_COFF_Symbol symbol = symbol_template;
+            symbol.section_number = (object_COFF_Symbol_Section_Number)1; // one-based index
+            symbol.value = symbols[i].offset;
+
+            _Bool name_is_in_string_table = symbols[i].name_length > sizeof symbol.name.short_name;
+            if (name_is_in_string_table) {
+                symbol.name.string_table.offset = (unsigned)(strings_written - string_table_offset);
+                object__write(buffer, &strings_written, symbols[i].name, symbols[i].name_length);
+                object__write(buffer, &strings_written, "", 1);
+            } else OBJECT_MEMCPY(symbol.name.short_name, symbols[i].name, symbols[i].name_length);
+
+            object__write(buffer, &written, &symbol, OBJECT_COFF_SYMBOL_SIZE);
+        }
+        OBJECT_ASSERT(written == string_table_offset);
+        OBJECT_ASSERT(strings_written == layout.size);
+    }
+
+    return layout;
+}
+
+OBJECT_FUNCTION unsigned long long object_coff_resources_write(const object_COFF_Resource *resources, unsigned resource_count, object_COFF_Machine machine, void *buffer, unsigned long long buffer_size) {
+    enum { DATA_ALIGNMENT = 4, ID_MAX = 0xffff, LANGUAGE_NEUTRAL = 0 };
+    OBJECT_ASSERT(resource_count > 0 && resource_count <= 0xffff && "COFF relocation counts are 16-bit");
+    OBJECT_ASSERT(machine == object_COFF_Machine_AMD64 || machine == object_COFF_Machine_ARM64);
+
+    unsigned type_count = 0;
+    unsigned long long data_size = 0;
+    for (unsigned i = 0; i < resource_count; i += 1) {
+        _Bool starts_type = i == 0 || resources[i].type != resources[i - 1].type;
+        _Bool has_larger_id = !starts_type && resources[i].id > resources[i - 1].id;
+        _Bool is_sorted = i == 0 || resources[i].type > resources[i - 1].type || has_larger_id;
+        OBJECT_ASSERT(is_sorted && "Windows searches resources by type, then ID");
+        OBJECT_ASSERT(resources[i].id <= ID_MAX);
+        type_count += starts_type;
+        data_size += ((unsigned long long)resources[i].data_size + DATA_ALIGNMENT - 1) / DATA_ALIGNMENT * DATA_ALIGNMENT;
+    }
+
+    unsigned data_entry_size = sizeof(object_COFF_Resource_Data_Entry);
+    unsigned directory_size = sizeof(object_COFF_Resource_Directory);
+    unsigned entry_size = sizeof(object_COFF_Resource_Directory_Entry);
+    unsigned ids_offset = directory_size + type_count * entry_size;
+    unsigned languages_offset = ids_offset + type_count * directory_size + resource_count * entry_size;
+    unsigned data_entries_offset = languages_offset + resource_count * (directory_size + entry_size);
+    unsigned data_offset = data_entries_offset + resource_count * data_entry_size;
+    OBJECT_ASSERT(data_offset + data_size <= 0xffffffff && "COFF section sizes are 32-bit");
+
+    object_COFF_File_Header file_header = { .machine = machine };
+    object_COFF_Section_Header section_header = {
+        .name = ".rsrc",
+        .size_of_raw_data = data_offset + (unsigned)data_size,
+        .number_of_relocations = (unsigned short)resource_count,
+        .flags = object_COFF_Section_Header_CNT_INITIALIZED_DATA | object_COFF_Section_Header_ALIGN_8BYTES | object_COFF_Section_Header_MEM_READ,
+    };
+    object_COFF_Symbol symbol = { .storage_class = object_COFF_Symbol_Storage_Class_STATIC };
+    object_Symbol section_symbol = { .name = ".rsrc", .name_length = sizeof ".rsrc" - 1 };
+    object_Layout layout = object__coff_write(file_header, section_header, symbol, &section_symbol, 1, buffer, buffer_size);
+    _Bool buffer_is_big_enough = buffer != 0 && buffer_size >= layout.size;
+    if (buffer_is_big_enough) {
+        object_COFF_Resource_Directory types = { .number_of_id_entries = (unsigned short)type_count };
+        unsigned char *section = (unsigned char *)buffer + layout.data_offset;
+        unsigned long long types_written = 0;
+        object__write(section, &types_written, &types, sizeof types);
+
+        unsigned long long ids_written = ids_offset;
+        unsigned long long languages_written = languages_offset;
+        unsigned long long data_entries_written = data_entries_offset;
+        unsigned long long data_written = data_offset;
+        unsigned long long relocations_written = section_header.size_of_raw_data;
+        for (unsigned i = 0; i < resource_count; i += 1) {
+            const object_COFF_Resource *resource = &resources[i];
+
+            _Bool starts_type = i == 0 || resource->type != resources[i - 1].type;
+            if (starts_type) {
+                unsigned id_count = 1;
+                while (i + id_count < resource_count && resources[i + id_count].type == resource->type) id_count += 1;
+
+                object_COFF_Resource_Directory_Entry type = {
+                    .id = (unsigned)resource->type,
+                    .offset = OBJECT_COFF_RESOURCE_DIRECTORY_ENTRY_OFFSET_IS_SUBDIRECTORY | (unsigned)ids_written,
+                };
+                object__write(section, &types_written, &type, sizeof type);
+                object_COFF_Resource_Directory ids = { .number_of_id_entries = (unsigned short)id_count };
+                object__write(section, &ids_written, &ids, sizeof ids);
             }
 
-            section_header.flags = object_COFF_Section_Header_CNT_INITIALIZED_DATA | object_COFF_Section_Header_ALIGN_8BYTES;
-            section_header.flags |= read * object_COFF_Section_Header_MEM_READ;
-            section_header.flags |= write * object_COFF_Section_Header_MEM_WRITE;
+            object_COFF_Resource_Directory_Entry id = {
+                .id = resource->id,
+                .offset = OBJECT_COFF_RESOURCE_DIRECTORY_ENTRY_OFFSET_IS_SUBDIRECTORY | (unsigned)languages_written,
+            };
+            object__write(section, &ids_written, &id, sizeof id);
 
-            object__write(buffer, &written, &section_header, sizeof section_header);
+            object_COFF_Resource_Directory languages = { .number_of_id_entries = 1 };
+            object__write(section, &languages_written, &languages, sizeof languages);
+            object_COFF_Resource_Directory_Entry language = { .id = LANGUAGE_NEUTRAL, .offset = (unsigned)data_entries_written };
+            object__write(section, &languages_written, &language, sizeof language);
+
+            object_COFF_Relocation relocation = {
+                .virtual_address = (unsigned)data_entries_written,
+                .symbol_table_index = 0,
+                .type = machine == object_COFF_Machine_AMD64 ? object_COFF_Relocation_Type_AMD64_ADDR32NB : object_COFF_Relocation_Type_ARM64_ADDR32NB,
+            };
+            object__write(section, &relocations_written, &relocation, OBJECT_COFF_RELOCATION_SIZE);
+
+            object_COFF_Resource_Data_Entry data_entry = { .data_rva = (unsigned)data_written, .size = resource->data_size };
+            object__write(section, &data_entries_written, &data_entry, sizeof data_entry);
+
+            object__write(section, &data_written, resource->data, resource->data_size);
+            unsigned long long align_padding = (DATA_ALIGNMENT - resource->data_size % DATA_ALIGNMENT) % DATA_ALIGNMENT;
+            object__write(section, &data_written, "\0\0\0", align_padding);
         }
 
-        object__write(buffer, &written, "\0\0\0", align_padding);
-        OBJECT_ASSERT((unsigned)written == section_header.pointer_to_raw_data);
-        {
-            data_in_object_file = &buffer[written];
+        OBJECT_ASSERT(types_written == ids_offset);
+        OBJECT_ASSERT(ids_written == languages_offset);
+        OBJECT_ASSERT(languages_written == data_entries_offset);
+        OBJECT_ASSERT(data_entries_written == data_offset);
+        OBJECT_ASSERT(data_written == section_header.size_of_raw_data);
+    }
 
-            // if data == 0, user will write
-            if (data != 0) OBJECT_MEMCPY(buffer + written, data, data_size);
-            written += data_size;
-        }
-        OBJECT_ASSERT((unsigned)written == file_header.pointer_to_symbol_table);
+    return layout.size;
+}
 
-        {
+OBJECT_FUNCTION object_Layout object_file_write(const object_File *file, void *buffer, unsigned long long buffer_size) {
+    OBJECT_ASSERT(file->symbol_count > 0);
+
+    unsigned data_size = file->data_size;
+    unsigned long long names_length = 0;
+    unsigned symbol_count = file->symbol_count;
+    for (unsigned i = 0; i < symbol_count; i += 1) {
+        object_Symbol symbol = file->symbols[i];
+        OBJECT_ASSERT(symbol.offset <= data_size && symbol.size <= data_size - symbol.offset);
+        names_length += symbol.name_length;
+    }
+
+    object_Layout layout = {0};
+    unsigned char *bytes = buffer;
+    unsigned long long written = 0;
+
+    switch (file->format) {
+        case object_Format_COFF: {
+            object_COFF_Section_Header section_header = {
+                .size_of_raw_data = data_size,
+                .flags = object_COFF_Section_Header_CNT_INITIALIZED_DATA | object_COFF_Section_Header_ALIGN_8BYTES,
+            };
+            section_header.flags |= object_COFF_Section_Header_MEM_READ;
+            section_header.flags |= file->data_is_writable ? object_COFF_Section_Header_MEM_WRITE : 0;
+            if (file->data_is_writable) OBJECT_MEMCPY(section_header.name, ".data", sizeof ".data" - 1);
+            else OBJECT_MEMCPY(section_header.name, ".rdata", sizeof ".rdata" - 1);
+
             object_COFF_Symbol symbol = {
-                .value = 0, // offset in section header data
-                .section_number = 1, // one-based index
                 .type = {
                     .complex = object_COFF_Symbol_Complex_Type_ARRAY,
                     .base = object_COFF_Symbol_Base_Type_CHAR,
                 },
                 .storage_class = object_COFF_Symbol_Storage_Class_EXTERNAL,
-                .number_of_aux_symbols = 0,
             };
 
-            if (!array_name_is_in_string_table) OBJECT_MEMCPY(symbol.name.short_name, array_name, array_name_length);
-            else symbol.name.string_table.offset = 4;
+            object_COFF_File_Header file_header = {
+                .machine = object_COFF_Machine_UNKNOWN,
+                .flags = object_COFF_File_Header_LARGE_ADDRESS_AWARE | object_COFF_File_Header_DEBUG_STRIPPED,
+            };
+            layout = object__coff_write(file_header, section_header, symbol, file->symbols, file->symbol_count, bytes, buffer_size);
+        } break;
+        case object_Format_MACHO_IOS:
+        case object_Format_MACHO_IOS_SIMULATOR:
+        case object_Format_MACHO_MACOS: {
+            unsigned long long bytes_needed = 0;
 
-            object__write(buffer, &written, &symbol, OBJECT_COFF_SYMBOL_SIZE);
-        }
+            bytes_needed += sizeof(object_MachO_File_Header);
 
-        unsigned string_table_begin = (unsigned)written;
-        object__write(buffer, &written, &string_table_size, sizeof string_table_size);
-        if (array_name_is_in_string_table) {
-            object__write(buffer, &written, array_name, array_name_length);
-            buffer[written++] = 0;
-        }
-        OBJECT_ASSERT(string_table_size == (unsigned)written - string_table_begin);
-    } else if (flags & OBJECT_BUNDLE_ANY_MACHO) {
-        OBJECT_ASSERT(!(flags & object_Bundle_COFF));
+            unsigned size_of_load_commands = 0;
+            size_of_load_commands += sizeof(object_MachO_Load_Command_Segment_64_Bit) + sizeof(object_MachO_Segment_Section_64_Bit);
+            size_of_load_commands += sizeof(object_MachO_Load_Command_Symbol_Table);
+            size_of_load_commands += sizeof(object_MachO_Load_Command_Symbol_Table_Info);
+            size_of_load_commands += sizeof(object_MachO_Load_Command_Min_OS_Version);
+            bytes_needed += size_of_load_commands;
 
-        unsigned long long bytes_needed = 0;
+            unsigned alignment_power_of_2 = 3;
+            unsigned long long align = (unsigned long long)(1 << alignment_power_of_2);
+            unsigned long long align_padding = (align - (bytes_needed & (align - 1))) & (align - 1);
+            bytes_needed += align_padding;
+            layout.data_offset = bytes_needed;
 
-        bytes_needed += sizeof(object_MachO_File_Header);
+            bytes_needed += data_size;
+            unsigned symbol_table_offset = (unsigned)bytes_needed;
 
-        unsigned size_of_load_commands = 0;
-        size_of_load_commands += sizeof(object_MachO_Load_Command_Segment_64_Bit) + sizeof(object_MachO_Segment_Section_64_Bit);
-        size_of_load_commands += sizeof(object_MachO_Load_Command_Symbol_Table);
-        size_of_load_commands += sizeof(object_MachO_Load_Command_Symbol_Table_Info);
-        size_of_load_commands += sizeof(object_MachO_Load_Command_Min_OS_Version);
-        bytes_needed += size_of_load_commands;
+            bytes_needed += (unsigned long long)file->symbol_count * sizeof(object_MachO_Symbol_64_Bit);
+            unsigned strings_offset = (unsigned)bytes_needed;
 
-        unsigned alignment_power_of_2 = 3;
-        unsigned long long align = (unsigned long long)(1 << alignment_power_of_2);
-        unsigned long long align_padding = (align - (bytes_needed & (align - 1))) & (align - 1);
-        bytes_needed += align_padding;
-        unsigned long long raw_data_offset = bytes_needed;
+            // add leading underscore and trailing nil byte to each symbol name
+            unsigned long long string_table_size = 1 + names_length + 2 * (unsigned long long)file->symbol_count;
+            bytes_needed += string_table_size;
 
-        bytes_needed += data_size;
-        unsigned symbol_table_offset = (unsigned)bytes_needed;
+            OBJECT_ASSERT(bytes_needed <= 0xffffffff && "Mach-O file offsets are 32-bit");
 
-        bytes_needed += sizeof(object_MachO_Symbol_64_Bit);
-        unsigned strings_offset = (unsigned)bytes_needed;
+            layout.size = bytes_needed;
+            _Bool buffer_is_big_enough = bytes != 0 && buffer_size >= bytes_needed;
+            if (buffer_is_big_enough) {
+                object_MachO_File_Header file_header = {
+                    // TODO(felix): make endianness and architecture configurable via flags
+                    .magic = object_MachO_File_Header_Magic_LITTLE_ENDIAN_64_BIT,
+                    .cpu_type = object_MachO_CPU_Type_ARM64,
+                    .cpu_subtype = object_MachO_CPU_Subtype_ARM_ALL,
+                    .file_type = object_MachO_File_Type_RELOCATABLE_OBJECT,
+                    .number_of_load_commands = 4,
+                    .size_of_load_commands = size_of_load_commands,
+                    .flags = object_MachO_File_HAS_NO_UNDEFINED_REFERENCES,
+                };
+                object__write(bytes, &written, &file_header, sizeof file_header);
 
-        // add leading underscore and trailing nil byte to the symbol name
-        unsigned string_table_size = 1 + (1 + array_name_length + 1);
-        bytes_needed += (unsigned long long)string_table_size;
+                const char *segment_name = 0;
+                unsigned long long segment_name_length = 0;
+                {
+                    if (file->data_is_writable) {
+                        static const char segment_name_read_write[] = "__DATA";
+                        segment_name = segment_name_read_write;
+                        segment_name_length = sizeof(segment_name_read_write) - 1;
+                    } else {
+                        static const char segment_name_read_only[] = "__TEXT";
+                        segment_name = segment_name_read_only;
+                        segment_name_length = sizeof(segment_name_read_only) - 1;
+                    }
+                }
 
-        OBJECT_ASSERT(bytes_needed <= 0xffffffff && "Mach-O file offsets are 32-bit");
+                object_MachO_Load_Command_Segment_64_Bit segment_command = {
+                    .type = object_MachO_Load_Command_Type_SEGMENT_64_BIT,
+                    .command_size = sizeof segment_command + sizeof(object_MachO_Segment_Section_64_Bit),
+                    .address = 0, // placeholder, linker will assign real value
+                    .address_size = data_size,
+                    .file_offset = (unsigned)layout.data_offset,
+                    .size = data_size,
+                    .max_memory_protections =
+                        object_MachO_Memory_Permission_READ |
+                        object_MachO_Memory_Permission_WRITE,
+                    .initial_virtual_memory_protections =
+                        object_MachO_Memory_Permission_READ |
+                        (file->data_is_writable ? object_MachO_Memory_Permission_WRITE : 0),
+                    .number_of_sections = 1,
+                    .flag32 = object_MachO_Segment_Flag_NO_RELOCATION |
+                        (file->data_is_writable ? 0 : object_MachO_Segment_Flag_READ_ONLY_AFTER_RELOCATIONS),
+                };
+                OBJECT_MEMCPY(segment_command.segment_name, segment_name, segment_name_length);
+                unsigned long long file_header_end_offset = written;
+                object__write(bytes, &written, &segment_command, sizeof segment_command);
 
-        if (buffer == 0 || *buffer_size < bytes_needed) {
-            *buffer_size = bytes_needed;
-            return 0;
-        }
+                object_MachO_Segment_Section_64_Bit segment_section = {
+                    .address = 0, // placeholder, linker will assign real value
+                    .size = segment_command.size,
+                    .file_offset = (unsigned)segment_command.file_offset,
+                    .alignment_power_of_2 = alignment_power_of_2,
+                    .flag_or_type = 0,
+                };
+                if (file->data_is_writable) OBJECT_MEMCPY(segment_section.name, "__data", 6);
+                else OBJECT_MEMCPY(segment_section.name, "__const", 7);
+                OBJECT_MEMCPY(segment_section.segment_name, segment_name, segment_name_length);
+                object__write(bytes, &written, &segment_section, sizeof segment_section);
 
-        object_MachO_File_Header file_header = {
-            // TODO(felix): make endianness and architecture configurable via flags
-            .magic = object_MachO_File_Header_Magic_LITTLE_ENDIAN_64_BIT,
-            .cpu_type = object_MachO_CPU_Type_ARM64,
-            .cpu_subtype = object_MachO_CPU_Subtype_ARM_ALL,
-            .file_type = object_MachO_File_Type_RELOCATABLE_OBJECT,
-            .number_of_load_commands = 4,
-            .size_of_load_commands = size_of_load_commands,
-            .flags = object_MachO_File_HAS_NO_UNDEFINED_REFERENCES,
-        };
-        object__write(buffer, &written, &file_header, sizeof file_header);
-        unsigned long long file_header_end_offset = written;
+                object_MachO_Load_Command_Symbol_Table symbol_table_command = {
+                    .type = object_MachO_Load_Command_Type_SYMBOL_TABLE,
+                    .command_size = sizeof symbol_table_command,
+                    .symbols_file_offset = symbol_table_offset,
+                    .number_of_symbols = file->symbol_count,
+                    .string_table_file_offset = strings_offset,
+                    .string_table_size = (unsigned)string_table_size,
+                };
+                object__write(bytes, &written, &symbol_table_command, sizeof symbol_table_command);
 
-        const char *segment_name = 0;
-        unsigned long long segment_name_length = 0;
-        {
-            static const char segment_name_read_write[] = "__DATA";
-            static const char segment_name_read_only[] = "__TEXT";
-            if (write) {
-                segment_name = segment_name_read_write;
-                segment_name_length = sizeof(segment_name_read_write) - 1;
-            } else if (read) {
-                segment_name = segment_name_read_only;
-                segment_name_length = sizeof(segment_name_read_only) - 1;
-            } else OBJECT_ASSERT(0 && "unreachable");
-        }
+                object_MachO_Load_Command_Symbol_Table_Info symbol_table_info_command = {
+                    .type = object_MachO_Load_Command_Type_SYMBOL_TABLE_INFO,
+                    .command_size = sizeof symbol_table_info_command,
+                    .external_symbols_index = 0,
+                    .number_of_external_symbols = file->symbol_count,
+                    .undefined_symbols_index = file->symbol_count,
+                };
+                object__write(bytes, &written, &symbol_table_info_command, sizeof symbol_table_info_command);
 
-        object_MachO_Load_Command_Segment_64_Bit segment_command = {
-            .type = object_MachO_Load_Command_Type_SEGMENT_64_BIT,
-            .command_size = sizeof segment_command + sizeof(object_MachO_Segment_Section_64_Bit),
-            .address = 0, // placeholder, linker will assign real value
-            .address_size = data_size,
-            .file_offset = (unsigned)raw_data_offset,
-            .size = data_size,
-            .max_memory_protections =
-                object_MachO_Memory_Permission_READ |
-                object_MachO_Memory_Permission_WRITE,
-            .initial_virtual_memory_protections =
-                (object_MachO_Memory_Permission_READ * (object_MachO_Memory_Permissions)read) |
-                (object_MachO_Memory_Permission_WRITE * (object_MachO_Memory_Permissions)write),
-            .number_of_sections = 1,
-            .flag32 = object_MachO_Segment_Flag_NO_RELOCATION |
-                object_MachO_Segment_Flag_READ_ONLY_AFTER_RELOCATIONS * (object_MachO_Segment_Flags)read,
-        };
-        OBJECT_MEMCPY(segment_command.segment_name, segment_name, segment_name_length);
-        object__write(buffer, &written, &segment_command, sizeof segment_command);
+                enum { MIN_OS_VERSION_MAJOR = 10, MIN_OS_VERSION_MINOR = 6 };
+                object_MachO_Load_Command_Min_OS_Version min_os_version_command = {
+                    .type = object_MachO_Load_Command_Type_MIN_OS_VERSION,
+                    .command_size = sizeof min_os_version_command,
+                    .min_os_version = MIN_OS_VERSION_MAJOR << 16 | MIN_OS_VERSION_MINOR << 8, // seems reasonable to say 10.6 given this is when Mach-O apparently had breaking changes (see Wikipedia)
+                    .sdk_version = 0,
+                    .number_of_tools_used = 0, // haven't found a reason yet for the object file to pretend it was generated by Clang/Swift/LD
+                };
+                switch (file->format) {
+                    case object_Format_MACHO_IOS: min_os_version_command.platform_type = object_MachO_Platform_IOS; break;
+                    case object_Format_MACHO_IOS_SIMULATOR: min_os_version_command.platform_type = object_MachO_Platform_IOS_SIMULATOR; break;
+                    default: min_os_version_command.platform_type = object_MachO_Platform_MACOS; break;
+                }
+                object__write(bytes, &written, &min_os_version_command, sizeof min_os_version_command);
 
-        object_MachO_Segment_Section_64_Bit segment_section = {
-            .address = 0, // placeholder, linker will assign real value
-            .size = segment_command.size,
-            .file_offset = (unsigned)segment_command.file_offset,
-            .alignment_power_of_2 = alignment_power_of_2,
-            .flag_or_type = 0,
-        };
-        if (write) OBJECT_MEMCPY(segment_section.name, "__data", 6);
-        else OBJECT_MEMCPY(segment_section.name, "__const", 7);
-        OBJECT_MEMCPY(segment_section.segment_name, segment_name, segment_name_length);
-        object__write(buffer, &written, &segment_section, sizeof segment_section);
+                unsigned long long load_commands_end_offset = written;
+                OBJECT_ASSERT(load_commands_end_offset - file_header_end_offset == file_header.size_of_load_commands);
 
-        object_MachO_Load_Command_Symbol_Table symbol_table_command = {
-            .type = object_MachO_Load_Command_Type_SYMBOL_TABLE,
-            .command_size = sizeof symbol_table_command,
-            .symbols_file_offset = symbol_table_offset,
-            .number_of_symbols = 1,
-            .string_table_file_offset = strings_offset,
-            .string_table_size = string_table_size,
-        };
-        object__write(buffer, &written, &symbol_table_command, sizeof symbol_table_command);
+                unsigned long long align_padding_recalculation = (align - (written & (align - 1))) & (align - 1);
+                OBJECT_ASSERT(align_padding_recalculation == align_padding);
+                object__write(bytes, &written, "\0\0\0\0\0\0\0", align_padding);
+                OBJECT_ASSERT(written == layout.data_offset);
 
-        object_MachO_Load_Command_Symbol_Table_Info symbol_table_info_command = {
-            .type = object_MachO_Load_Command_Type_SYMBOL_TABLE_INFO,
-            .command_size = sizeof symbol_table_info_command,
-            .external_symbols_index = 0,
-            .number_of_external_symbols = 1,
-            .undefined_symbols_index = 1,
-        };
-        object__write(buffer, &written, &symbol_table_info_command, sizeof symbol_table_info_command);
+                written += data_size;
+                OBJECT_ASSERT(written == (unsigned long long)symbol_table_command.symbols_file_offset);
 
-        object_MachO_Load_Command_Min_OS_Version min_os_version_command = {
-            .type = object_MachO_Load_Command_Type_MIN_OS_VERSION,
-            .command_size = sizeof min_os_version_command,
-            .min_os_version = object__macho_version(10, 6, 0), // seems reasonable to say 10.6 given this is when Mach-O apparently had breaking changes (see Wikipedia)
-            .sdk_version = 0,
-            .number_of_tools_used = 0, // haven't found a reason yet for the object file to pretend it was generated by Clang/Swift/LD
-        };
-        if (flags & object_Bundle_MACHO_IOS) {
-            min_os_version_command.platform_type = object_MachO_Platform_IOS;
-        } else if (flags & object_Bundle_MACHO_IOS_SIMULATOR) {
-            min_os_version_command.platform_type = object_MachO_Platform_IOS_SIMULATOR;
-        } else if (flags & object_Bundle_MACHO_MACOS) {
-            min_os_version_command.platform_type = object_MachO_Platform_MACOS;
-        } else OBJECT_ASSERT(0 && "unreachable");
-        object__write(buffer, &written, &min_os_version_command, sizeof min_os_version_command);
+                unsigned name_offset = 1;
+                for (unsigned i = 0; i < symbol_count; i += 1) {
+                    object_MachO_Symbol_64_Bit symbol = {
+                        .name_offset = name_offset,
+                        .type =
+                            object_MachO_Symbol_Type_DEFINED_IN_SECTION_NUMBER |
+                            object_MachO_Symbol_Type_EXTERNAL,
+                        .section_number = 1,
+                        .data_info = {0},
+                        .address = file->symbols[i].offset,
+                    };
+                    object__write(bytes, &written, &symbol, sizeof symbol);
+                    name_offset += 1 + file->symbols[i].name_length + 1;
+                }
 
-        unsigned long long load_commands_end_offset = written;
-        OBJECT_ASSERT(load_commands_end_offset - file_header_end_offset == file_header.size_of_load_commands);
+                OBJECT_ASSERT(written == (unsigned long long)symbol_table_command.string_table_file_offset);
+                bytes[written++] = 0; // string table has leading nil by convention
+                for (unsigned i = 0; i < symbol_count; i += 1) {
+                    bytes[written++] = '_';
+                    object__write(bytes, &written, file->symbols[i].name, file->symbols[i].name_length);
+                    bytes[written++] = 0;
+                }
+                OBJECT_ASSERT(written == layout.size);
+            }
+        } break;
+        case object_Format_WASM: {
+            enum {
+                WASM_SECTION_CUSTOM = 0,
+                WASM_SECTION_IMPORT = 2,
+                WASM_SECTION_DATA = 11,
+                WASM_EXTERNAL_KIND_MEMORY = 2,
+                WASM_LIMITS_MINIMUM_ONLY = 0,
+                WASM_DATA_SEGMENT_ACTIVE = 0,
+                WASM_OPCODE_I32_CONST = 0x41,
+                WASM_OPCODE_END = 0x0b,
+                WASM_LINKING_VERSION = 2,
+                WASM_LINKING_SEGMENT_INFO = 5,
+                WASM_LINKING_SYMBOL_TABLE = 8,
+                WASM_SYMBOL_KIND_DATA = 1,
+                WASM_SYMBOL_FLAGS_GLOBAL_DEFAULT_VISIBILITY = 0,
+                WASM_PAGE_SIZE = 65536,
+                DATA_ALIGNMENT_EXPONENT = 3,
+            };
 
-        unsigned long long align_padding_recalculation = (align - (written & (align - 1))) & (align - 1);
-        OBJECT_ASSERT(align_padding_recalculation == align_padding);
-        object__write(buffer, &written, "\0\0\0\0\0\0\0", align_padding);
-        OBJECT_ASSERT(written == raw_data_offset);
+            const char header[] = { 0, 'a', 's', 'm', 1, 0, 0, 0 };
+            unsigned long long bytes_needed = sizeof header;
+            const char memory_module[] = "env";
+            const char memory_field[] = "__linear_memory";
+            unsigned long long leb = OBJECT__WASM_PADDED_LEB128_SIZE;
+            unsigned long long import_body_size = leb + (leb + sizeof memory_module - 1) + (leb + sizeof memory_field - 1) + 1 + 1 + leb;
+            bytes_needed += 1 + leb + import_body_size;
+            unsigned long long data_body_size = leb + leb + 3 + leb + (unsigned long long)data_size;
+            bytes_needed += 1 + leb + data_body_size;
+            layout.data_offset = bytes_needed - data_size;
+            const char linking_name[] = "linking";
+            unsigned long long symbol_fixed_size = 1 + leb + leb + leb + leb + leb;
+            unsigned long long symbol_table_body_size = leb + file->symbol_count * symbol_fixed_size + names_length;
+            unsigned segment_prefix_length = file->data_is_writable ? sizeof ".data." - 1 : sizeof ".rodata." - 1;
+            unsigned segment_name_length = segment_prefix_length + file->symbols[0].name_length;
+            unsigned long long segment_info_body_size = leb + (leb + segment_name_length) + leb + leb;
+            unsigned long long linking_body_size = (leb + sizeof linking_name - 1) + leb + (1 + leb + symbol_table_body_size) + (1 + leb + segment_info_body_size);
+            bytes_needed += 1 + leb + linking_body_size;
+            OBJECT_ASSERT(bytes_needed <= 0xffffffff && "wasm section sizes are 32-bit");
 
-        {
-            data_in_object_file = &buffer[written];
+            layout.size = bytes_needed;
+            _Bool buffer_is_big_enough = bytes != 0 && buffer_size >= bytes_needed;
+            if (buffer_is_big_enough) {
+                const char *segment_prefix = file->data_is_writable ? ".data." : ".rodata.";
+                object__write(bytes, &written, header, sizeof header);
 
-            // if data == 0, user will write
-            if (data != 0) OBJECT_MEMCPY(buffer + written, data, data_size);
-            written += data_size;
-        }
+                bytes[written++] = WASM_SECTION_IMPORT;
+                object__write_wasm_padded_u32(bytes, &written, (unsigned)import_body_size);
+                object__write_wasm_padded_u32(bytes, &written, 1);
+                object__write_wasm_name(bytes, &written, memory_module, sizeof memory_module - 1);
+                object__write_wasm_name(bytes, &written, memory_field, sizeof memory_field - 1);
+                bytes[written++] = WASM_EXTERNAL_KIND_MEMORY;
+                bytes[written++] = WASM_LIMITS_MINIMUM_ONLY;
+                unsigned memory_page_count = (unsigned)(((unsigned long long)data_size + WASM_PAGE_SIZE - 1) / WASM_PAGE_SIZE);
+                object__write_wasm_padded_u32(bytes, &written, memory_page_count);
 
-        OBJECT_ASSERT(written == (unsigned long long)symbol_table_command.symbols_file_offset);
+                bytes[written++] = WASM_SECTION_DATA;
+                object__write_wasm_padded_u32(bytes, &written, (unsigned)data_body_size);
+                object__write_wasm_padded_u32(bytes, &written, 1);
+                object__write_wasm_padded_u32(bytes, &written, WASM_DATA_SEGMENT_ACTIVE);
+                bytes[written++] = WASM_OPCODE_I32_CONST;
+                bytes[written++] = 0;
+                bytes[written++] = WASM_OPCODE_END;
+                object__write_wasm_padded_u32(bytes, &written, data_size);
+                OBJECT_ASSERT(written == layout.data_offset);
+                written += data_size;
 
-        object_MachO_Symbol_64_Bit array_symbol = {
-            .name_offset = 1,
-            .type =
-                object_MachO_Symbol_Type_DEFINED_IN_SECTION_NUMBER |
-                object_MachO_Symbol_Type_EXTERNAL,
-            .section_number = 1,
-            .data_info = {0},
-            .address = 0,
-        };
-        object__write(buffer, &written, &array_symbol, sizeof array_symbol);
+                bytes[written++] = WASM_SECTION_CUSTOM;
+                object__write_wasm_padded_u32(bytes, &written, (unsigned)linking_body_size);
+                object__write_wasm_name(bytes, &written, linking_name, sizeof linking_name - 1);
+                object__write_wasm_padded_u32(bytes, &written, WASM_LINKING_VERSION);
 
-        OBJECT_ASSERT(written == (unsigned long long)symbol_table_command.string_table_file_offset);
-        buffer[written++] = 0; // string table has leading nil by convention
-        {
-            buffer[written++] = '_';
-            object__write(buffer, &written, array_name, array_name_length);
-            buffer[written++] = 0;
-        }
-    } else if (flags & object_Bundle_WASM) {
-        enum {
-            WASM_SECTION_CUSTOM = 0,
-            WASM_SECTION_IMPORT = 2,
-            WASM_SECTION_DATA = 11,
-            WASM_EXTERNAL_KIND_MEMORY = 2,
-            WASM_LIMITS_MINIMUM_ONLY = 0,
-            WASM_DATA_SEGMENT_ACTIVE = 0,
-            WASM_OPCODE_I32_CONST = 0x41,
-            WASM_OPCODE_END = 0x0b,
-            WASM_LINKING_VERSION = 2,
-            WASM_LINKING_SEGMENT_INFO = 5,
-            WASM_LINKING_SYMBOL_TABLE = 8,
-            WASM_SYMBOL_KIND_DATA = 1,
-            WASM_SYMBOL_FLAGS_GLOBAL_DEFAULT_VISIBILITY = 0,
-            WASM_PAGE_SIZE = 65536,
-            DATA_ALIGNMENT_EXPONENT = 3,
-        };
-        unsigned long long leb = OBJECT__WASM_PADDED_LEB128_SIZE;
+                bytes[written++] = WASM_LINKING_SYMBOL_TABLE;
+                object__write_wasm_padded_u32(bytes, &written, (unsigned)symbol_table_body_size);
+                object__write_wasm_padded_u32(bytes, &written, file->symbol_count);
+                for (unsigned i = 0; i < symbol_count; i += 1) {
+                    enum { SEGMENT_INDEX = 0 };
+                    bytes[written++] = WASM_SYMBOL_KIND_DATA;
+                    object__write_wasm_padded_u32(bytes, &written, WASM_SYMBOL_FLAGS_GLOBAL_DEFAULT_VISIBILITY);
+                    object__write_wasm_name(bytes, &written, file->symbols[i].name, file->symbols[i].name_length);
+                    object__write_wasm_padded_u32(bytes, &written, SEGMENT_INDEX);
+                    object__write_wasm_padded_u32(bytes, &written, file->symbols[i].offset);
+                    object__write_wasm_padded_u32(bytes, &written, file->symbols[i].size);
+                }
 
-        const char header[] = { 0, 'a', 's', 'm', 1, 0, 0, 0 };
-        const char memory_module[] = "env";
-        const char memory_field[] = "__linear_memory";
-        const char linking_name[] = "linking";
-        const char *segment_prefix = write ? ".data." : ".rodata.";
-        unsigned segment_prefix_length = write ? sizeof ".data." - 1 : sizeof ".rodata." - 1;
-        unsigned segment_name_length = segment_prefix_length + array_name_length;
-        unsigned memory_page_count = (unsigned)(((unsigned long long)data_size + WASM_PAGE_SIZE - 1) / WASM_PAGE_SIZE);
+                bytes[written++] = WASM_LINKING_SEGMENT_INFO;
+                object__write_wasm_padded_u32(bytes, &written, (unsigned)segment_info_body_size);
+                object__write_wasm_padded_u32(bytes, &written, 1);
+                object__write_wasm_padded_u32(bytes, &written, segment_name_length);
+                object__write(bytes, &written, segment_prefix, segment_prefix_length);
+                object__write(bytes, &written, file->symbols[0].name, file->symbols[0].name_length);
+                object__write_wasm_padded_u32(bytes, &written, DATA_ALIGNMENT_EXPONENT);
+                object__write_wasm_padded_u32(bytes, &written, 0);
 
-        unsigned long long import_body_size = leb + (leb + sizeof memory_module - 1) + (leb + sizeof memory_field - 1) + 1 + 1 + leb;
-        unsigned long long data_body_size = leb + leb + 3 + leb + (unsigned long long)data_size;
-        unsigned long long symbol_fixed_size = 1 + leb + leb + leb + leb + leb;
-        unsigned long long symbol_table_body_size = leb + symbol_fixed_size + array_name_length;
-        unsigned long long segment_info_body_size = leb + (leb + segment_name_length) + leb + leb;
-        unsigned long long linking_body_size = (leb + sizeof linking_name - 1) + leb + (1 + leb + symbol_table_body_size) + (1 + leb + segment_info_body_size);
-
-        unsigned long long bytes_needed = sizeof header;
-        bytes_needed += 1 + leb + import_body_size;
-        bytes_needed += 1 + leb + data_body_size;
-        bytes_needed += 1 + leb + linking_body_size;
-        OBJECT_ASSERT(bytes_needed <= 0xffffffff && "wasm section sizes are 32-bit");
-
-        if (buffer == 0 || *buffer_size < bytes_needed) {
-            *buffer_size = bytes_needed;
-            return 0;
-        }
-
-        object__write(buffer, &written, header, sizeof header);
-
-        buffer[written++] = WASM_SECTION_IMPORT;
-        object__write_wasm_padded_u32(buffer, &written, (unsigned)import_body_size);
-        object__write_wasm_padded_u32(buffer, &written, 1);
-        object__write_wasm_name(buffer, &written, memory_module, sizeof memory_module - 1);
-        object__write_wasm_name(buffer, &written, memory_field, sizeof memory_field - 1);
-        buffer[written++] = WASM_EXTERNAL_KIND_MEMORY;
-        buffer[written++] = WASM_LIMITS_MINIMUM_ONLY;
-        object__write_wasm_padded_u32(buffer, &written, memory_page_count);
-
-        buffer[written++] = WASM_SECTION_DATA;
-        object__write_wasm_padded_u32(buffer, &written, (unsigned)data_body_size);
-        object__write_wasm_padded_u32(buffer, &written, 1);
-        object__write_wasm_padded_u32(buffer, &written, WASM_DATA_SEGMENT_ACTIVE);
-        buffer[written++] = WASM_OPCODE_I32_CONST;
-        buffer[written++] = 0;
-        buffer[written++] = WASM_OPCODE_END;
-        object__write_wasm_padded_u32(buffer, &written, data_size);
-        {
-            data_in_object_file = &buffer[written];
-
-            if (data != 0) OBJECT_MEMCPY(buffer + written, data, data_size);
-            written += data_size;
-        }
-
-        buffer[written++] = WASM_SECTION_CUSTOM;
-        object__write_wasm_padded_u32(buffer, &written, (unsigned)linking_body_size);
-        object__write_wasm_name(buffer, &written, linking_name, sizeof linking_name - 1);
-        object__write_wasm_padded_u32(buffer, &written, WASM_LINKING_VERSION);
-
-        buffer[written++] = WASM_LINKING_SYMBOL_TABLE;
-        object__write_wasm_padded_u32(buffer, &written, (unsigned)symbol_table_body_size);
-        object__write_wasm_padded_u32(buffer, &written, 1);
-        {
-            buffer[written++] = WASM_SYMBOL_KIND_DATA;
-            object__write_wasm_padded_u32(buffer, &written, WASM_SYMBOL_FLAGS_GLOBAL_DEFAULT_VISIBILITY);
-            object__write_wasm_name(buffer, &written, array_name, array_name_length);
-            object__write_wasm_padded_u32(buffer, &written, 0);
-            object__write_wasm_padded_u32(buffer, &written, 0);
-            object__write_wasm_padded_u32(buffer, &written, data_size);
-        }
-
-        buffer[written++] = WASM_LINKING_SEGMENT_INFO;
-        object__write_wasm_padded_u32(buffer, &written, (unsigned)segment_info_body_size);
-        object__write_wasm_padded_u32(buffer, &written, 1);
-        object__write_wasm_padded_u32(buffer, &written, segment_name_length);
-        object__write(buffer, &written, segment_prefix, segment_prefix_length);
-        object__write(buffer, &written, array_name, array_name_length);
-        object__write_wasm_padded_u32(buffer, &written, DATA_ALIGNMENT_EXPONENT);
-        object__write_wasm_padded_u32(buffer, &written, 0);
-
-        OBJECT_ASSERT(written == bytes_needed);
-    } else {
-        OBJECT_ASSERT(0 && "unsupported or unset object file type; check `flags`");
+                OBJECT_ASSERT(written == bytes_needed);
+            }
+        } break;
+        default: OBJECT_ASSERT(0 && "unreachable"); break;
     }
 
-    *buffer_size = written;
-    return data_in_object_file;
+    _Bool copies_data = file->data != 0 && bytes != 0 && buffer_size >= layout.size;
+    if (copies_data) OBJECT_MEMCPY(bytes + layout.data_offset, file->data, data_size);
+    return layout;
 }
 
 #endif // OBJECT_IMPLEMENTATION
