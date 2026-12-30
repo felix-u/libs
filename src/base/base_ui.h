@@ -482,6 +482,8 @@ typedef struct {
     animate_Curve dialog_open;
     animate_Curve fade_in;
     animate_Curve fade_out;
+    animate_Curve focus_arrive;
+    animate_Curve focus_glow_fade;
     animate_Curve glide;
     animate_Curve lean_follow;
     animate_Curve lean_release;
@@ -489,6 +491,8 @@ typedef struct {
     animate_Curve menu_open;
     animate_Curve selection_back_edge;
     animate_Curve selection_front_edge;
+    f32 focus_glow_opacity;
+    f32 focus_glow_size;
     f32 lean_distance_max;
     f32 lean_distance_max_of_panel;
     f32 lean_per_distance;
@@ -2610,6 +2614,10 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .dialog_open = { .spring_duration_seconds = 0.24f, .settle_distance = 0.002f },
             .fade_in = { .spring_duration_seconds = 0.2f, .settle_distance = 0.01f },
             .fade_out = { .spring_duration_seconds = 0.12f, .settle_distance = 0.01f },
+            .focus_arrive = { .kind = animate_Kind_LERP, .lerp_rate = 24.f, .settle_distance = 0.005f },
+            .focus_glow_fade = { .kind = animate_Kind_LERP, .lerp_rate = 17.f, .settle_distance = 0.02f },
+            .focus_glow_opacity = 0.6f,
+            .focus_glow_size = 10.f,
             .glide = { .spring_duration_seconds = 0.2f, .settle_distance = 0.25f },
             .menu_close = { .spring_duration_seconds = 0.14f, .settle_distance = 0.01f },
             .panel_opaque_from_growth = 0.4f,
@@ -2622,6 +2630,10 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
             .fade_in = { .spring_duration_seconds = 0.3f, .settle_distance = 0.01f },
             .fade_out = { .spring_duration_seconds = 0.16f, .settle_distance = 0.01f },
+            .focus_arrive = { .kind = animate_Kind_LERP, .lerp_rate = 24.f, .settle_distance = 0.005f },
+            .focus_glow_fade = { .kind = animate_Kind_LERP, .lerp_rate = 17.f, .settle_distance = 0.02f },
+            .focus_glow_opacity = 0.6f,
+            .focus_glow_size = 10.f,
             .glide = { .spring_duration_seconds = 0.32f, .spring_bounce = 0.15f, .settle_distance = 0.25f },
             .lean_follow = { .spring_duration_seconds = 0.12f, .settle_distance = 0.05f },
             .lean_release = { .spring_duration_seconds = 0.45f, .spring_bounce = 0.4f, .settle_distance = 0.15f },
@@ -3905,6 +3917,9 @@ static const Base_UI_Theme *base_ui_theme;
 
 static animate_State base_ui__animations;
 
+static Rectangle_Draw base_ui__focus_outline;
+enum { BASE_UI__FOCUS_ARRIVE_ANIMATION_ID = 0x666f6375, BASE_UI__FOCUS_GLOW_ANIMATION_ID };
+
 typedef struct {
     ui_Box *box;
     u32 key_hash;
@@ -4284,6 +4299,7 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         metrics.window_edge_padding /= frame->page_zoom;
         Base_UI_Motion motion = is_for_finger ? style->motion_for_finger : style->motion;
         if (motion_is_reduced) {
+            motion.focus_arrive = (animate_Curve){0};
             motion.glide.spring_duration_seconds = 0;
             motion.lean_distance_max = 0;
             motion.lean_distance_max_of_panel = 0;
@@ -4720,7 +4736,16 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
     base_ui__progress_stripe_phase = animate_phase_advance(base_ui__progress_stripe_phase, frame->seconds_since_last_frame, base_ui_theme->progress_stripe_period_seconds);
     base_ui__spinner_phase = animate_phase_advance(base_ui__spinner_phase, frame->seconds_since_last_frame, base_ui_theme->spinner_period_seconds);
 
+    bool had_focus = ui->focused_box != 0;
     ui_begin(ui);
+    bool keyboard_control_starts = !had_focus && ui->focused_box != 0 && ui->key_pressed[ui_Key_TAB];
+    if (keyboard_control_starts) {
+        const Base_UI_Motion *motion = &base_ui_theme->motion;
+        animate_stop(&base_ui__animations, BASE_UI__FOCUS_ARRIVE_ANIMATION_ID);
+        animate_stop(&base_ui__animations, BASE_UI__FOCUS_GLOW_ANIMATION_ID);
+        if (motion->focus_arrive.lerp_rate > 0) animate_start(&base_ui__animations, BASE_UI__FOCUS_ARRIVE_ANIMATION_ID, 1.f, 0, motion->focus_arrive);
+        else if (motion->focus_glow_fade.lerp_rate > 0) animate_start(&base_ui__animations, BASE_UI__FOCUS_GLOW_ANIMATION_ID, 1.f, 0, motion->focus_glow_fade);
+    }
     if (ui->clicked_box != 0) base_ui__click_source_set(ui, ui->clicked_box);
     ui_Box *root = ui_push(ui, ui_Flag_CHILD_AXIS_Y, "##base ui root");
     root->rectangle.position[ui_X] = frame->safe_area_inset_left / scale;
@@ -13338,9 +13363,11 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                         ring.corner_radii[corner] = material_draw.corner_radii[corner];
                     }
                     base_gpu_draw_rectangle(platform, &ring);
+                    base_ui__focus_outline = ring;
                 }
             } else {
                 base_gpu_draw_rectangle(platform, &background);
+                if (shows_focus_ring) base_ui__focus_outline = background;
             }
 
             u32 highlight_top_color = base_ui_theme->colors[Base_UI_Color_TEXTURED_HIGHLIGHT_TOP];
@@ -13757,6 +13784,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 if (is_focused) {
                     f32 ring = roundf(base_ui_theme->metrics.focus_ring_width * scale);
                     base_gpu_draw_icon(platform, base_ui_icons.slider_knob_pointed_outline, 0, knob_rectangle, base_ui_theme->colors[Base_UI_Color_FOCUS_RING], clip, ring);
+                    base_ui__focus_outline = (Rectangle_Draw){ .rectangle = knob_rectangle, .clip = clip, .border_color = base_ui_theme->colors[Base_UI_Color_FOCUS_RING], .border_width = ring };
                 }
                 if (is_disabled) {
                     base_gpu_draw_icon(platform, base_ui_icons.slider_knob_pointed_outline, 0, knob_rectangle, base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED_BORDER], clip, 0);
@@ -13794,6 +13822,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 .border_width = is_focused ? roundf(base_ui_theme->metrics.focus_ring_width * scale) : line,
                 .corner_radii = { knob_radius, knob_radius, knob_radius, knob_radius },
             };
+            if (is_focused && !has_pointed_knob) base_ui__focus_outline = knob;
             bool draws_material_knob = !has_pointed_knob && !is_disabled;
             if (draws_material_knob) {
                 const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
@@ -13916,6 +13945,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     .corner_radii = { ring_radius, ring_radius, ring_radius, ring_radius },
                 };
                 base_gpu_draw_rectangle(platform, &focus_ring);
+                base_ui__focus_outline = focus_ring;
             }
         }
 
@@ -13992,6 +14022,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     .corner_radii = { ring_radius, ring_radius, ring_radius, ring_radius },
                 };
                 base_gpu_draw_rectangle(platform, &ring);
+                base_ui__focus_outline = ring;
             }
 
             if (is_radio_button && is_selected) {
@@ -15434,6 +15465,7 @@ static void base_ui_render(ui_State *ui) {
         box_blurs[box_index].blur_key = shared->blur_key;
     }
 
+    base_ui__focus_outline = (Rectangle_Draw){0};
     Render_Group groups[BASE_UI__GROUP_CAPACITY] = {0};
     u32 group_count = 0;
     for (int draw_index = 0; draw_index <= draw_order_count; draw_index += 1) {
@@ -15520,6 +15552,58 @@ static void base_ui_render(ui_State *ui) {
         V2 offset = image->axis == ui_X ? (V2){ .x = offset_along_axis } : (V2){ .y = offset_along_axis };
         f32 image_opacity = 0.7f;
         base_ui__composite_group(platform, snapshot, 0, image_opacity, false, image->snapshot_area, offset);
+    }
+
+    bool focus_outline_is_shown = base_ui__focus_outline.border_width > 0;
+    if (!focus_outline_is_shown) {
+        animate_stop(&base_ui__animations, BASE_UI__FOCUS_ARRIVE_ANIMATION_ID);
+        animate_stop(&base_ui__animations, BASE_UI__FOCUS_GLOW_ANIMATION_ID);
+    }
+    bool focus_outline_is_arriving = animate_find(&base_ui__animations, BASE_UI__FOCUS_ARRIVE_ANIMATION_ID) != 0;
+    static bool focus_outline_was_arriving;
+    bool focus_outline_has_arrived = focus_outline_is_shown && focus_outline_was_arriving && !focus_outline_is_arriving;
+    focus_outline_was_arriving = focus_outline_is_arriving;
+    if (focus_outline_has_arrived) animate_start(&base_ui__animations, BASE_UI__FOCUS_GLOW_ANIMATION_ID, 1.f, 0, motion->focus_glow_fade);
+    bool focus_glow_fades = animate_find(&base_ui__animations, BASE_UI__FOCUS_GLOW_ANIMATION_ID) != 0;
+    if (focus_outline_is_arriving || focus_glow_fades) {
+        f32 glow_left = animate_get(&base_ui__animations, BASE_UI__FOCUS_GLOW_ANIMATION_ID, 0);
+        f32 distance_left = focus_outline_is_arriving ? animate_get(&base_ui__animations, BASE_UI__FOCUS_ARRIVE_ANIMATION_ID, 0) : glow_left * motion->focus_arrive.settle_distance;
+
+        Rectangle_Draw outline = base_ui__focus_outline;
+        V4 at_rest = outline.rectangle;
+        V4 seen = outline.clip.rectangle;
+        at_rest = (V4){ .x = MAX(at_rest.x, seen.x), .y = MAX(at_rest.y, seen.y), .z = MIN(at_rest.z, seen.z), .w = MIN(at_rest.w, seen.w) };
+        outline.rectangle = (V4){
+            .x = at_rest.x * (1.f - distance_left),
+            .y = at_rest.y * (1.f - distance_left),
+            .z = at_rest.z + (whole_window.z - at_rest.z) * distance_left,
+            .w = at_rest.w + (whole_window.w - at_rest.w) * distance_left,
+        };
+        outline.clip = (Rectangle_Clip){ .rectangle = whole_window, .rounded_rectangle = whole_window };
+        for (Corner corner = 0; corner < Corner_COUNT; corner += 1) {
+            outline.background_colors[corner] = 0;
+            static const f32 window_corner_radius = 8.f;
+            outline.corner_radii[corner] += (window_corner_radius * ui->scale - outline.corner_radii[corner]) * distance_left;
+        }
+        f32 closeness = 1.f - distance_left;
+        u32 focus_color = outline.border_color;
+        outline.border_color = (focus_color & 0xffffff00u) | (u32)roundf((f32)(focus_color & 0xff) * closeness);
+        base_gpu_draw_rectangle(platform, &outline);
+
+        enum { GLOW_LINE_COUNT_MAX = 64 };
+        u32 glow_line_count = (u32)MIN(motion->focus_glow_size * ui->scale, (f32)GLOW_LINE_COUNT_MAX);
+        f32 closeness_squared = closeness * closeness;
+        f32 closeness_to_the_fourth = closeness_squared * closeness_squared;
+        f32 glow_strength = motion->focus_glow_opacity * (focus_outline_is_arriving ? closeness_to_the_fourth * closeness_to_the_fourth : glow_left);
+        for (u32 i = 0; i < glow_line_count; i += 1) {
+            outline.rectangle = (V4){ .x = outline.rectangle.x - 1.f, .y = outline.rectangle.y - 1.f, .z = outline.rectangle.z + 1.f, .w = outline.rectangle.w + 1.f };
+            for (Corner corner = 0; corner < Corner_COUNT; corner += 1) outline.corner_radii[corner] += 1.f;
+            outline.border_width = 1.f;
+            f32 falloff = 1.f - (f32)(i + 1) / (f32)(glow_line_count + 1);
+            f32 opacity = CLAMP(glow_strength * falloff * falloff, 0, 1.f);
+            outline.border_color = (focus_color & 0xffffff00u) | (u32)roundf((f32)(focus_color & 0xff) * opacity);
+            base_gpu_draw_rectangle(platform, &outline);
+        }
     }
 
     ui_Rectangle rest = ui_rest_rectangle_after_drawing(ui);
