@@ -8,6 +8,7 @@ META(applies_to = ui_set_parent: allow_ignored_result)
 META(applies_to = ui_spacer: allow_ignored_result)
 #define UI_FUNCTION static
 #define UI_DISPLAY_STRING_BUFFER_SIZE 32768
+#define UI_MAX_BOX_SLOTS_EXPONENT 13
 #define UI_TEXT_ELLIPSIS BASE_UTF8_CHAR_ELLIPSES
 #define ui_va_list va_list
 #define ui_va_start va_start
@@ -33,6 +34,9 @@ enum {
     Base_UI_Draw_PROGRESS_BAR,
     Base_UI_Draw_SPINNER,
     Base_UI_Draw_SWITCH,
+    Base_UI_Draw_PICK_ONE,
+    Base_UI_Draw_LINES_BETWEEN_ROWS,
+    Base_UI_Draw_SCROLL_FADE,
     Base_UI_Draw_CUSTOM,
 };
 
@@ -46,6 +50,8 @@ enum {
     Base_UI_Button_Role_DEFAULT, // linked to return
     Base_UI_Button_Role_CANCEL, // linked to escape
     Base_UI_Button_Role_STRONG,
+    Base_UI_Button_Role_DEFAULT_AND_CANCEL, // linked to return and escape
+    Base_UI_Button_Role_DESTROYS,
 };
 
 typedef u8 Base_UI_Push_Button_Look;
@@ -81,7 +87,6 @@ typedef struct {
     f32 radio_button_inset;
     f32 radio_button_dot_size;
     f32 radio_button_label_gap;
-    f32 radio_button_label_gap_below;
     f32 radio_button_padding_horizontal;
     f32 radio_button_padding_vertical;
     f32 radio_button_stack_gap;
@@ -131,9 +136,7 @@ typedef struct {
     f32 popup_arrow_gap;
     f32 popup_arrow_area_width;
     f32 popup_arrow_inset_when_left;
-    f32 combo_box_button_padding_right;
-    f32 combo_box_field_padding_left;
-    f32 combo_box_field_gap;
+    f32 combo_box_arrow_width;
     f32 text_field_padding_horizontal;
     f32 text_field_padding_vertical;
     f32 menu_padding_vertical;
@@ -210,6 +213,7 @@ typedef struct {
     f32 title_bar_button_width;
     f32 title_bar_glyph_size;
     f32 toolbar_padding_horizontal;
+    f32 window_edge_padding;
     f32 toolbar_padding_top;
     f32 toolbar_padding_bottom;
     f32 toolbar_gap;
@@ -232,6 +236,7 @@ enum {
 
 typedef struct {
     f32 corner_radius;
+    f32 corner_radius_for_finger;
 
     f32 transparency;
     f32 background_blur;
@@ -269,6 +274,7 @@ enum {
     Base_UI_Material_Part_STRONG,
     Base_UI_Material_Part_STRONG_PULSING,
     Base_UI_Material_Part_BOX_COLOR,
+    Base_UI_Material_Part_DESTROYS,
     Base_UI_Material_Part_SCROLL_THUMB,
     Base_UI_Material_Part_INSET,
     Base_UI_Material_Part_INSET_TEXTURED,
@@ -390,6 +396,7 @@ enum {
     Base_UI_Color_LIST_INSERTION,
     Base_UI_Color_LIST_INSERTION_CIRCLE,
     Base_UI_Color_LIST_SELECTION_BOTTOM,
+    Base_UI_Color_BUTTON_DESTROYS,
     Base_UI_Color_LIST_SELECTION_FLAT,
     Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE,
     Base_UI_Color_LIST_SELECTION_SEPARATOR,
@@ -471,12 +478,44 @@ enum {
 };
 
 typedef struct {
+    animate_Curve dialog_close;
+    animate_Curve dialog_open;
+    animate_Curve fade_in;
+    animate_Curve fade_out;
+    animate_Curve glide;
+    animate_Curve lean_follow;
+    animate_Curve lean_release;
+    animate_Curve menu_close;
+    animate_Curve menu_open;
+    animate_Curve selection_back_edge;
+    animate_Curve selection_front_edge;
+    f32 lean_distance_max;
+    f32 lean_distance_max_of_panel;
+    f32 lean_per_distance;
+    f32 lean_squeeze;
+    f32 lean_trailing_edge;
+    f32 marker_growth;
+    f32 panel_opaque_from_growth;
+    f32 panel_overshoot_max;
+    f32 panel_rise_distance;
+    f32 selection_pull_max;
+    f32 selection_pull_per_distance;
+    bool panels_grow_from_source;
+} Base_UI_Motion;
+
+typedef struct {
     f32 default_button_pulse_seconds;
+    f32 text_scale_from_mouse_sizes;
+    f32 text_baseline_below_middle;
     f32 progress_stripe_period_seconds;
     f32 spinner_period_seconds;
     animate_Curve disclosure_triangle_curve;
     animate_Curve switch_knob_curve;
     animate_Curve reorder_curve;
+    animate_Curve button_press_curve;
+    animate_Curve button_release_curve;
+    animate_Curve look_fade_curve;
+    Base_UI_Motion motion;
     ui_Style help_tag_style;
     ui_Style push_button_style;
     u32 colors[Base_UI_Color_COUNT];
@@ -540,6 +579,8 @@ typedef struct {
     u32 textured_highlight_below_color;
     u32 textured_highlight_top_color;
     u32 material_highlight_top_color;
+    u32 list_selection_flat_color;
+    u32 button_destroys_color;
     f32 chrome_lightness_offset;
     f32 contrast;
 } Base_UI_Theme_Preset_Colors;
@@ -551,6 +592,9 @@ typedef struct {
     Base_UI_Theme_Controls controls;
     const GPU_Shader *material_shader;
     Base_UI_Metrics metrics;
+    Base_UI_Metrics metrics_for_finger;
+    Base_UI_Motion motion;
+    Base_UI_Motion motion_for_finger;
     bool text_contrast_picks_side;
 } Base_UI_Theme_Preset_Style;
 
@@ -575,8 +619,8 @@ typedef struct {
     i32 next_row;
     ui_Box *previous_row;
     ui_Box *parent_after_rows;
-    ui_Box *button_content_parent;
     ui_Axis axis;
+    i32 item_to_check;
     bool is_button_content;
 } Base_UI_Popup;
 
@@ -643,9 +687,11 @@ typedef struct {
 
 typedef u8 Base_UI_Text_Field_Flags;
 enum {
-    Base_UI_Text_Field_Flag_MULTI_LINE = 1 << 0,
-    Base_UI_Text_Field_Flag_SEARCH     = 1 << 1,
-    Base_UI_Text_Field_Flag_BORDERLESS = 1 << 2,
+    Base_UI_Text_Field_Flag_MULTI_LINE    = 1 << 0,
+    Base_UI_Text_Field_Flag_SEARCH        = 1 << 1,
+    Base_UI_Text_Field_Flag_BORDERLESS    = 1 << 2,
+    Base_UI_Text_Field_Flag_BUTTON_HEIGHT = 1 << 3,
+    Base_UI_Text_Field_Flag_COMBO_BOX     = 1 << 4,
 };
 
 typedef struct {
@@ -673,7 +719,11 @@ typedef struct {
     u8 press_count;
     f64 last_press_seconds;
     f64 caret_shown_since_seconds;
+    bool finger_moves_caret;
     bool context_menu_is_open;
+    bool takes_focus;
+    bool press_keeps_focus;
+    bool search_covers_toolbar;
 } Base_UI_Text_Field;
 
 typedef struct {
@@ -682,6 +732,38 @@ typedef struct {
     bool submitted;
     bool is_focused;
 } Base_UI_Text_Field_Result;
+
+typedef struct {
+    Base_UI_Text_Field field;
+    const char *title;
+
+    ui_Box *box;
+    bool list_is_shown;
+    bool changed;
+    bool submitted;
+    bool is_focused;
+
+    bool is_open;
+    bool list_is_filtered;
+    bool list_is_above;
+    bool highlight_is_revealed;
+    bool highlight_is_chosen;
+    bool highlights_value;
+    i32 highlighted_row;
+    u32 row_count;
+    f32 mouse_position_before[ui_Axis_COUNT];
+    ui_Box *arrow;
+    ui_Box *list_layer;
+    ui_Box *list_frame;
+    ui_Box *rows;
+} Base_UI_Combo_Box;
+
+typedef struct {
+    ui_Box *box;
+    const char *value;
+    bool is_highlighted;
+    bool is_chosen;
+} Base_UI_Combo_Box_Row;
 
 enum { BASE_UI_TOKEN_ENTRY_CAPACITY = 128 };
 
@@ -707,6 +789,114 @@ typedef struct {
 
 typedef struct {
     ui_Box *box;
+    ui_Box *icon;
+    ui_Box *icon_large;
+    ui_Box *label;
+    ui_Box *label_short;
+} Base_UI_Button_Icon;
+
+typedef struct {
+    const char *label;
+    const char *label_short;
+    const char *explanation;
+    Icon_Id icon;
+} Base_UI_Choice;
+
+typedef u8 Base_UI_Choice_Place;
+enum {
+    Base_UI_Choice_Place_SEGMENT,
+    Base_UI_Choice_Place_BUTTON,
+    Base_UI_Choice_Place_BUTTON_WIDTH,
+    Base_UI_Choice_Place_MENU_ROW,
+    Base_UI_Choice_Place_SIDEBAR,
+    Base_UI_Choice_Place_SIDEBAR_NARROW,
+    Base_UI_Choice_Place_BAR,
+    Base_UI_Choice_Place_RADIO_ROW,
+};
+
+typedef struct {
+    ui_Box *box;
+    const Base_UI_Choice *choice;
+    Icon_Id icon;
+    u32 item;
+    Base_UI_Choice_Place place;
+    u32 shared_hash;
+    bool is_selected;
+} Base_UI_Choice_Slot;
+
+enum { BASE_UI_RADIO_LIST_COUNT_MAX = 7 };
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *below[BASE_UI_RADIO_LIST_COUNT_MAX];
+    Base_UI_Choice_Slot slots[BASE_UI_RADIO_LIST_COUNT_MAX];
+    u32 slot_count;
+    bool changed;
+} Base_UI_Radio_List;
+
+typedef struct {
+    const char *label;
+    f32 size;
+    f32 size_min;
+    bool is_shown;
+} Base_UI_Pane;
+
+enum { BASE_UI_PANE_COUNT_MAX = 8 };
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *content[BASE_UI_PANE_COUNT_MAX];
+    Base_UI_Button_Icon back[BASE_UI_PANE_COUNT_MAX];
+    bool changed;
+} Base_UI_Panes;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *segments;
+    ui_Box *button;
+    bool changed;
+
+    Base_UI_Choice_Slot *slots;
+    u32 slot_count;
+    Base_UI_Popup popup;
+    ui_Box *labels;
+    u32 selected_before;
+} Base_UI_Pick_One;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *content;
+    Base_UI_Pick_One bar;
+    bool changed;
+} Base_UI_Tabs;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *title;
+    ui_Box *content;
+} Base_UI_Group;
+
+typedef struct {
+    ui_Box *box;
+    Base_UI_Menu more;
+    ui_Box *covering_search_field;
+    ui_Box *covering_search_cancel;
+} Base_UI_Toolbar;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *content;
+    ui_Box *content_width_beside_sidebar;
+    bool changed;
+
+    Base_UI_Choice_Slot *slots;
+    u32 slot_count;
+    Base_UI_Toolbar bar;
+} Base_UI_Sections;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *title_row;
     Base_UI_Menu menu;
 } Base_UI_Menu_Submenu_Row;
 
@@ -714,6 +904,94 @@ typedef struct {
     ui_Box *box;
     bool is_chosen;
 } Base_UI_Menu_Row;
+
+enum { BASE_UI_DIALOG_COUNT_MAX = 4 };
+
+typedef u8 Base_UI_Alert_Flags;
+enum {
+    Base_UI_Alert_Flag_DESTROYS = 1 << 0,
+};
+
+typedef struct {
+    ui_Box *frame;
+    ui_Box *content;
+    ui_Box *buttons_extra;
+    ui_Box *cancel;
+    ui_Box *confirm;
+    bool is_shown;
+    bool is_confirmed;
+} Base_UI_Dialog;
+
+typedef struct {
+    ui_Box *frame;
+    ui_Box *content;
+    bool is_shown;
+    bool is_at_window_bottom;
+} Base_UI_Popover;
+
+typedef struct {
+    const char *title;
+    const char *message;
+    f32 main_width_min;
+    f32 width_min;
+    f32 width;
+    bool is_hidden;
+
+    ui_Box *main;
+    ui_Box *content;
+
+    bool popover_is_open;
+} Base_UI_Inspector;
+
+typedef struct {
+    const char *text;
+    f32 fraction;
+    bool fraction_is_unknown;
+    bool can_be_cancelled;
+
+    bool is_cancelled;
+
+    u64 frame_id_of_last_build;
+    f64 seconds_at_start;
+} Base_UI_Progress;
+
+typedef struct {
+    const char *text;
+    f32 fraction;
+    f32 attention_fraction;
+    f32 critical_fraction;
+    bool low_is_bad;
+} Base_UI_Level;
+
+typedef u8 Base_UI_Date_Time_Flags;
+enum {
+    Base_UI_Date_Time_Flag_DATE = 1 << 0,
+    Base_UI_Date_Time_Flag_TIME = 1 << 1,
+};
+
+typedef u8 Base_UI_Date_Time_Part;
+enum {
+    Base_UI_Date_Time_Part_YEAR,
+    Base_UI_Date_Time_Part_MONTH,
+    Base_UI_Date_Time_Part_DAY,
+    Base_UI_Date_Time_Part_HOUR,
+    Base_UI_Date_Time_Part_MINUTE,
+
+    Base_UI_Date_Time_Part_COUNT,
+};
+
+typedef struct {
+    Time_Calendar value;
+    Time_Calendar min;
+    Time_Calendar max;
+    Base_UI_Date_Time_Flags flags;
+    bool popover_is_open;
+    Base_UI_Date_Time_Part typed_part;
+    u8 typed_digit_count;
+    i32 typed_number;
+    i32 shown_year;
+    i32 shown_month;
+} Base_UI_Date_Time;
 
 typedef struct {
     ui_Box *frame;
@@ -746,6 +1024,7 @@ enum {
     Base_UI_List_Flag_ROWS_STRIPED     = 1 << 2,
     Base_UI_List_Flag_SELECTION_FLAT   = 1 << 3,
     Base_UI_List_Flag_SELECTION_MULTIPLE = 1 << 4,
+    Base_UI_List_Flag_AXIS_X           = 1 << 5,
 
     BASE_UI_LIST_FLAGS_SOURCE = 0,
     BASE_UI_LIST_FLAGS_TABLE  = Base_UI_List_Flag_FOCUS_RING | Base_UI_List_Flag_ROWS_STRIPED | Base_UI_List_Flag_SELECTION_FLAT,
@@ -782,10 +1061,11 @@ typedef struct {
     u32 anchor_row;
     u32 first_row;
     u32 recorded_row_count;
-    f32 recorded_row_heights[BASE_UI_MAX_ROWS_IN_VIEW];
-    f32 average_row_height;
-    f32 view_height;
-    f32 content_height;
+    f32 recorded_row_lengths[BASE_UI_MAX_ROWS_IN_VIEW];
+    u32 recorded_row_boxes[BASE_UI_MAX_ROWS_IN_VIEW];
+    f32 average_row_length;
+    f32 view_length;
+    f32 content_length;
     f32 scroll_offset;
     ui_Capacity capacity_per_row;
     i32 keyboard_row_built;
@@ -806,6 +1086,7 @@ typedef struct {
     ui_Box *thumb;
     ui_Box *track;
     ui_Axis axis;
+    bool is_thin;
     Base_UI_Scroll_Source source;
 } Base_UI_Thumb_To_Place;
 
@@ -836,13 +1117,113 @@ typedef struct {
 } Base_UI_List;
 
 typedef struct {
+    u32 item_count;
+    bool *items_are_selected;
+    f32 cell_width_min;
+    f32 picture_height_per_width;
+    bool has_second_line;
+    bool selects_with_taps;
+
+    i32 opened_item;
+    bool selection_changed;
+    u32 first_item_to_build;
+    u32 end_item_to_build;
+    Base_UI_List list;
+
+    u64 frame_id_of_last_use;
+    f32 width;
+    u32 column_count;
+    u32 cursor_item;
+    u32 anchor_item;
+    u32 next_item;
+    f32 picture_height;
+    f32 cell_width;
+    f32 cell_height;
+    ui_Axis axis;
+    ui_Box *row;
+} Base_UI_Grid;
+
+typedef struct {
     ui_Box *box;
-    i32 tab_moved_from;
-    i32 tab_moved_to;
-    i32 closed_tab;
+    ui_Box *content;
+    u32 text_color;
+    u32 text_color_secondary;
+} Base_UI_Grid_Cell;
+
+typedef struct {
+    GPU_Texture_Id texture;
+    u32 width;
+    u32 height;
+    bool is_loading;
+    const char *message;
+    f32 zoom_min_per_fit;
+    f32 zoom_max;
+
+    f32 zoom;
+    bool is_zoomed;
+    f32 scroll_offset_at_press[ui_Axis_COUNT];
+    bool is_pinched;
+    f32 pinch_zoom_at_start;
+    f32 pinch_distance_at_start;
+    f32 pinch_point_in_picture[ui_Axis_COUNT];
+} Base_UI_Image_View;
+
+typedef struct {
+    ui_Box *picture;
+    ui_Box *view;
+    u32 width;
+    u32 height;
+} Base_UI_Picture_To_Fit;
+
+enum { BASE_UI_MAX_PICTURES_TO_FIT = 16 };
+static Base_UI_Picture_To_Fit base_ui__pictures_to_fit[BASE_UI_MAX_PICTURES_TO_FIT];
+static u32 base_ui__picture_to_fit_count;
+
+enum { BASE_UI_MAX_TREE_LEVELS = 32 };
+
+typedef struct {
+    Base_UI_List list;
+    u32 selected_item;
+    u32 selected_row;
+    u32 selected_level;
+    u32 rows_above_selected[BASE_UI_MAX_TREE_LEVELS];
+    u32 last_row_at_level[BASE_UI_MAX_TREE_LEVELS];
+    bool selection_follows_row;
+} Base_UI_Tree;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *content;
+    bool is_toggled;
+    bool toggles_all_inside;
+} Base_UI_Tree_Row;
+
+typedef struct {
+    ui_Box *box;
+    ui_Box *content;
+} Base_UI_Document_Tab;
+
+typedef struct {
+    u32 selected_item;
+
+    i32 moved_from;
+    i32 moved_to;
+    u32 closed_item;
+    u32 closed_neighbour_item;
+    bool add_is_clicked;
+
+    bool list_is_open;
+    u32 revealed_key_hash;
+    u32 selected_index;
     u32 tab_count;
-    bool add_clicked;
-    ui_Box *pressed_tab;
+
+    ui_Box *row;
+    ui_Box *list_button;
+    Base_UI_List list;
+    bool list_is_shown;
+    u32 previous_item;
+    i32 index_to_select;
+    i32 closed_index;
 } Base_UI_Document_Tabs;
 
 typedef u8 Base_UI_Sort;
@@ -851,6 +1232,35 @@ enum {
     Base_UI_Sort_ASCENDING,
     Base_UI_Sort_DESCENDING,
 };
+
+typedef struct {
+    const char *label;
+    f32 width;
+    f32 width_min;
+    bool is_right_aligned;
+    bool is_less_important;
+} Base_UI_Column;
+
+typedef struct {
+    u32 column;
+    bool is_descending;
+} Base_UI_Table_Sort;
+
+enum { BASE_UI_COLUMN_COUNT_MAX = 16 };
+
+typedef struct {
+    ui_Box *box;
+    Base_UI_List list;
+    const Base_UI_Column *columns;
+    u32 column_count;
+    f32 column_shown_until[BASE_UI_COLUMN_COUNT_MAX];
+    ui_Box *headers[BASE_UI_COLUMN_COUNT_MAX];
+    ui_Box *row;
+    u32 row_cell_count;
+    char row_second_line[256];
+    u32 row_second_line_length;
+    bool sort_changed;
+} Base_UI_Table;
 
 META(shader_code
     typedef struct {
@@ -923,42 +1333,59 @@ META(shader_code
 //              - Pulsing default button: Base_UI_Material_Part_STRONG_PULSING.
 //              - Pointed slider knob: slider_knob_pointed.
 //              - In-app menu bar: base_ui_menu_bar.
-//              - Document tabs: base_ui_document_tabs_begin, base_ui_document_tab.
+//              - Document tabs: base_ui_document_tabs_begin, base_ui_document_tab, base_ui_document_tabs_end.
 //              - Token field: base_ui_token_field.
 //              - Emboss: emboss_highlight_color, emboss_shadow_color.
 //              - Theme presets the app does not use.
-static Base_UI_Popup        base_ui_combo_box_begin(ui_State *ui, u32 item_count, ui_Axis axis, const char *format, ...);
+static void                 base_ui_combo_box_begin(ui_State *ui, Base_UI_Combo_Box *combo_box, const char *format, ...);
+static void                 base_ui_combo_box_end(ui_State *ui, Base_UI_Combo_Box *combo_box);
+static bool                 base_ui_combo_box_matches(const Base_UI_Combo_Box *combo_box, const char *value);
+static Base_UI_Combo_Box_Row base_ui_combo_box_row(ui_State *ui, Base_UI_Combo_Box *combo_box, const char *value);
+static void                 base_ui_combo_box_row_labels(ui_State *ui, Base_UI_Combo_Box_Row row, Icon_Id icon, const char *second_line, const char *end_text);
 static Base_UI_List         base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u32 *selected_row, u32 virtual_row_count, i32 row_to_reveal, const char *format, ...);
 static Base_UI_List_Row     base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_UI_List_Row_Flags flags, i32 parent_row, const char *format, ...);
+static void                 base_ui_list_row_labels(ui_State *ui, Base_UI_List_Row row, Icon_Id icon, const char *second_line, const char *end_text);
 
+static Base_UI_Popover      base_ui_popover(ui_State *ui, ui_Box *button, bool *is_open, f32 width, const char *title);
 static Base_UI_Popup        base_ui_popup_begin(ui_State *ui, u32 *selected_item, u32 item_count, ui_Axis axis, const char *format, ...);
 static bool                 base_ui_popup_row(ui_State *ui, Base_UI_Popup *popup);
-static i32                  base_ui_stepper(ui_State *ui, const char *format, ...);
+static ui_Box              *base_ui_stepper(ui_State *ui, i32 *value, i32 min, i32 max, i32 step, const char *format, ...);
 static void                 base_text_history_record(Arena *arena, Base_UI_Text_History *history, text_input_Result result, const char *removed, text_input_State before, Base_UI_Text_Edit_Kind kind, f64 seconds);
 static text_input_Result    base_text_history_redo(Base_UI_Text_History *history, text_input_State current);
 static text_input_Result    base_text_history_undo(Base_UI_Text_History *history, text_input_State current);
 static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_Field *field, const char *format, ...);
+static bool                 base_ui_text_field_matches(const Base_UI_Text_Field *field, const char *value);
 static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token_Field *field, const char *format, ...);
 
+static Base_UI_Dialog       base_ui_alert(ui_State *ui, bool *is_open, Base_UI_Alert_Flags flags, const char *title, const char *message, const char *cancel_label, const char *confirm_label);
 META(allow_ignored_result, closed_by = ui_end)
 static ui_Box              *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, const Base_UI_Theme_Preset *theme_preset, Base_UI_Appearance appearance);
 static void                 base_ui_bezel_gradient(ui_Box *control);
 static void                 base_ui_bezel_none(ui_Box *control);
 static void                 base_ui_bezel_textured(ui_Box *control);
 static ui_Box              *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char *format, ...);
-static ui_Box              *base_ui_checkbox(ui_State *ui, bool *checked, const char *format, ...);
-static ui_Box              *base_ui_column_header(ui_State *ui, f32 *width, Base_UI_Sort sort, const char *format, ...);
-static ui_Box              *base_ui_column_headers(ui_State *ui);
+static Base_UI_Button_Icon  base_ui_button_icon(ui_State *ui, Base_UI_Button_Role role, Icon_Id icon, const char *label_short, const char *format, ...);
+static bool                 base_ui_choice(ui_State *ui, ui_Box *box, bool selected);
+static void                 base_ui_choice_labels(ui_State *ui, const Base_UI_Choice_Slot *slot);
 static ui_Box              *base_ui_content_view(ui_State *ui);
 static ui_Box              *base_ui_control_column(ui_State *ui);
 static ui_Box              *base_ui_control_columns(ui_State *ui);
+static ui_Box              *base_ui_date_time(ui_State *ui, Base_UI_Date_Time *field, const char *format, ...);
+static Base_UI_Dialog       base_ui_dialog(ui_State *ui, bool *is_open, f32 width, const char *title, const char *cancel_label, const char *confirm_label);
 static ui_Box              *base_ui_disclosure(ui_State *ui, bool *is_open, const char *format, ...);
-static ui_Box              *base_ui_form_label_above(ui_State *ui, const char *format, ...);
-static f32                  base_ui_form_label_width(ui_State *ui, const char *const *labels, u32 label_count);
-static ui_Box              *base_ui_form_row(ui_State *ui, f32 label_width, ui_Align alignment, const char *format, ...);
+static ui_Box              *base_ui_form(ui_State *ui);
+static ui_Box              *base_ui_form_note(ui_State *ui, const char *format, ...);
+static ui_Box              *base_ui_form_row(ui_State *ui, const char *format, ...);
+static void                 base_ui_grid_begin(ui_State *ui, Base_UI_Grid *grid, ui_Axis axis, const char *format, ...);
+static Base_UI_Grid_Cell    base_ui_grid_cell(ui_State *ui, Base_UI_Grid *grid, const char *format, ...);
+static ui_Box              *base_ui_grid_cell_labels(ui_State *ui, Base_UI_Grid *grid, Base_UI_Grid_Cell cell, const char *second_line);
+static Base_UI_Group        base_ui_group(ui_State *ui, bool *is_open, const char *note, const char *format, ...);
 static ui_Box              *base_ui_group_box(ui_State *ui);
 static u32                  base_ui_held_steps(ui_State *ui, ui_Box *box);
+static ui_Box              *base_ui_image_view(ui_State *ui, Base_UI_Image_View *image, const char *format, ...);
+static void                 base_ui_inspector(ui_State *ui, Base_UI_Inspector *inspector, ui_Box *button, const char *format, ...);
 static ui_Box              *base_ui_label(ui_State *ui, const ui_Style *style, const char *format, ...);
+static ui_Box              *base_ui_level(ui_State *ui, const Base_UI_Level *level, ui_Axis axis, const char *format, ...);
 static void                 base_ui_help_tag(ui_State *ui, ui_Box *box, const char *format, ...);
 static ui_Box              *base_ui_menu_bar(ui_State *ui);
 static Base_UI_Menu         base_ui_menu_begin(ui_State *ui, const char *format, ...);
@@ -966,37 +1393,58 @@ static Base_UI_Menu         base_ui_menu_begin(ui_State *ui, const char *format,
 static Base_UI_Menu         base_ui_menu_context_begin(ui_State *ui, bool opens, const char *format, ...);
 static bool                 base_ui_menu_item(ui_State *ui, Base_UI_Menu *menu, Base_UI_Menu_Item_Flags flags, Base_UI_Shortcut shortcut, const char *format, ...);
 static Base_UI_Menu         base_ui_menu_pull_down_begin(ui_State *ui, const char *format, ...);
+META(allow_ignored_result)
+static Base_UI_Button_Icon  base_ui_menu_pull_down_labels(ui_State *ui, const Base_UI_Menu *menu, Icon_Id icon, const char *label_short);
 static Base_UI_Menu_Row     base_ui_menu_row(ui_State *ui, Base_UI_Menu *menu, Base_UI_Menu_Item_Flags flags, Base_UI_Shortcut shortcut, const char *format, ...);
 static Base_UI_Menu         base_ui_menu_submenu_begin(ui_State *ui, Base_UI_Menu *parent, Base_UI_Menu_Item_Flags flags, const char *format, ...);
 static Base_UI_Menu_Submenu_Row base_ui_menu_submenu_row(ui_State *ui, Base_UI_Menu *parent, Base_UI_Menu_Item_Flags flags, const char *format, ...);
 static void                 base_ui_menu_separator(ui_State *ui, Base_UI_Menu *menu);
 static Base_UI_Shortcut     base_ui_shortcut(App_Modifiers modifiers, App_Key key);
-static ui_Box              *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, bool selected, const char *format, ...);
-static Base_UI_Document_Tabs base_ui_document_tabs_begin(ui_State *ui, const char *format, ...);
+static ui_Box              *base_ui_marker(ui_State *ui, ui_Box *area, ui_Rectangle place, bool is_held, const ui_Style *style, const char *format, ...);
+static Base_UI_Document_Tab base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, u32 item, const char *format, ...);
+static void                 base_ui_document_tabs_begin(ui_State *ui, Base_UI_Document_Tabs *tabs, const char *format, ...);
+static void                 base_ui_document_tabs_end(ui_State *ui, Base_UI_Document_Tabs *tabs);
 static f32                  base_ui_drag_position(ui_State *ui, ui_Box *box, ui_Axis axis, f32 position);
-static ui_Box              *base_ui_progress_bar(ui_State *ui, f32 fraction, const char *format, ...);
-static ui_Box              *base_ui_radio_button(ui_State *ui, u32 *selection, u32 value, bool label_below, const char *format, ...);
-static ui_Box              *base_ui_radio_group(ui_State *ui);
+static Base_UI_Panes        base_ui_panes(ui_State *ui, u32 *current, Base_UI_Pane *panes, u32 pane_count, ui_Axis axis, const char *format, ...);
+static Base_UI_Pick_One     base_ui_pick_one_begin(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, ui_Axis axis, const char *format, ...);
+static void                 base_ui_pick_one_end(ui_State *ui, Base_UI_Pick_One *pick_one);
+static ui_Box              *base_ui_pressable(ui_State *ui, ui_Flags flags, const char *format, ...);
+static void                 base_ui_progress(ui_State *ui, Base_UI_Progress *progress, const char *format, ...);
+static ui_Box              *base_ui_progress_bar(ui_State *ui, f32 fraction, ui_Axis axis, const char *format, ...);
+static Base_UI_Radio_List   base_ui_radio_list(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, ui_Axis axis, const char *format, ...);
 META(allow_ignored_result)
 static ui_Box              *base_ui_scroll_bar(ui_State *ui, f32 *offset, f32 view_size, f32 content_size, Base_UI_Scroll_Source source, ui_Axis axis, const char *format, ...);
 static Base_UI_Scroll_View  base_ui_scroll_view(ui_State *ui, ui_Flags scroll_axes, const char *format, ...);
+static Base_UI_Text_Field_Result base_ui_search_field(ui_State *ui, Base_UI_Text_Field *field, Base_UI_Toolbar *toolbar, const char *format, ...);
+static Base_UI_Sections     base_ui_sections_begin(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, const char *format, ...);
+static void                 base_ui_sections_end(ui_State *ui, Base_UI_Sections *sections);
 static ui_Box              *base_ui_segment(ui_State *ui, bool selected, const char *format, ...);
 static ui_Box              *base_ui_segment_inset(ui_State *ui, bool selected, const char *format, ...);
-static ui_Box              *base_ui_segmented_control(ui_State *ui);
+static ui_Box              *base_ui_segmented_control(ui_State *ui, ui_Axis axis);
 static ui_Box              *base_ui_separator(ui_State *ui);
 META(allow_ignored_result)
 static ui_Box              *base_ui_separator_line(ui_State *ui, u32 color);
-static ui_Box              *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 reset_value, u32 tick_count, Base_UI_Slider_Flags flags, const char *format, ...);
+static ui_Box              *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 reset_value, u32 tick_count, Base_UI_Slider_Flags flags, ui_Axis axis, const char *format, ...);
 static ui_Box              *base_ui_source_list_header(ui_State *ui, const char *format, ...);
 META(allow_ignored_result)
 static ui_Box              *base_ui_spinner(ui_State *ui, const char *format, ...);
 static ui_Box              *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, ui_Axis axis, const char *format, ...);
-static ui_Box              *base_ui_switch(ui_State *ui, bool *on, const char *format, ...);
+static Base_UI_Table        base_ui_table_begin(ui_State *ui, Base_UI_List_Flags flags, u32 *selected_row, u32 row_count, Base_UI_Column *columns, u32 column_count, Base_UI_Table_Sort *sort, const char *format, ...);
+static ui_Box              *base_ui_table_cell(ui_State *ui, Base_UI_Table *table, const char *format, ...);
+static Base_UI_List_Row     base_ui_table_row(ui_State *ui, Base_UI_Table *table, Base_UI_List_Row_Flags flags, const char *format, ...);
 static ui_Box              *base_ui_tab_toolbar(ui_State *ui, bool selected, const char *format, ...);
 static ui_Box              *base_ui_tab_view(ui_State *ui);
+static Base_UI_Tabs         base_ui_tabs_begin(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, const char *format, ...);
+static void                 base_ui_tabs_end(ui_State *ui, Base_UI_Tabs *tabs);
 META(allow_ignored_result)
 static ui_Box              *base_ui_title_bar(ui_State *ui);
-static ui_Box              *base_ui_toolbar(ui_State *ui);
+static ui_Box              *base_ui_toggle(ui_State *ui, bool *on, const char *format, ...);
+static ui_Box              *base_ui_toolbar(ui_State *ui, ui_Axis axis, const char *format, ...);
+static Base_UI_Toolbar      base_ui_toolbar_begin(ui_State *ui, ui_Axis axis, const char *format, ...);
+static void                 base_ui_toolbar_end(ui_State *ui, Base_UI_Toolbar *toolbar);
+static void                 base_ui_tree_begin(ui_State *ui, Base_UI_Tree *tree, Base_UI_List_Flags flags, const char *format, ...);
+static Base_UI_Tree_Row     base_ui_tree_row(ui_State *ui, Base_UI_Tree *tree, u32 item, u32 level, bool *is_open, const char *format, ...);
+static void                 base_ui_tree_row_labels(ui_State *ui, Base_UI_Tree_Row row, Icon_Id icon, const char *second_line, const char *end_text);
 static ui_Box              *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Window_Flags flags, const char *title, const char *format, ...);
 // TODO(felix): Progress indicators: a determinate progress bar, an indeterminate barber pole, and a busy state.
 static void                 base_ui_create(ui_State *ui, Platform *platform);
@@ -1013,6 +1461,7 @@ static void                 base_ui_render(ui_State *ui);
 #if defined(BASE_UI_IMPLEMENTATION)
 
 #define UI_ASSERT assert
+#define UI_ASSERT_WITH_MESSAGE(expression, ...) do { if (BUILD_DEBUG && !(expression)) panic(__VA_ARGS__); } while (0)
 #define UI_MEASURE_TEXT base_ui_measure_text
 #define UI_VSNPRINTF small_vsnprintf
 #define ui_size_t size_t
@@ -1020,11 +1469,15 @@ static void                 base_ui_render(ui_State *ui);
 #include "base/ui.h"
 
 static struct {
+    Icon_Id calendar;
     Icon_Id check_mark;
+    Icon_Id chevron_left;
     Icon_Id cross;
     Icon_Id gear;
+    Icon_Id info;
     Icon_Id magnifier;
     Icon_Id minus;
+    Icon_Id more;
     Icon_Id plus;
     Icon_Id slider_knob_pointed;
     Icon_Id slider_knob_pointed_outline;
@@ -1034,6 +1487,7 @@ static struct {
     Icon_Id title_bar_minimise;
     Icon_Id title_bar_restore;
     Icon_Id triangle;
+    Icon_Id warning;
 } base_ui_icons;
 
 #if !BUILD_HAS_METAPROGRAM
@@ -1351,6 +1805,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
         .tones = {
             [Base_UI_Color_NONE] = {0},
             [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_BUTTON_DESTROYS] = {0},
             [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
@@ -1636,6 +2091,16 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             .default_button_pulse = 1.f,
             .textured_divider_inset = 3.f,
         },
+        .motion = {
+            .dialog_close = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .panel_rise_distance = 24.f,
+        },
+        .motion_for_finger = {
+            .dialog_close = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .panel_rise_distance = 24.f,
+        },
         .metrics = {
             .font_size = 13.f,
             .small_font_size = 12.f,
@@ -1658,7 +2123,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             .radio_button_inset = 2.f,
             .radio_button_dot_size = 6.f,
             .radio_button_label_gap = 6.f,
-            .radio_button_label_gap_below = 4.f,
             .radio_button_padding_horizontal = 2.f,
             .radio_button_padding_vertical = 1.f,
             .radio_button_stack_gap = 4.f,
@@ -1707,9 +2171,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             .popup_arrow_gap = 2.f,
             .popup_arrow_area_width = 18.f,
             .popup_arrow_inset_when_left = 3.f,
-            .combo_box_button_padding_right = 18.f,
-            .combo_box_field_padding_left = 3.f,
-            .combo_box_field_gap = 4.f,
+            .combo_box_arrow_width = 18.f,
             .text_field_padding_horizontal = 3.f,
             .text_field_padding_vertical = 2.f,
             .menu_padding_vertical = 4.f,
@@ -1788,6 +2250,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2013 = {
             .toolbar_padding_horizontal = 8.f,
             .toolbar_padding_top = 2.f,
             .toolbar_padding_bottom = 9.f,
+            .window_edge_padding = 16.f,
             .toolbar_gap = 8.f,
             .toolbar_pull_down_padding_left = 8.f,
             .toolbar_pull_down_padding_right = 16.f,
@@ -1823,6 +2286,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
         .accent_color = 0x0f82faff,
         .content_color = 0xffffffff,
         .control_color = 0xffffffff,
+        .button_destroys_color = 0xd32f2fff,
         .chrome_lightness_offset = 0,
         .contrast = 1.f,
         .textured_highlight_below_color = 0xffffff73, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
@@ -1833,6 +2297,8 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
         .accent_color = 0x2e74e5ff,
         .content_color = 0x262626ff,
         .control_color = 0x4a4a4aff,
+        .list_selection_flat_color = 0x505050ff,
+        .button_destroys_color = 0xd32f2fff,
         .chrome_lightness_offset = 0.09f,
         .contrast = 1.f,
         .textured_highlight_below_color = 0xffffff1f, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
@@ -1843,6 +2309,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
         .tones = {
             [Base_UI_Color_NONE] = {0},
             [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_BUTTON_DESTROYS] = {0},
             [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
@@ -2046,6 +2513,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             [Base_UI_Material_Kind_NONE] = {0},
             [Base_UI_Material_Kind_CONTROL_PLAIN] = {
                 .corner_radius = 5.5f,
+                .corner_radius_for_finger = 8.f,
                 .highlight = 0.3f,
                 .highlight_softness = 0.2f,
                 .highlight_is_inset = true,
@@ -2137,6 +2605,43 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .default_button_stays_while_other_held = true,
             .textured_divider_inset = 3.f,
         },
+        .motion = {
+            .dialog_close = { .spring_duration_seconds = 0.18f, .settle_distance = 0.01f },
+            .dialog_open = { .spring_duration_seconds = 0.24f, .settle_distance = 0.002f },
+            .fade_in = { .spring_duration_seconds = 0.2f, .settle_distance = 0.01f },
+            .fade_out = { .spring_duration_seconds = 0.12f, .settle_distance = 0.01f },
+            .glide = { .spring_duration_seconds = 0.2f, .settle_distance = 0.25f },
+            .menu_close = { .spring_duration_seconds = 0.14f, .settle_distance = 0.01f },
+            .panel_opaque_from_growth = 0.4f,
+            .panel_overshoot_max = 4.f,
+            .panel_rise_distance = 24.f,
+            .panels_grow_from_source = true,
+        },
+        .motion_for_finger = {
+            .dialog_close = { .spring_duration_seconds = 0.25f, .settle_distance = 0.01f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .fade_in = { .spring_duration_seconds = 0.3f, .settle_distance = 0.01f },
+            .fade_out = { .spring_duration_seconds = 0.16f, .settle_distance = 0.01f },
+            .glide = { .spring_duration_seconds = 0.32f, .spring_bounce = 0.15f, .settle_distance = 0.25f },
+            .lean_follow = { .spring_duration_seconds = 0.12f, .settle_distance = 0.05f },
+            .lean_release = { .spring_duration_seconds = 0.45f, .spring_bounce = 0.4f, .settle_distance = 0.15f },
+            .menu_close = { .spring_duration_seconds = 0.25f, .settle_distance = 0.01f },
+            .menu_open = { .spring_duration_seconds = 0.32f, .spring_bounce = 0.2f, .settle_distance = 0.002f },
+            .selection_back_edge = { .spring_duration_seconds = 0.3f, .spring_bounce = 0.15f, .settle_distance = 0.1f },
+            .selection_front_edge = { .spring_duration_seconds = 0.2f, .spring_bounce = 0.15f, .settle_distance = 0.1f },
+            .lean_distance_max = 6.f,
+            .lean_distance_max_of_panel = 12.f,
+            .lean_per_distance = 0.25f,
+            .lean_squeeze = 0.15f,
+            .lean_trailing_edge = 0.5f,
+            .marker_growth = 6.f,
+            .panel_opaque_from_growth = 0.4f,
+            .panel_overshoot_max = 4.f,
+            .panel_rise_distance = 24.f,
+            .selection_pull_max = 14.f,
+            .selection_pull_per_distance = 0.3f,
+            .panels_grow_from_source = true,
+        },
         .metrics = {
             .font_size = 13.f,
             .small_font_size = 12.f,
@@ -2159,7 +2664,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .radio_button_inset = 2.f,
             .radio_button_dot_size = 6.f,
             .radio_button_label_gap = 6.f,
-            .radio_button_label_gap_below = 4.f,
             .radio_button_padding_horizontal = 2.f,
             .radio_button_padding_vertical = 1.f,
             .radio_button_stack_gap = 4.f,
@@ -2208,9 +2712,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .popup_arrow_gap = 2.f,
             .popup_arrow_area_width = 18.f,
             .popup_arrow_inset_when_left = 3.f,
-            .combo_box_button_padding_right = 18.f,
-            .combo_box_field_padding_left = 3.f,
-            .combo_box_field_gap = 4.f,
+            .combo_box_arrow_width = 18.f,
             .text_field_padding_horizontal = 3.f,
             .text_field_padding_vertical = 2.f,
             .menu_padding_vertical = 4.f,
@@ -2289,6 +2791,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .toolbar_padding_horizontal = 8.f,
             .toolbar_padding_top = 2.f,
             .toolbar_padding_bottom = 9.f,
+            .window_edge_padding = 16.f,
             .toolbar_gap = 8.f,
             .toolbar_pull_down_padding_left = 8.f,
             .toolbar_pull_down_padding_right = 16.f,
@@ -2297,492 +2800,61 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_default = {
             .window_content_padding_bottom = 20.f,
             .window_content_gap = 16.f,
         },
-    },
-};
-
-// TODO(felix): Pick touch metrics from the pointer kind, so touch needs no separate _mobile preset.
-static const Base_UI_Theme_Preset base_ui_theme_preset_default_mobile = {
-    .colors_light = {
-        .background_color = 0xe4e4e6ff,
-        .foreground_color = 0x1a1a1aff,
-        .accent_color = 0x0f82faff,
-        .content_color = 0xffffffff,
-        .control_color = 0xffffffff,
-        .chrome_lightness_offset = 0,
-        .contrast = 1.f,
-        .textured_highlight_below_color = 0xffffff73, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
-    },
-    .colors_dark = {
-        .background_color = 0x353535ff,
-        .foreground_color = 0xe2e2e2ff,
-        .accent_color = 0x2e74e5ff,
-        .content_color = 0x262626ff,
-        .control_color = 0x4a4a4aff,
-        .chrome_lightness_offset = 0.09f,
-        .contrast = 1.f,
-        .textured_highlight_below_color = 0xffffff1f, .textured_highlight_top_color = 0, .material_highlight_top_color = 0,
-    },
-    .style = {
-        .material_shader = &shader_material_default,
-        .text_contrast_picks_side = true,
-        .tones = {
-            [Base_UI_Color_NONE] = {0},
-            [Base_UI_Color_INDICATOR_CHECKED] = {0},
-            [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
-            [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
-            [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
-            [Base_UI_Color_TEXT_STRONG] = { .position = 1.f },
-            [Base_UI_Color_BEZEL_GRADIENT_BORDER] = { .position = 0.2345f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_BEZEL_GRADIENT] = { .position = 0.4228f, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_BEZEL_GRADIENT_PRESSED] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_BEZEL_TEXTURED_BORDER] = { .position = 0.4274f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_BEZEL_TEXTURED] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_BEZEL_TEXTURED_DISABLED] = { .position = 0.0257f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_BEZEL_TEXTURED_PRESSED] = { .position = 0.1836f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_CHECK_MARK] = { .position = 0.7804f, .chroma = 0.364f },
-            [Base_UI_Color_COLUMN_HEADER_BOTTOM] = { .position = 0.0992f, .chroma = 0.386f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COLUMN_HEADER_SEPARATOR] = { .position = 0.117f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COLUMN_HEADER_SEPARATOR_SORTED] = { .position = -0.0783f, .chroma = 0.548f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COLUMN_HEADER_TOP] = { .position = 0.0104f, .chroma = 0.167f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COLUMN_HEADER_TOP_PRESSED] = { .position = 0.0688f, .chroma = 0.253f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COLUMN_HEADERS_BOTTOM] = {0},
-            [Base_UI_Color_COLUMN_HEADERS_LINE] = { .position = 0.1802f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COLUMN_HEADERS_TOP] = { .position = 1.f, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_COMBO_BOX_DIVIDER] = { .position = 0.3283f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_COMBO_BOX_FIELD] = { .position = 0.5f, .surface = Base_UI_Surface_CONTENT, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_SEARCH_FIELD] = { .position = 1.f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_CONTROL_BORDER] = { .position = 0.3283f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_CONTROL] = { .position = 1.f, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_CONTROL_DISABLED_BORDER] = { .position = 0.1302f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_CONTROL_DISABLED] = { .position = 0.5281f, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_CONTROL_PRESSED] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXT_DISABLED] = { .position = 0.2517f },
-            [Base_UI_Color_DISCLOSURE_TRIANGLE] = { .position = 0.4293f },
-            [Base_UI_Color_DISCLOSURE_TRIANGLE_PRESSED] = { .position = 0.7328f },
-            [Base_UI_Color_DOCUMENT_TAB_CLOSE_HOVERED] = { .position = 1.f, .transparency = 0.851f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_DOCUMENT_TAB_CLOSE_TEXT] = { .position = 0.59f },
-            [Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM] = { .position = 0.1468f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT] = { .position = 0.6595f },
-            [Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP] = { .position = 0.1038f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_DOCUMENT_TAB_SEPARATOR] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_DOCUMENT_TAB_TEXT] = { .position = 0.5233f },
-            [Base_UI_Color_DOCUMENT_TABS_ADD_TEXT] = { .position = 0.5233f },
-            [Base_UI_Color_DOCUMENT_TABS_ADD_TEXT_PRESSED] = { .position = 0.7328f },
-            [Base_UI_Color_DOCUMENT_TABS_BOTTOM] = { .position = 0.2482f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_DOCUMENT_TABS_TOP] = { .position = 0.1668f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_EMBOSS_HIGHLIGHT] = { .position = 1.f, .ink = Base_UI_Ink_CONTENT, .transparency = 0.298f },
-            [Base_UI_Color_EMBOSS_SHADOW] = { .position = 1.f, .transparency = 0.722f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_FOCUS_RING] = { .position = 0.3164f, .chroma = 1.004f },
-            [Base_UI_Color_INDICATOR_BORDER] = { .position = 0.2414f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_BORDER] = { .position = 0.26f, .chroma = 0.156f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_BOTTOM] = { .position = -0.2416f, .chroma = 0.557f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_PRESSED_BOTTOM] = { .position = -0.1102f, .chroma = 0.762f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_PRESSED_TOP] = { .position = -0.3154f, .chroma = 0.397f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_TOP] = { .position = 0.03f, .chroma = 0.228f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_UNCHECKED_BOTTOM] = {0},
-            [Base_UI_Color_LIST_BACKGROUND] = { .position = 1.f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_LIST_BORDER] = { .position = 0.1702f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_INSERTION_CIRCLE] = { .position = 1.f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_LIST_INSERTION] = { .position = 0.1108f, .chroma = 0.981f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_BOTTOM] = { .position = 0.0467f, .chroma = 0.791f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_TOP] = { .position = -0.1420f, .chroma = 0.6f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXT_SELECTION] = { .position = 0.3f, .chroma = 0.45f, .surface = Base_UI_Surface_CONTENT, .ink = Base_UI_Ink_ACCENT },
-            [Base_UI_Color_LIST_STRIPE] = { .position = 0.5081f, .ink = Base_UI_Ink_CONTENT, .chroma = 0.037f },
-            [Base_UI_Color_MENU_BAR_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MENU_BAR] = { .position = 0.5807f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MENU_BAR_LINE] = { .position = 0.1937f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MENU_BORDER] = { .position = 0.1836f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MENU] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_MENU_HIGHLIGHT] = { .position = 0.0000f, .chroma = 1.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MENU_SEPARATOR] = { .position = 0.0289f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_MENU_SHADOW] = { .position = 1.f, .transparency = 0.651f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_PROGRESS_STRIPE_DARK] = { .position = -0.1821f, .chroma = 0.616f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_PROGRESS_STRIPE_LIGHT] = { .position = 0.0095f, .chroma = 0.184f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_PROGRESS_TRACK_BORDER] = { .position = 0.262f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_PROGRESS_TRACK_BOTTOM] = { .position = 0.3701f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_PROGRESS_TRACK_TOP] = { .position = 0.071f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_RADIO_BUTTON_DOT] = { .position = 0.7463f },
-            [Base_UI_Color_SCROLL_BAR_ARROW_BORDER] = { .position = 0.1635f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SCROLL_BAR_ARROW] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SCROLL_BAR_ARROW_ICON] = { .position = 0.5233f },
-            [Base_UI_Color_SCROLL_BAR_ARROW_PRESSED] = { .position = 0.1302f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SCROLL_BAR_TRACK] = { .position = 0.1269f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXT_SECONDARY] = { .position = 0.37f },
-            [Base_UI_Color_SELECTION_DISABLED_BORDER] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SELECTION_DISABLED] = { .position = 0.1302f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SELECTION_TEXT] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_SEPARATOR_DARK] = { .position = 0.1534f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SEPARATOR_LIGHT] = { .position = 0.6858f, .ink = Base_UI_Ink_CONTROL },
-            [Base_UI_Color_SLIDER_TICK] = { .position = 0.3964f },
-            [Base_UI_Color_SLIDER_TICK_DISABLED] = { .position = 0.1435f },
-            [Base_UI_Color_SLIDER_TRACK_BORDER] = { .position = 0.2089f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SLIDER_TRACK_BORDER_DISABLED] = { .position = 0.0906f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SLIDER_TRACK_BOTTOM] = { .position = 0.0456f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SLIDER_TRACK_DISABLED_BOTTOM] = { .position = 0.0128f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SLIDER_TRACK_DISABLED_TOP] = { .position = 0.071f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SLIDER_TRACK_SHADOW] = { .position = 0.4218f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SLIDER_TRACK_TOP] = { .position = 0.3378f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SPLIT_DIVIDER] = { .position = 0.1971f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TAB_TOOLBAR_BORDER] = { .position = 0.187f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TAB_TOOLBAR] = { .position = 0.071f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TAB_TOOLBAR_PRESSED] = { .position = 0.117f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TAB_VIEW_BORDER] = { .position = 0.1368f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TAB_VIEW] = { .position = 0.0289f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXT] = { .position = 1.f },
-            [Base_UI_Color_WINDOW_BORDER] = { .position = 0.3142f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_WINDOW] = {0},
-            [Base_UI_Color_WINDOW_SHADOW] = { .position = 1.f, .transparency = 0.471f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_WINDOW_TITLE_BAR_LINE] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_WINDOW_TITLE] = { .position = 0.5544f },
-            [Base_UI_Color_TITLE_BAR_CLOSE_BUTTON_HOVERED] = { .position = 0.09f, .chroma = 1.f, .tint = Base_UI_Tint_SIGNAL, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT] = { .position = 0.0776f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] = { .position = 0.1108f, .chroma = 0.981f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR] = { .position = 0.0192f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE] = { .position = -0.2550f, .chroma = 0.577f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_PUSH_BUTTON_BORDER] = { .position = 0.2724f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_PUSH_BUTTON_PRESSED_TEXT] = { .position = 1.f },
-            [Base_UI_Color_SEGMENT_SELECTED_TEXT] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_SEGMENT_SELECTED_TEXTURED_TEXT] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            [Base_UI_Color_SEGMENT_SELECTED_BORDER] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_UNIFIED_TOOLBAR_TOP] = { .position = 0.0096f, .is_chrome = true, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_UNIFIED_TOOLBAR_BOTTOM] = { .position = 0.1802f, .is_chrome = true, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_UNIFIED_TOOLBAR_LINE] = { .position = 0.4478f, .is_chrome = true, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_WINDOW_TITLE_INACTIVE] = { .position = 0.2967f },
-            [Base_UI_Color_TOOLBAR_LINE] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SOURCE_LIST_TOP] = { .position = 0.0364f, .chroma = 0.063f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SOURCE_LIST_BOTTOM] = { .position = 0.0637f, .chroma = 0.077f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_HELP_TAG_BACKGROUND] = { .position = 0.7907f, .ink = Base_UI_Ink_CONTENT },
-            [Base_UI_Color_HELP_TAG_TEXT] = { .position = 1.f },
-            [Base_UI_Color_HELP_TAG_BORDER] = { .position = 0.1668f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_HELP_TAG_SHADOW] = { .position = 1.f, .transparency = 0.8f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_BORDER_TOP] = { .position = 0.2482f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_BORDER_BOTTOM] = { .position = 0.3248f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_BORDER_TOP] = { .position = 0.3726f, .chroma = 0.164f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_INDICATOR_CHECKED_BORDER_BOTTOM] = { .position = 0.4185f, .chroma = 0.176f, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXTURED_TOP] = { .position = 0.0298f, .is_chrome = true, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXTURED_BOTTOM] = { .position = 0.2016f, .is_chrome = true, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_TEXTURED_BORDER] = { .position = 0.4376f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-            [Base_UI_Color_SEGMENT_DIVIDER] = { .position = 0.2311f, .ink = Base_UI_Ink_BLACK },
-        },
-        .material_tones = {
-            [Base_UI_Material_Kind_NONE] = {0},
-            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.0539f, .surface = Base_UI_Surface_CONTROL, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3711f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.72f, .ink = Base_UI_Ink_WHITE },
-            },
-            [Base_UI_Material_Kind_CONTROL_STRONG] = {
-                [Base_UI_Material_Color_BASE] = { .position = -0.01f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.11f, .chroma = 0.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.14f, .chroma = 0.95f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.7f, .ink = Base_UI_Ink_WHITE },
-            },
-            [Base_UI_Material_Kind_SCROLL_BAR] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.0304f, .chroma = 0.87f, .hue_offset = -5.f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2890f, .chroma = 1.122f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 0.475f, .chroma = 0.554f, .hue_offset = 3.9f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_WHITE },
-            },
-            [Base_UI_Material_Kind_INSET] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.2932f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3178f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.97f, .ink = Base_UI_Ink_WHITE },
-            },
-            [Base_UI_Material_Kind_INSET_TEXTURED] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.3783f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.489f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.3928f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.89f, .ink = Base_UI_Ink_WHITE },
-            },
-            [Base_UI_Material_Kind_SELECTION] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.1490f, .chroma = 1.399f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.0334f, .chroma = 1.034f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.2093f, .chroma = 1.43f, .surface = Base_UI_Surface_ACCENT, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            },
-            [Base_UI_Material_Kind_PANEL] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.016f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.2243f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0515f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            },
-            [Base_UI_Material_Kind_MENU] = {
-                [Base_UI_Material_Color_BASE] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-            },
-            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.7383f, .ink = Base_UI_Ink_CONTENT },
-                [Base_UI_Material_Color_BORDER_TOP] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .transparency = 1.f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .transparency = 0.85f, .ink = Base_UI_Ink_WHITE },
-            },
-            [Base_UI_Material_Kind_SCROLL_ARROW] = {
-                [Base_UI_Material_Color_BASE] = { .position = 0.0874f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_TOP] = { .position = 0.1501f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_BORDER_BOTTOM] = { .position = 0.0321f, .ink = Base_UI_Ink_BLACK },
-                [Base_UI_Material_Color_GLOW] = { .position = 1.f, .ink = Base_UI_Ink_WHITE },
-            },
-        },
-        .materials = {
-            [Base_UI_Material_Kind_NONE] = {0},
-            [Base_UI_Material_Kind_CONTROL_PLAIN] = {
-                .corner_radius = 8.f,
-                .highlight = 0.3f,
-                .highlight_softness = 0.2f,
-                .highlight_is_inset = true,
-                .highlight_height = 0.36f,
-                .glow_start = 0.84f,
-                .rim = 1.f,
-                .border = 1.f,
-                .border_width = 0.5f,
-                .shadow = 0.8f,
-                .coloured_shadow = 0.45f,
-            },
-            [Base_UI_Material_Kind_CONTROL_STRONG] = {
-                .highlight = 0.21f,
-                .highlight_softness = 0.2f,
-                .highlight_is_inset = true,
-                .highlight_height = 0.36f,
-                .glow_start = 0.78f,
-                .rim = 1.f,
-                .border = 1.f,
-                .border_width = 0.5f,
-                .shadow = 0.8f,
-                .coloured_shadow = 0.45f,
-            },
-            [Base_UI_Material_Kind_SCROLL_BAR] = {
-                .highlight = 0.25f,
-                .highlight_softness = 1.f,
-                .highlight_is_inset = true,
-                .highlight_height = 0.37f,
-                .rim = 0.65f,
-                .border = 1.f,
-                .border_width = 0.7f,
-                .shadow = 1.f,
-            },
-            [Base_UI_Material_Kind_INSET] = {
-                .inner_shadow = 0.34f,
-                .inner_shadow_from_sides = 0.27f,
-                .inner_shadow_size = 2.26f,
-                .bottom_light = 0.37f,
-                .bottom_light_size = 1.76f,
-                .border = 1.f,
-                .border_width = 0.51f,
-            },
-            [Base_UI_Material_Kind_INSET_TEXTURED] = {
-                .inner_shadow = 0.21f,
-                .inner_shadow_from_sides = 0.59f,
-                .inner_shadow_size = 2.23f,
-                .bottom_light = 0.5f,
-                .bottom_light_size = 0.9f,
-                .border = 1.f,
-                .border_width = 0.8f,
-            },
-            [Base_UI_Material_Kind_SELECTION] = {
-                .highlight = 0.15f,
-                .highlight_softness = 1.f,
-                .highlight_height = 1.f,
-                .rim = 0.35f,
-                .border = 1.f,
-                .border_width = 1.f,
-                .border_is_horizontal_only = true,
-            },
-            [Base_UI_Material_Kind_PANEL] = {
-                .inner_shadow = 0.27f,
-                .inner_shadow_from_sides = 0.08f,
-                .inner_shadow_size = 1.45f,
-                .border = 1.f,
-                .border_width = 0.67f,
-                .border_sides_are_constant = true,
-                .border_side_blend = 0.5f,
-            },
-            [Base_UI_Material_Kind_MENU] = {0},
-            [Base_UI_Material_Kind_SCROLL_TROUGH] = {
-                .inner_shadow = 0.23f,
-                .inner_shadow_from_sides = 1.f,
-                .inner_shadow_size = 3.4f,
-                .bottom_light = -0.11f,
-                .bottom_light_size = 0.56f,
-            },
-            [Base_UI_Material_Kind_SCROLL_ARROW] = {
-                .highlight = 0.41f,
-                .highlight_at_middle = 1.2f,
-                .highlight_height = 0.45f,
-                .border = 1.f,
-                .border_width = 1.f,
-                .border_is_horizontal_only = true,
-            },
-        },
-        .controls = {
-            .checked_lightening = 0.18f,
-            .default_button_stays_while_other_held = true,
-            .textured_divider_inset = 3.f,
-        },
-        .metrics = {
+        .metrics_for_finger = {
             .font_size = 15.f,
             .small_font_size = 13.f,
             .menu_font_size = 16.f,
-            .focus_ring_width = 2.f,
             .push_button_minimum_width = 64.f,
             .push_button_padding_horizontal = 16.f,
             .push_button_padding_vertical = 8.f,
             .push_button_radius = 18.f,
-            .bezel_gradient_padding = 6.f,
-            .bezel_none_popup_padding_left = 14.f,
-            .bezel_none_popup_padding_right = 2.f,
-            .bezel_textured_radius = 3.f,
             .checkbox_size = 20.f,
             .checkbox_radius = 5.f,
             .checkbox_label_gap = 8.f,
-            .checkbox_padding_vertical = 2.f,
-            .checkbox_padding_right = 4.f,
             .radio_button_size = 22.f,
-            .radio_button_inset = 2.f,
             .radio_button_dot_size = 8.f,
             .radio_button_label_gap = 8.f,
-            .radio_button_label_gap_below = 4.f,
-            .radio_button_padding_horizontal = 2.f,
-            .radio_button_padding_vertical = 1.f,
-            .radio_button_stack_gap = 4.f,
-            .column_header_padding_left = 5.f,
-            .column_header_gap = 2.f,
-            .column_header_sort_arrow_width = 7.f,
-            .column_header_sort_arrow_height = 6.f,
-            .column_header_sort_arrow_padding = 4.f,
-            .column_headers_height = 16.f,
-            .column_minimum_width = 16.f,
-            .column_resize_handle_width = 6.f,
-            .list_row_padding_horizontal = 8.f,
-            .source_list_header_font_size = 11.f,
-            .source_list_header_padding_left = 9.f,
-            .source_list_header_padding_top = 9.f,
-            .source_list_header_padding_bottom = 3.f,
+            .column_headers_height = 28.f,
             .list_row_padding_vertical = 8.f,
-            .list_row_gap = 6.f,
-            .list_stripe_height = 18.f,
-            .disclosure_padding_left = 2.f,
-            .disclosure_padding_right = 4.f,
-            .disclosure_padding_vertical = 1.f,
-            .disclosure_gap = 5.f,
             .disclosure_radius = 5.f,
-            .disclosure_triangle_breadth = 7.f,
-            .disclosure_triangle_length = 5.f,
-            .disclosure_triangle_room = 10.f,
-            .document_tab_padding = 20.f,
-            .document_tab_close_size = 14.f,
-            .document_tab_close_offset = 5.f,
-            .document_tab_cross_size = 7.f,
-            .document_tabs_height = 20.f,
-            .document_tabs_add_width = 24.f,
-            .document_tabs_plus_size = 9.f,
-            .popup_row_gap = 6.f,
             .popup_row_padding_along = 9.f,
-            .popup_row_padding_across = 20.f,
-            .popup_button_padding_left = 12.f,
-            .popup_button_padding_right = 28.f,
-            .popup_button_gap = 6.f,
-            .popup_arrows_strong_background_width = 19.f,
-            .popup_arrow_width = 4.5f,
-            .popup_arrow_height = 3.5f,
-            .pull_down_arrow_width = 5.f,
-            .pull_down_arrow_height = 4.f,
-            .popup_arrow_gap = 2.f,
-            .popup_arrow_area_width = 18.f,
-            .popup_arrow_inset_when_left = 3.f,
-            .combo_box_button_padding_right = 18.f,
-            .combo_box_field_padding_left = 3.f,
-            .combo_box_field_gap = 4.f,
+            .popup_button_padding_left = 16.f,
+            .popup_button_padding_right = 36.f,
+            .popup_arrow_width = 8.f,
+            .popup_arrow_height = 6.f,
+            .pull_down_arrow_width = 9.f,
+            .pull_down_arrow_height = 7.f,
+            .popup_arrow_gap = 3.f,
+            .popup_arrow_area_width = 36.f,
+            .combo_box_arrow_width = 30.f,
             .text_field_padding_horizontal = 8.f,
             .text_field_padding_vertical = 11.f,
-            .menu_padding_vertical = 4.f,
             .menu_radius = 10.f,
-            .menu_shadow_offset = 4.f,
-            .menu_shadow_blur = 16.f,
-            .menu_scroll_arrow_length = 6.f,
-            .menu_scroll_arrow_breadth = 7.f,
-            .menu_bar_height = 22.f,
-            .menu_bar_title_inset = 10.f,
-            .menu_bar_title_padding = 9.f,
-            .menu_row_padding_left = 6.f,
-            .menu_row_padding_right = 14.f,
             .menu_row_padding_vertical = 10.f,
-            .menu_check_column_width = 14.f,
-            .menu_check_mark_width = 9.f,
-            .menu_check_mark_height = 10.f,
-            .menu_shortcut_gap = 28.f,
-            .menu_separator_padding = 5.f,
-            .menu_submenu_overlap = 4.f,
-            .menu_submenu_arrow_size = 8.f,
-            .tab_toolbar_padding_horizontal = 8.f,
-            .tab_toolbar_padding_top = 4.f,
-            .tab_toolbar_padding_bottom = 3.f,
-            .tab_toolbar_gap = 2.f,
             .tab_toolbar_radius = 8.f,
-            .tab_view_padding_top = 1.f,
             .tab_view_radius = 10.f,
-            .tab_view_content_padding = 20.f,
-            .group_box_padding = 20.f,
-            .form_label_gap = 8.f,
-            .form_label_gap_above = 8.f,
             .segment_padding_horizontal = 11.f,
-            .help_tag_offset_below_mouse = 20.f,
-            .slider_readout_offset_above = 22.f,
-            .slider_width = 200.f,
             .slider_knob_size = 28.f,
-            .slider_track_height = 5.f,
-            .slider_track_border_width = 0.5f,
-            .slider_tick_area_height = 8.f,
-            .slider_tick_gap = 2.f,
-            .slider_tick_length = 5.f,
-            .slider_pointed_knob_width = 15.f,
-            .slider_pointed_knob_height = 17.f,
-            .slider_pointed_knob_rise = 5.f,
-            .split_divider_handle_size = 7.f,
-            .scroll_bar_thickness = 15.f,
-            .scroll_thumb_inset_along = 1.f,
-            .scroll_thumb_inset_across = 1.f,
-            .scroll_thumb_minimum_length = 18.f,
-            .scroll_arrow_icon_length = 5.5f,
-            .scroll_arrow_icon_breadth = 7.f,
-            .stepper_width = 15.f,
-            .stepper_height = 24.f,
-            .stepper_arrow_width = 5.f,
-            .stepper_arrow_height = 3.5f,
-            .spinner_size = 16.f,
             .switch_width = 51.f,
             .switch_height = 31.f,
             .switch_knob_inset = 2.f,
-            .progress_bar_height = 12.f,
             .progress_bar_radius = 6.f,
+            .document_tab_padding = 36.f,
+            .document_tab_close_size = 44.f,
+            .document_tab_cross_size = 10.f,
+            .document_tabs_height = 44.f,
+            .document_tabs_add_width = 44.f,
+            .document_tabs_plus_size = 12.f,
             .window_radius = 12.f,
-            .window_shadow_offset = 11.f,
-            .window_shadow_blur = 24.f,
-            .window_shadow_spread = 5.5f,
-            .window_resize_grab_outside = 7.f,
-            .window_resize_grab_inside = 4.f,
-            .window_title_bar_padding_horizontal = 8.f,
-            .window_title_bar_padding_vertical = 5.f,
-            .window_close_button_size = 16.f,
-            .window_close_glyph_size = 7.f,
-            .title_bar_height = 22.f,
-            .title_bar_button_width = 32.f,
-            .title_bar_glyph_size = 10.f,
             .toolbar_padding_horizontal = 10.f,
             .toolbar_padding_top = 6.f,
             .toolbar_padding_bottom = 6.f,
-            .toolbar_gap = 8.f,
-            .toolbar_pull_down_padding_left = 8.f,
-            .toolbar_pull_down_padding_right = 16.f,
             .window_content_padding_horizontal = 12.f,
             .window_content_padding_top = 12.f,
             .window_content_padding_bottom = 12.f,
             .window_content_gap = 12.f,
-        .push_button_press_zoom = 1.08f,
-        .list_radius = 10.f,
+            .push_button_press_zoom = 1.08f,
+            .list_radius = 10.f,
         },
     },
 };
@@ -2825,6 +2897,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
         .tones = {
             [Base_UI_Color_NONE] = {0},
             [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_BUTTON_DESTROYS] = {0},
             [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
@@ -3113,6 +3186,16 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             .plain_turns_strong_when_pressed = true,
             .popup_arrows_have_strong_background = true,
         },
+        .motion = {
+            .dialog_close = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .panel_rise_distance = 24.f,
+        },
+        .motion_for_finger = {
+            .dialog_close = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .panel_rise_distance = 24.f,
+        },
         .metrics = {
             .font_size = 13.f,
             .small_font_size = 12.f,
@@ -3135,7 +3218,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             .radio_button_inset = 2.f,
             .radio_button_dot_size = 6.f,
             .radio_button_label_gap = 6.f,
-            .radio_button_label_gap_below = 4.f,
             .radio_button_padding_horizontal = 2.f,
             .radio_button_padding_vertical = 1.f,
             .radio_button_stack_gap = 4.f,
@@ -3184,9 +3266,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             .popup_arrow_gap = 2.f,
             .popup_arrow_area_width = 18.f,
             .popup_arrow_inset_when_left = 3.f,
-            .combo_box_button_padding_right = 18.f,
-            .combo_box_field_padding_left = 3.f,
-            .combo_box_field_gap = 4.f,
+            .combo_box_arrow_width = 18.f,
             .text_field_padding_horizontal = 3.f,
             .text_field_padding_vertical = 2.f,
             .menu_padding_vertical = 4.f,
@@ -3265,6 +3345,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2009 = {
             .toolbar_padding_horizontal = 8.f,
             .toolbar_padding_top = 2.f,
             .toolbar_padding_bottom = 9.f,
+            .window_edge_padding = 16.f,
             .toolbar_gap = 8.f,
             .toolbar_pull_down_padding_left = 8.f,
             .toolbar_pull_down_padding_right = 16.f,
@@ -3348,6 +3429,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
         .tones = {
             [Base_UI_Color_NONE] = {0},
             [Base_UI_Color_INDICATOR_CHECKED] = {0},
+            [Base_UI_Color_BUTTON_DESTROYS] = {0},
             [Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = {0},
             [Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = {0},
@@ -3601,6 +3683,16 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             .popup_arrows_have_strong_background = true,
             .textured_divider_inset = 4.f,
         },
+        .motion = {
+            .dialog_close = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .panel_rise_distance = 24.f,
+        },
+        .motion_for_finger = {
+            .dialog_close = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .dialog_open = { .spring_duration_seconds = 0.35f, .settle_distance = 0.002f },
+            .panel_rise_distance = 24.f,
+        },
         .metrics = {
             .font_size = 13.f,
             .small_font_size = 12.f,
@@ -3623,7 +3715,6 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             .radio_button_inset = 2.f,
             .radio_button_dot_size = 6.f,
             .radio_button_label_gap = 6.f,
-            .radio_button_label_gap_below = 4.f,
             .radio_button_padding_horizontal = 2.f,
             .radio_button_padding_vertical = 1.f,
             .radio_button_stack_gap = 4.f,
@@ -3672,9 +3763,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             .popup_arrow_gap = 2.f,
             .popup_arrow_area_width = 18.f,
             .popup_arrow_inset_when_left = 3.f,
-            .combo_box_button_padding_right = 18.f,
-            .combo_box_field_padding_left = 3.f,
-            .combo_box_field_gap = 4.f,
+            .combo_box_arrow_width = 18.f,
             .text_field_padding_horizontal = 3.f,
             .text_field_padding_vertical = 2.f,
             .menu_padding_vertical = 4.f,
@@ -3753,6 +3842,7 @@ static const Base_UI_Theme_Preset base_ui_theme_preset_2019 = {
             .toolbar_padding_horizontal = 8.f,
             .toolbar_padding_top = 2.f,
             .toolbar_padding_bottom = 9.f,
+            .window_edge_padding = 16.f,
             .toolbar_gap = 8.f,
             .toolbar_pull_down_padding_left = 8.f,
             .toolbar_pull_down_padding_right = 16.f,
@@ -3814,6 +3904,75 @@ static f32 base_ui__contrast_worst(u32 text, const Base_UI__Contrast_Background 
 static const Base_UI_Theme *base_ui_theme;
 
 static animate_State base_ui__animations;
+
+typedef struct {
+    ui_Box *box;
+    u32 key_hash;
+    ui_Rectangle rectangle;
+    f32 radius;
+    f64 seconds;
+} Base_UI_Click_Source;
+
+static Base_UI_Click_Source base_ui__click_source;
+
+typedef u8 Base_UI_Panel_Kind;
+enum {
+    Base_UI_Panel_Kind_DIALOG,
+    Base_UI_Panel_Kind_MENU,
+    Base_UI_Panel_Kind_SHEET,
+
+    Base_UI_Panel_Kind_COUNT,
+};
+
+typedef struct {
+    ui_Box *layer;
+    ui_Box *box;
+    Base_UI_Click_Source source;
+    Base_UI_Panel_Kind kind;
+    u64 id;
+    bool is_visible;
+    bool only_fades;
+} Base_UI_Panel;
+
+enum { BASE_UI_PANEL_COUNT_MAX = 16 };
+static Base_UI_Panel base_ui__panels[BASE_UI_PANEL_COUNT_MAX];
+static u32 base_ui__panel_count;
+
+static void base_ui__click_source_set(ui_State *ui, ui_Box *box) {
+    base_ui__click_source = (Base_UI_Click_Source){
+        .box = box,
+        .key_hash = box->key_hash,
+        .rectangle = box->rectangle,
+        .radius = box->style.border_radius,
+        .seconds = ui->seconds,
+    };
+}
+
+static void base_ui__panel_add(ui_Box *layer, ui_Box *box, Base_UI_Click_Source source, Base_UI_Panel_Kind kind) {
+    assert(base_ui__panel_count < BASE_UI_PANEL_COUNT_MAX);
+    base_ui__panels[base_ui__panel_count] = (Base_UI_Panel){ .layer = layer, .box = box, .source = source, .kind = kind };
+    base_ui__panel_count += 1;
+}
+
+enum { BASE_UI_MOVING_SELECTION_COUNT_MAX = 32 };
+static ui_Box *base_ui__moving_selections[BASE_UI_MOVING_SELECTION_COUNT_MAX];
+static u32 base_ui__moving_selection_count;
+
+static void base_ui__selection_moves_to(ui_Box *selected) {
+    selected->parent->finger_slides_inside = true;
+    bool has_room = base_ui__moving_selection_count < BASE_UI_MOVING_SELECTION_COUNT_MAX;
+    if (has_room) {
+        base_ui__moving_selections[base_ui__moving_selection_count] = selected;
+        base_ui__moving_selection_count += 1;
+    }
+}
+
+static bool base_ui__selection_may_move_over(const ui_Box *box, const ui_Box *selected) {
+    bool same_draw = (box->user_data & 0xff) == (selected->user_data & 0xff);
+    ui_Flags flags_compared = ui_Flag_CLICKABLE | ui_Flag_FLOATING | ui_Flag_CHILD_AXIS_Y;
+    bool same_flags = (box->flags & flags_compared) == (selected->flags & flags_compared);
+    return box != selected && same_draw && same_flags && box->hash_string[0] != 0;
+}
 
 enum { BASE_UI_MAX_ZOOMED_BOXES = 16 };
 static struct { ui_Box *box; f32 zoom; ui_Rectangle laid_out_rectangle; f32 laid_out_border_radius; } base_ui__zoomed_boxes[BASE_UI_MAX_ZOOMED_BOXES];
@@ -4004,6 +4163,30 @@ static ui_Box *base_ui__text_focus_box;
 static bool base_ui__text_focus_is_multi_line;
 
 typedef struct {
+    u32 owner_key_hash;
+    u64 frame_id_of_list;
+    i32 step;
+    bool confirms;
+    bool closes;
+} Base_UI_Combo_Box_Keys;
+static Base_UI_Combo_Box_Keys base_ui__combo_box_keys;
+
+static struct {
+    ui_Box *bar;
+    ui_Box *icon;
+    ui_Box *line;
+    ui_Box *button_close;
+    ui_Box *button_maximise;
+    ui_Box *button_minimise;
+} base_ui__title_bar;
+
+static ui_Box *base_ui__dialog_in_front;
+static ui_Box *base_ui__dialog_in_front_next_frame;
+static ui_Box *base_ui__dialog_awaiting_focus;
+static ui_Box *base_ui__alert_buttons_extra;
+static bool *base_ui__alert_is_open;
+
+typedef struct {
     char text[64];
     u32 count;
     f32 seconds_since_input;
@@ -4054,7 +4237,6 @@ static f32 base_ui__progress_stripe_phase;
 static f32 base_ui__spinner_phase;
 enum { BASE_UI_SPINNER_SPOKE_COUNT = 12 };
 
-// TODO(felix): Change metrics only when a pointer device is attached or removed, not on every event.
 static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, const Base_UI_Theme_Preset *theme_preset, Base_UI_Appearance appearance) {
     ui->scale = scale;
     Platform *platform = ui->user_data;
@@ -4065,7 +4247,13 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
     bool is_dark = appearance == Base_UI_Appearance_SYSTEM ? system_is_dark : appearance == Base_UI_Appearance_DARK;
     static const Base_UI_Theme_Preset *theme_preset_derived;
     static bool is_dark_derived;
-    bool theme_is_stale = theme_preset != theme_preset_derived || is_dark != is_dark_derived;
+    static bool is_for_finger_derived;
+    static f32 page_zoom_derived;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    bool theme_is_stale = theme_preset != theme_preset_derived || is_dark != is_dark_derived || is_for_finger != is_for_finger_derived || fabsf(frame->page_zoom - page_zoom_derived) > 0;
+    static bool motion_is_reduced_derived;
+    bool motion_is_reduced = !!(frame->preferences & App_Preference_REDUCED_MOTION);
+    theme_is_stale = theme_is_stale || motion_is_reduced != motion_is_reduced_derived;
     if (theme_is_stale) {
         V4 background = {0};
         const Base_UI_Theme_Preset_Colors *colors_preset = is_dark ? &theme_preset->colors_dark : &theme_preset->colors_light;
@@ -4079,14 +4267,45 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         V4 accent = {0};
         colour_oklch_from_packed(colors_preset->accent_color, &accent.x);
 
-        static Base_UI_Theme theme;
         const Base_UI_Theme_Preset_Style *style = &theme_preset->style;
+        Base_UI_Metrics metrics = style->metrics;
+        if (is_for_finger) {
+            enum { METRIC_COUNT = sizeof(Base_UI_Metrics) / sizeof(f32) };
+            f32 values[METRIC_COUNT] = {0};
+            memcpy(values, &metrics, sizeof values);
+            f32 values_for_finger[METRIC_COUNT] = {0};
+            memcpy(values_for_finger, &style->metrics_for_finger, sizeof values_for_finger);
+            for (u32 metric_index = 0; metric_index < METRIC_COUNT; metric_index += 1) {
+                if (values_for_finger[metric_index] > 0) values[metric_index] = values_for_finger[metric_index];
+            }
+            memcpy(&metrics, values, sizeof metrics);
+        }
+        metrics.toolbar_padding_horizontal /= frame->page_zoom;
+        metrics.window_edge_padding /= frame->page_zoom;
+        Base_UI_Motion motion = is_for_finger ? style->motion_for_finger : style->motion;
+        if (motion_is_reduced) {
+            motion.glide.spring_duration_seconds = 0;
+            motion.lean_distance_max = 0;
+            motion.lean_distance_max_of_panel = 0;
+            motion.panel_rise_distance = 0;
+            motion.panels_grow_from_source = false;
+            motion.menu_open.spring_bounce = 0;
+            motion.selection_back_edge.spring_duration_seconds = 0;
+            motion.selection_front_edge.spring_duration_seconds = 0;
+            motion.selection_pull_max = 0;
+            metrics.push_button_press_zoom = 0;
+        }
+        static Base_UI_Theme theme;
         theme = (Base_UI_Theme){
             .default_button_pulse_seconds = 1.5f,
+            .text_scale_from_mouse_sizes = metrics.font_size / style->metrics.font_size,
             .progress_stripe_period_seconds = 0.55f,
             .spinner_period_seconds = 1.f,
             .disclosure_triangle_curve = { .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.002f },
             .switch_knob_curve = { .spring_duration_seconds = 0.25f, .spring_bounce = 0, .settle_distance = 0.002f },
+            .button_press_curve = { .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.0005f },
+            .button_release_curve = { .spring_duration_seconds = 0.5f, .spring_bounce = 0.5f, .settle_distance = 0.0015f },
+            .look_fade_curve = { .spring_duration_seconds = 0.36f, .spring_bounce = 0.5f, .settle_distance = 0.002f },
             .reorder_curve = { .spring_duration_seconds = 0.1f, .spring_bounce = 0.15f, .settle_distance = 0.25f },
             .help_tag_style = {
                 .font_size = 11.f,
@@ -4097,23 +4316,28 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
                 .border_radius = 4.f,
             },
             .push_button_style = {
-                .font_size = style->metrics.font_size,
+                .font_size = metrics.font_size,
                 .padding = {
-                    [ui_Side_LEFT] = style->metrics.push_button_padding_horizontal,
-                    [ui_Side_TOP] = style->metrics.push_button_padding_vertical,
-                    [ui_Side_RIGHT] = style->metrics.push_button_padding_horizontal,
-                    [ui_Side_BOTTOM] = style->metrics.push_button_padding_vertical,
+                    [ui_Side_LEFT] = metrics.push_button_padding_horizontal,
+                    [ui_Side_TOP] = metrics.push_button_padding_vertical,
+                    [ui_Side_RIGHT] = metrics.push_button_padding_horizontal,
+                    [ui_Side_BOTTOM] = metrics.push_button_padding_vertical,
                 },
                 .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
                 .border_width = 1.f,
-                .border_radius = style->metrics.push_button_radius,
+                .border_radius = metrics.push_button_radius,
             },
             .controls = style->controls,
-            .metrics = style->metrics,
+            .metrics = metrics,
+            .motion = motion,
             .material_shader = style->material_shader,
             .is_dark = is_dark,
         };
         memcpy(theme.materials, style->materials, sizeof theme.materials);
+        for (Base_UI_Material_Kind kind = 0; kind < Base_UI_Material_Kind_COUNT; kind += 1) {
+            f32 radius_for_finger = style->materials[kind].corner_radius_for_finger;
+            if (is_for_finger && radius_for_finger > 0) theme.materials[kind].corner_radius = radius_for_finger;
+        }
 
         u32 *colors = theme.colors;
         // NOTE(felix): Shading toward black from a surface darker than this lightness grows by reference / surface lightness, so a dark theme keeps about 0.75 of the light theme's shading contrast instead of the 0.35 that plain scaling leaves. Every light window is lighter than this, so light themes are unchanged.
@@ -4170,6 +4394,8 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         colors[Base_UI_Color_TEXTURED_HIGHLIGHT_BELOW] = colors_preset->textured_highlight_below_color;
         colors[Base_UI_Color_TEXTURED_HIGHLIGHT_TOP] = colors_preset->textured_highlight_top_color;
         colors[Base_UI_Color_MATERIAL_HIGHLIGHT_TOP] = colors_preset->material_highlight_top_color;
+        colors[Base_UI_Color_BUTTON_DESTROYS] = colors_preset->button_destroys_color;
+        if (colors_preset->list_selection_flat_color != 0) colors[Base_UI_Color_LIST_SELECTION_FLAT] = colors_preset->list_selection_flat_color;
 
         enum { TEXT_SEARCH_STEP_COUNT = 16, BISECTION_STEP_COUNT = 10 };
         f32 text_search_step = 1.f / (f32)TEXT_SEARCH_STEP_COUNT;
@@ -4291,7 +4517,7 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         u32 mark = colors[Base_UI_Color_CHECK_MARK];
         f32 checked_lightening = style->controls.checked_lightening;
         const Base_UI_Material *control_strong_material = &style->materials[Base_UI_Material_Kind_CONTROL_STRONG];
-        f32 mark_top_fraction = 0.5f * (style->metrics.radio_button_size - style->metrics.radio_button_dot_size) / style->metrics.radio_button_size;
+        f32 mark_top_fraction = 0.5f * (metrics.radio_button_size - metrics.radio_button_dot_size) / metrics.radio_button_size;
         f32 highlight_fraction = MIN(mark_top_fraction / MAX(control_strong_material->highlight_height, 0.001f), 1.f);
         f32 checked_highlight_top = control_strong_material->highlight;
         f32 checked_highlight_middle = control_strong_material->highlight_at_middle;
@@ -4320,9 +4546,16 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         theme.help_tag_style.border_color = theme.colors[Base_UI_Color_HELP_TAG_BORDER];
         theme.help_tag_style.shadow_color = theme.colors[Base_UI_Color_HELP_TAG_SHADOW];
 
+        ui_Style line_style = { .font_size = theme.metrics.font_size };
+        ui_Text_Measurement line = base_ui_measure_text(ui, "Mg", line_style, 0);
+        theme.text_baseline_below_middle = line.ascent - 0.5f * line.size[ui_Y];
+
         base_ui_theme = &theme;
         theme_preset_derived = theme_preset;
         is_dark_derived = is_dark;
+        is_for_finger_derived = is_for_finger;
+        motion_is_reduced_derived = motion_is_reduced;
+        page_zoom_derived = frame->page_zoom;
         platform_window_dark_set(platform, is_dark);
     }
     if (frame->double_click_seconds > 0) ui->double_click_seconds = frame->double_click_seconds;
@@ -4333,16 +4566,20 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         V2 mouse = base_platform_mouse_position(platform);
         mouse_moved = mouse.x - base_ui__mouse_position_at_typing.x != 0.f || mouse.y - base_ui__mouse_position_at_typing.y != 0.f;
     }
-    bool mouse_was_used = mouse_moved || frame->scroll != 0.f;
+    bool mouse_was_used = mouse_moved || frame->scroll != 0.f || frame->zoom_doublings != 0.f;
     for (App_Mouse_Button button = 0; button < App_Mouse_Button_MAX_VALUE; button += 1) mouse_was_used = mouse_was_used || frame->mouse_clicked[button];
     if (mouse_was_used) base_ui__cursor_is_hidden_by_typing = false;
 
     if (base_ui_icons.check_mark == 0) {
+        META(embed = "src/base/assets/calendar.svg")
         META(embed = "src/base/assets/check_mark.svg")
+        META(embed = "src/base/assets/chevron_left.svg")
         META(embed = "src/base/assets/cross.svg")
         META(embed = "src/base/assets/gear.svg")
+        META(embed = "src/base/assets/info.svg")
         META(embed = "src/base/assets/magnifier.svg")
         META(embed = "src/base/assets/minus.svg")
+        META(embed = "src/base/assets/more.svg")
         META(embed = "src/base/assets/plus.svg")
         META(embed = "src/base/assets/slider_knob_pointed.svg")
         META(embed = "src/base/assets/slider_knob_pointed_outline.svg")
@@ -4352,11 +4589,16 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         META(embed = "src/base/assets/title_bar_minimise.svg")
         META(embed = "src/base/assets/title_bar_restore.svg")
         META(embed = "src/base/assets/triangle.svg")
+        META(embed = "src/base/assets/warning.svg")
+        base_ui_icons.calendar = base_icon_from_embedded_file(platform, S("src/base/assets/calendar.svg"));
         base_ui_icons.check_mark = base_icon_from_embedded_file(platform, S("src/base/assets/check_mark.svg"));
+        base_ui_icons.chevron_left = base_icon_from_embedded_file(platform, S("src/base/assets/chevron_left.svg"));
         base_ui_icons.cross = base_icon_from_embedded_file(platform, S("src/base/assets/cross.svg"));
         base_ui_icons.gear = base_icon_from_embedded_file(platform, S("src/base/assets/gear.svg"));
+        base_ui_icons.info = base_icon_from_embedded_file(platform, S("src/base/assets/info.svg"));
         base_ui_icons.magnifier = base_icon_from_embedded_file(platform, S("src/base/assets/magnifier.svg"));
         base_ui_icons.minus = base_icon_from_embedded_file(platform, S("src/base/assets/minus.svg"));
+        base_ui_icons.more = base_icon_from_embedded_file(platform, S("src/base/assets/more.svg"));
         base_ui_icons.plus = base_icon_from_embedded_file(platform, S("src/base/assets/plus.svg"));
         base_ui_icons.slider_knob_pointed = base_icon_from_embedded_file(platform, S("src/base/assets/slider_knob_pointed.svg"));
         base_ui_icons.slider_knob_pointed_outline = base_icon_from_embedded_file(platform, S("src/base/assets/slider_knob_pointed_outline.svg"));
@@ -4366,7 +4608,18 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         base_ui_icons.title_bar_minimise = base_icon_from_embedded_file(platform, S("src/base/assets/title_bar_minimise.svg"));
         base_ui_icons.title_bar_restore = base_icon_from_embedded_file(platform, S("src/base/assets/title_bar_restore.svg"));
         base_ui_icons.triangle = base_icon_from_embedded_file(platform, S("src/base/assets/triangle.svg"));
+        base_ui_icons.warning = base_icon_from_embedded_file(platform, S("src/base/assets/warning.svg"));
     }
+
+    ui->room_around_root[ui_Side_LEFT] = frame->safe_area_inset_left / scale;
+    ui->room_around_root[ui_Side_TOP] = frame->safe_area_inset_top / scale;
+    ui->room_around_root[ui_Side_RIGHT] = frame->safe_area_inset_right / scale;
+    ui->room_around_root[ui_Side_BOTTOM] = frame->safe_area_inset_bottom / scale;
+    base_ui__dialog_in_front = base_ui__dialog_in_front_next_frame;
+    base_ui__dialog_in_front_next_frame = 0;
+    base_ui__dialog_awaiting_focus = 0;
+    base_ui__alert_buttons_extra = 0;
+    base_ui__alert_is_open = 0;
 
     ui->window_size[ui_X] = (frame->window_size.x - frame->safe_area_inset_left - frame->safe_area_inset_right) / scale;
     ui->window_size[ui_Y] = (frame->window_size.y - frame->safe_area_inset_top - frame->safe_area_inset_bottom) / scale;
@@ -4382,12 +4635,41 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
     _Static_assert(sizeof ui->mouse_down == sizeof frame->mouse_down, "Base and UI types must be identical.");
     memcpy(ui->mouse_down, frame->mouse_down, sizeof ui->mouse_down);
 
+    static bool second_finger_was_down;
+    bool second_finger_changed = frame->second_finger_is_down != second_finger_was_down;
+    second_finger_was_down = frame->second_finger_is_down;
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT && second_finger_changed; axis += 1) ui->finger_position[axis] = ui->mouse_position_at_press[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
+
     enum { MOUSE_WHEEL_STEP_LOGICAL = 60 };
     ui->scroll_offset[ui_X] = 0;
     ui->scroll_offset[ui_Y] = -frame->scroll * (f32)MOUSE_WHEEL_STEP_LOGICAL * frame->dpi_scale / scale;
 
     _Static_assert(sizeof ui->key_down == sizeof frame->key_down, "Base and UI types must be identical.");
     memcpy(ui->key_down, frame->key_down, sizeof ui->key_down);
+
+    Base_UI_Combo_Box_Keys *combo_box_keys = &base_ui__combo_box_keys;
+    combo_box_keys->step = 0;
+    combo_box_keys->confirms = combo_box_keys->closes = false;
+    bool combo_box_takes_keys = combo_box_keys->frame_id_of_list == ui->frame_id && frame->composition_text_count == 0;
+    if (combo_box_takes_keys) {
+        u32 event_count = frame->input_event_count;
+        u32 kept_count = 0;
+        for (u32 i = 0; i < event_count; i += 1) {
+            App_Input_Event event = frame->input_events[i];
+            bool has_no_modifiers = event.modifiers == 0;
+            i32 step = has_no_modifiers ? (event.key == App_Key_DOWN) - (event.key == App_Key_UP) : 0;
+            combo_box_keys->step += step;
+            bool is_return = has_no_modifiers && event.key == App_Key_RETURN;
+            combo_box_keys->confirms = combo_box_keys->confirms || is_return;
+            bool is_escape = has_no_modifiers && event.key == App_Key_ESCAPE;
+            combo_box_keys->closes = combo_box_keys->closes || is_escape;
+            bool is_taken = step != 0 || is_return || is_escape;
+            if (is_taken) frame->key_pressed[event.key] = false;
+            frame->input_events[kept_count] = event;
+            if (!is_taken) kept_count += 1;
+        }
+        frame->input_event_count = kept_count;
+    }
 
     bool text_focus_box_was_built = base_ui__text_focus_box != 0 && base_ui__text_focus_box->frame_id == ui->frame_id;
     if (!text_focus_box_was_built) base_ui__text_focus_box = 0;
@@ -4425,17 +4707,22 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
 
     _Static_assert(sizeof ui->key_pressed == sizeof frame->key_pressed, "Base and UI types must be identical.");
     memcpy(ui->key_pressed, frame->key_pressed, sizeof ui->key_pressed);
+    if (frame->key_down[App_Key_CONTROL]) ui->key_pressed[ui_Key_TAB] = false;
 
     ui->seconds_since_last_frame = frame->seconds_since_last_frame;
     animate_update_all(&base_ui__animations, frame->seconds_since_last_frame);
     base_ui__thumb_to_place_count = 0;
+    base_ui__picture_to_fit_count = 0;
     base_ui__zoomed_box_count = 0;
+    base_ui__panel_count = 0;
+    base_ui__moving_selection_count = 0;
     base_ui__default_button_pulse_phase = animate_phase_advance(base_ui__default_button_pulse_phase, frame->seconds_since_last_frame, base_ui_theme->default_button_pulse_seconds);
     base_ui__progress_stripe_phase = animate_phase_advance(base_ui__progress_stripe_phase, frame->seconds_since_last_frame, base_ui_theme->progress_stripe_period_seconds);
     base_ui__spinner_phase = animate_phase_advance(base_ui__spinner_phase, frame->seconds_since_last_frame, base_ui_theme->spinner_period_seconds);
 
     ui_begin(ui);
-    ui_Box *root = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+    if (ui->clicked_box != 0) base_ui__click_source_set(ui, ui->clicked_box);
+    ui_Box *root = ui_push(ui, ui_Flag_CHILD_AXIS_Y, "##base ui root");
     root->rectangle.position[ui_X] = frame->safe_area_inset_left / scale;
     root->rectangle.position[ui_Y] = frame->safe_area_inset_top / scale;
     return root;
@@ -4528,7 +4815,7 @@ typedef struct {
     u64 submenu_rows_built;
 } Base_UI_Menu_Level;
 
-enum { BASE_UI_MAX_MENU_DEPTH = 4 };
+enum { BASE_UI_MAX_MENU_DEPTH = 5 };
 enum { BASE_UI_FIRST_MENU_KEY_SIZE_GROUP = UI_MAX_SIZE_GROUPS - (BASE_UI_MAX_MENU_DEPTH + 1) };
 _Static_assert(BASE_UI_FIRST_MENU_KEY_SIZE_GROUP > 0, "base reserves one size group per menu level for the shortcut key column");
 
@@ -4538,6 +4825,19 @@ typedef struct {
     u64 frame_id_of_open;
     f32 menu_position[ui_Axis_COUNT];
     f32 previous_mouse_position[ui_Axis_COUNT];
+    bool is_for_finger;
+    bool is_above_anchor;
+    bool prefers_above_anchor;
+    bool drops_from_click_source;
+    bool outlines_anchor;
+    bool finger_presses_title;
+    bool shows_long_pressed_name;
+    char long_pressed_name[128];
+    u64 frame_id_of_long_pressed_name;
+    f32 anchor_radius;
+    ui_Rectangle anchor;
+    Base_UI_Click_Source source;
+    f32 finger_position_at_open[ui_Axis_COUNT];
     bool is_tracking_opening_press;
     bool mouse_was_down;
     f32 seconds_on_scroll_arrow;
@@ -4564,7 +4864,7 @@ static Base_UI_Popup_Menu base_ui__popup_menu = { .safe_triangle_level = BASE_UI
 
 static Base_UI_Material_Kind base_ui__box_material_kind(const ui_Box *box) {
     Base_UI_Draw draw = (Base_UI_Draw)(box->user_data & 0xff);
-    bool user_data_can_hold_part = draw != Base_UI_Draw_GRADIENT && draw != Base_UI_Draw_PROGRESS_BAR && draw != Base_UI_Draw_SEPARATOR_ETCHED;
+    bool user_data_can_hold_part = draw != Base_UI_Draw_GRADIENT && draw != Base_UI_Draw_PROGRESS_BAR && draw != Base_UI_Draw_SCROLL_FADE && draw != Base_UI_Draw_SEPARATOR_ETCHED;
     bool background_is_visible = !!(box->flags & ui_Flag_DRAW_BACKGROUND) && (box->style.bg_color & 0xff) != 0;
     bool is_disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     Base_UI_Material_Part material_part = (Base_UI_Material_Part)((box->user_data >> 48) & 0xff);
@@ -4575,7 +4875,7 @@ static Base_UI_Material_Kind base_ui__box_material_kind(const ui_Box *box) {
     Base_UI_Material_Kind kind = Base_UI_Material_Kind_NONE;
     if (has_material) switch (material_part) {
         case Base_UI_Material_Part_PLAIN: kind = Base_UI_Material_Kind_CONTROL_PLAIN; break;
-        case Base_UI_Material_Part_STRONG: case Base_UI_Material_Part_STRONG_PULSING: case Base_UI_Material_Part_BOX_COLOR: kind = Base_UI_Material_Kind_CONTROL_STRONG; break;
+        case Base_UI_Material_Part_STRONG: case Base_UI_Material_Part_STRONG_PULSING: case Base_UI_Material_Part_BOX_COLOR: case Base_UI_Material_Part_DESTROYS: kind = Base_UI_Material_Kind_CONTROL_STRONG; break;
         case Base_UI_Material_Part_SCROLL_THUMB: kind = Base_UI_Material_Kind_SCROLL_BAR; break;
         case Base_UI_Material_Part_INSET: kind = Base_UI_Material_Kind_INSET; break;
         case Base_UI_Material_Part_INSET_TEXTURED: kind = Base_UI_Material_Kind_INSET_TEXTURED; break;
@@ -4599,6 +4899,8 @@ typedef struct {
 } Base_UI_Look_Fade;
 static struct { Base_UI_Look_Fade fades[BASE_UI_MAX_LOOK_FADES]; u32 count; } base_ui__look_fades;
 _Static_assert(BASE_UI_MAX_LOOK_FADES < ANIMATE_MAX_ACTIVE, "Look fades must leave room for the other animations.");
+
+static u32 base_ui__pressable_key_hash_held;
 
 static ui_Box *base_ui__push(ui_State *ui, ui_Flags flags, ui_Box *box_last_frame, const char *format, ...) {
     va_list arguments;
@@ -4650,7 +4952,7 @@ static void base_ui__look_fade_if_changed(ui_State *ui, ui_Box *box, const ui_Bo
     bool draws_knob_or_indicator = draw == Base_UI_Draw_SLIDER || draw == Base_UI_Draw_SWITCH || draw == Base_UI_Draw_CHECKBOX || draw == Base_UI_Draw_RADIO_BUTTON;
     bool press_shows_selection = draw == Base_UI_Draw_SEGMENT || material_part == Base_UI_Material_Part_SELECTION;
     bool material_shows_press = base_ui__box_material_kind(box) != Base_UI_Material_Kind_NONE && !press_shows_selection;
-    bool shows_press = draws_knob_or_indicator || material_shows_press;
+    bool shows_press = draws_knob_or_indicator || material_shows_press || box->key_hash == base_ui__pressable_key_hash_held;
     bool press_ends = shows_press && !!(flags_ended & held_flags) && !platform->frame.hover_is_supported;
     bool look_differs = kind_changes || press_begins || press_ends;
     bool look_changes = was_built_last_frame && look_differs;
@@ -4686,56 +4988,29 @@ static void base_ui__look_fade_if_changed(ui_State *ui, ui_Box *box, const ui_Bo
                 .previous_style = box_last_frame->style,
             };
             animate_stop(&base_ui__animations, animation_id);
-            static const animate_Curve look_fade_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.36f, .spring_bounce = 0.5f, .settle_distance = 0.002f };
             bool returns_to_previous_look = is_fading && kind_changes && !kind_differs_from_previous_look;
             f32 progress_at_start = returns_to_previous_look ? 1.f - progress : 0;
-            animate_start(&base_ui__animations, animation_id, progress_at_start, 1.f, look_fade_curve);
+            animate_start(&base_ui__animations, animation_id, progress_at_start, 1.f, base_ui_theme->look_fade_curve);
         }
     }
 }
 
-static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char *format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
-    va_end(arguments);
-
-    App_Key role_key = App_Key_NIL;
-    if (role == Base_UI_Button_Role_DEFAULT) role_key = App_Key_RETURN;
-    if (role == Base_UI_Button_Role_CANCEL) role_key = App_Key_ESCAPE;
-    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
-    bool role_key_applies = !disabled && role_key != App_Key_NIL && !menu_was_shown_last_frame;
-    Platform *platform = ui->user_data;
-    App_Frame_Info *frame = &platform->frame;
-    bool role_key_is_down = role_key_applies && frame->key_down[role_key];
-    bool role_key_is_pressed = role_key_applies && frame->key_pressed[role_key];
-    if (role_key_is_pressed) {
-        box->flags |= ui_Flag_CLICKED;
-        ui_show_press(ui, box);
-    }
-
-    bool pressed_down = (box->flags & ui_Flag_HELD_OVER) || role_key_is_down;
-
+static void base_ui__press_bounce(ui_Box *box, bool is_held_down) {
     f32 press_zoom = base_ui_theme->metrics.push_button_press_zoom;
     bool bounces = press_zoom > 0;
     if (bounces) {
         u64 zoom_animation_id = (u64)box->key_hash ^ 0x627574746f6e7aull;
-        bool is_held_down = pressed_down && !disabled;
         static ui_Box *base_ui__pressed_bouncing_button;
         bool press_starts = is_held_down && base_ui__pressed_bouncing_button != box;
         bool press_ends = !is_held_down && base_ui__pressed_bouncing_button == box;
         if (press_starts) {
-            static const animate_Curve press_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.2f, .spring_bounce = 0, .settle_distance = 0.0005f };
             f32 zoom_before_press = animate_get(&base_ui__animations, zoom_animation_id, 1.f);
-            animate_start(&base_ui__animations, zoom_animation_id, zoom_before_press, press_zoom, press_curve);
+            animate_start(&base_ui__animations, zoom_animation_id, zoom_before_press, press_zoom, base_ui_theme->button_press_curve);
             base_ui__pressed_bouncing_button = box;
         }
         if (press_ends) {
-            static const animate_Curve release_curve = { .kind = animate_Kind_SPRING, .spring_duration_seconds = 0.5f, .spring_bounce = 0.5f, .settle_distance = 0.0005f };
             f32 zoom_before_release = animate_get(&base_ui__animations, zoom_animation_id, press_zoom);
-            animate_start(&base_ui__animations, zoom_animation_id, zoom_before_release, 1.f, release_curve);
+            animate_start(&base_ui__animations, zoom_animation_id, zoom_before_release, 1.f, base_ui_theme->button_release_curve);
             base_ui__pressed_bouncing_button = 0;
         }
         f32 shown_zoom = animate_get(&base_ui__animations, zoom_animation_id, is_held_down ? press_zoom : 1.f);
@@ -4746,6 +5021,45 @@ static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char
             base_ui__zoomed_box_count += 1;
         }
     }
+}
+
+static ui_Box *base_ui__buttonv(ui_State *ui, Base_UI_Button_Role role, const char *format, va_list arguments) {
+    ui_Box box_last_frame = {0};
+    ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+
+    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
+    bool is_cancel = role == Base_UI_Button_Role_CANCEL || role == Base_UI_Button_Role_DEFAULT_AND_CANCEL;
+    bool is_default = role == Base_UI_Button_Role_DEFAULT || role == Base_UI_Button_Role_DEFAULT_AND_CANCEL;
+    bool return_adds_line = base_ui__text_focus_box != 0 && base_ui__text_focus_is_multi_line;
+    bool takes_return = is_default && !return_adds_line;
+    bool has_role_key = takes_return || is_cancel;
+    bool role_key_applies = has_role_key && !disabled && !menu_was_shown_last_frame;
+    if (role_key_applies) {
+        ui_Box *dialog = box;
+        for (int i = 0; dialog != 0 && !(dialog->flags & ui_Flag_KEEPS_TAB_INSIDE) && i < UI_MAX_BOX_SLOTS; i += 1) dialog = dialog->parent;
+        role_key_applies = dialog == base_ui__dialog_in_front;
+    }
+    takes_return = takes_return && role_key_applies;
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool return_is_pressed = takes_return && frame->key_pressed[App_Key_RETURN];
+    bool takes_escape = is_cancel && role_key_applies;
+    bool escape_is_pressed = takes_escape && frame->key_pressed[App_Key_ESCAPE];
+    bool role_key_is_pressed = return_is_pressed || escape_is_pressed;
+    if (role_key_is_pressed) {
+        box->flags |= ui_Flag_CLICKED;
+        ui_show_press(ui, box);
+    }
+    bool closes_alert = base_ui__alert_buttons_extra != 0 && box->parent == base_ui__alert_buttons_extra && (box->flags & ui_Flag_CLICKED);
+    if (closes_alert) *base_ui__alert_is_open = false;
+
+    bool return_is_down = takes_return && frame->key_down[App_Key_RETURN];
+    bool escape_is_down = takes_escape && frame->key_down[App_Key_ESCAPE];
+    bool role_key_is_down = return_is_down || escape_is_down;
+    bool pressed_down = (box->flags & ui_Flag_HELD_OVER) || role_key_is_down;
+
+    base_ui__press_bounce(box, pressed_down && !disabled);
 
     static ui_Box *base_ui__held_push_button;
     if (box->flags & ui_Flag_HELD_LEFT) base_ui__held_push_button = box;
@@ -4769,7 +5083,7 @@ static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char
         other_push_button_is_held = window_of_box == window_of_held_box;
     }
     box->style = base_ui_theme->push_button_style;
-    bool looks_default = role == Base_UI_Button_Role_DEFAULT && !other_push_button_is_held;
+    bool looks_default = is_default && !other_push_button_is_held;
     bool has_strong_style = looks_default || role == Base_UI_Button_Role_STRONG;
     base_ui__push_button_colors_set(box, has_strong_style ? Base_UI_Push_Button_Look_DEFAULT : Base_UI_Push_Button_Look_PLAIN, pressed_down);
     Base_UI_Material_Part part = has_strong_style ? Base_UI_Material_Part_STRONG : Base_UI_Material_Part_PLAIN;
@@ -4777,6 +5091,12 @@ static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char
     box->user_data = (u64)part << 48;
     bool has_strong_text = has_strong_style && !disabled;
     if (has_strong_text) box->style.fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_STRONG];
+    u32 destroys_color = base_ui_theme->colors[Base_UI_Color_BUTTON_DESTROYS];
+    bool is_red = role == Base_UI_Button_Role_DESTROYS && !disabled && destroys_color != 0;
+    if (is_red) {
+        box->style.fg_color = 0xffffffffu;
+        box->user_data = (u64)Base_UI_Material_Part_DESTROYS << 48;
+    }
 
     f32 min_width = base_ui_theme->metrics.push_button_minimum_width;
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = min_width };
@@ -4784,37 +5104,160 @@ static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char
     return box;
 }
 
-static ui_Box *base_ui_checkbox(ui_State *ui, bool *checked, const char *format, ...) {
+static ui_Box *base_ui_button(ui_State *ui, Base_UI_Button_Role role, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = base_ui__buttonv(ui, role, format, arguments);
+    va_end(arguments);
+    return box;
+}
+
+static ui_Box *base_ui_marker(ui_State *ui, ui_Box *area, ui_Rectangle place, bool is_held, const ui_Style *style, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *marker = 0;
+    UI_PARENT(ui, area) marker = ui_pushv(ui, ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_TEXT, 0, format, arguments);
+    va_end(arguments);
+    area->finger_slides_inside = true;
+
+    enum { MARKER_COUNT_MAX = 16 };
+    enum { VALUE_X, VALUE_Y, VALUE_WIDTH, VALUE_HEIGHT, VALUE_COUNT };
+    typedef struct {
+        f32 targets[VALUE_COUNT];
+        u32 key_hash;
+        u64 frame_id;
+    } Marker;
+    static Marker markers[MARKER_COUNT_MAX];
+    u32 marker_index = 0;
+    for (u32 i = 0; i < MARKER_COUNT_MAX; i += 1) if (markers[i].frame_id < markers[marker_index].frame_id) marker_index = i;
+    for (u32 i = 0; i < MARKER_COUNT_MAX; i += 1) if (markers[i].key_hash == marker->key_hash) marker_index = i;
+    Marker *before = &markers[marker_index];
+
+    const Base_UI_Motion *motion = &base_ui_theme->motion;
+    f32 growth_at_rest = is_held ? motion->marker_growth : 0;
+    f32 targets[VALUE_COUNT] = {
+        [VALUE_X] = place.position[ui_X] - growth_at_rest,
+        [VALUE_Y] = place.position[ui_Y] - growth_at_rest,
+        [VALUE_WIDTH] = place.size[ui_X] + 2.f * growth_at_rest,
+        [VALUE_HEIGHT] = place.size[ui_Y] + 2.f * growth_at_rest,
+    };
+    bool target_moves = false;
+    for (int i = 0; i < VALUE_COUNT; i += 1) target_moves = target_moves || fabsf(targets[i] - before->targets[i]) > 0;
+    bool was_shown_last_frame = before->key_hash == marker->key_hash && before->frame_id + 1 == ui->frame_id;
+    bool marker_moves = was_shown_last_frame && target_moves && motion->selection_front_edge.spring_duration_seconds > 0;
+    u64 animation_id = (u64)marker->key_hash ^ 0x6d61726b6572ull;
+    if (marker_moves) animate_start_floats(&base_ui__animations, animation_id, VALUE_COUNT, before->targets, targets, motion->selection_front_edge);
+    memcpy(before->targets, targets, sizeof before->targets);
+    before->key_hash = marker->key_hash;
+    before->frame_id = ui->frame_id;
+
+    f32 shown[VALUE_COUNT] = {0};
+    animate_get_floats(&base_ui__animations, animation_id, VALUE_COUNT, targets, shown);
+    marker->style = *style;
+    if (style->border_radius > 0) {
+        f32 growth = 0.5f * (shown[VALUE_HEIGHT] - place.size[ui_Y]);
+        marker->style.border_radius = MAX(style->border_radius + growth, 0);
+    }
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+        marker->float_offset_from_parent_top_left[axis] = shown[VALUE_X + (int)axis];
+        marker->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(shown[VALUE_WIDTH + (int)axis], 0) };
+    }
+    return marker;
+}
+
+static ui_Box *base_ui_pressable(ui_State *ui, ui_Flags flags, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *box = ui_pushv(ui, flags | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE, &box_last_frame, format, arguments);
     va_end(arguments);
 
-    if (box->flags & ui_Flag_CLICKED) *checked = !*checked;
-
-    f32 square_and_gap = base_ui_theme->metrics.checkbox_size + base_ui_theme->metrics.checkbox_label_gap;
-    ui_Style style = {
-        .font_size = base_ui_theme->metrics.font_size,
-        .padding = { [ui_Side_LEFT] = square_and_gap + base_ui_theme->metrics.focus_ring_width, [ui_Side_TOP] = base_ui_theme->metrics.checkbox_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.checkbox_padding_right, [ui_Side_BOTTOM] = base_ui_theme->metrics.checkbox_padding_vertical },
-        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
-        .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
-        .border_radius = 4.f,
-    };
-    box->style = style;
-    bool has_label = box->display_string[0] != 0;
-    if (!has_label) {
-        f32 ring = base_ui_theme->metrics.focus_ring_width;
-        box->style.padding[ui_Side_LEFT] = ring;
-        box->style.padding[ui_Side_RIGHT] = box->style.padding[ui_Side_TOP] = box->style.padding[ui_Side_BOTTOM] = 0;
-        box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.checkbox_size + 2.f * ring };
-    }
-    box->user_data = (u64)Base_UI_Draw_CHECKBOX | ((u64)*checked << 8);
+    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    if (box->flags & ui_Flag_HELD_LEFT) base_ui__pressable_key_hash_held = box->key_hash;
+    base_ui__press_bounce(box, (box->flags & ui_Flag_HELD_OVER) && !disabled);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
     return box;
 }
 
+static ui_Box *base_ui__button_icon_box(ui_State *ui, ui_Box *button, Icon_Id icon) {
+    ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", button->style, 0);
+    button->flags &= ~(ui_Flags)ui_Flag_DRAW_TEXT;
+    button->style.child_alignment[ui_X] = button->style.child_alignment[ui_Y] = ui_Align_CENTER;
+    button->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT };
+    button->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = line_measurement.size[ui_Y] + ui__padding_on_both_sides(button->style, ui_Y) };
+
+    ui_Box *box = 0;
+    if (icon != 0) UI_PARENT(ui, button) {
+        V2 size = base_icon_size(icon);
+        f32 largest_size = MAX(size.x, size.y);
+        f32 icon_scale = MIN(1.f, button->style.font_size / largest_size);
+        box = base_ui_icon(ui, icon, 0, icon_scale * size.x, icon_scale * size.y, false);
+        box->baseline_from_top = 0.5f * icon_scale * size.y + base_ui_theme->text_baseline_below_middle;
+    }
+    return box;
+}
+
+static ui_Box *base_ui__button_icon_large(ui_State *ui, ui_Box *button, Icon_Id icon) {
+    f32 button_height = button->size[ui_Y].min;
+    button->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = button_height };
+    f32 line_height = button_height - ui__padding_on_both_sides(button->style, ui_Y);
+    static const f32 height_in_button_heights = 0.65f;
+    f32 icon_height = MAX(line_height, height_in_button_heights * button_height);
+    static const f32 width_max_in_heights = 1.2f;
+    V2 size = base_icon_size(icon);
+    f32 icon_scale = MIN(icon_height / size.y, width_max_in_heights * icon_height / size.x);
+    icon_scale = MIN(icon_scale, icon_height / button->style.font_size);
+    ui_Box *box = 0;
+    UI_PARENT(ui, button) box = base_ui_icon(ui, icon, 0, icon_scale * size.x, icon_scale * size.y, false);
+    box->baseline_from_top = 0.5f * icon_scale * size.y + base_ui_theme->text_baseline_below_middle;
+    return box;
+}
+
+static const f32 base_ui__label_leaves_at = 0.6f;
+
+static Base_UI_Button_Icon base_ui__button_icon_and_labels(ui_State *ui, ui_Box *box, Icon_Id icon, const char *label_short, bool label_can_leave) {
+    Base_UI_Button_Icon button = { .box = box, .icon = base_ui__button_icon_box(ui, box, icon) };
+    bool label_leaves = label_can_leave && icon != 0;
+    if (label_leaves) {
+        button.icon->shown_until = base_ui__label_leaves_at;
+        button.icon_large = base_ui__button_icon_large(ui, box, icon);
+        button.icon_large->shown_from = base_ui__label_leaves_at;
+        button.icon->shared_hash = button.icon_large->shared_hash = box->key_hash;
+    }
+    box->style.child_gap = base_ui_theme->metrics.checkbox_label_gap;
+
+    UI_PARENT(ui, box) {
+        button.label = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", box->display_string);
+        button.label->style.font_size = box->style.font_size;
+        button.label->style.font_weight = box->style.font_weight;
+        bool has_short_label = label_short != 0;
+        f32 last_label_shown_until = label_leaves ? base_ui__label_leaves_at : 0;
+        static const f32 label_shortens_at = 0.2f;
+        button.label->shown_until = has_short_label ? label_shortens_at : last_label_shown_until;
+        if (has_short_label) {
+            button.label_short = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", label_short);
+            button.label_short->style.font_size = box->style.font_size;
+            button.label_short->style.font_weight = box->style.font_weight;
+            button.label_short->shown_from = label_shortens_at;
+            button.label_short->shown_until = last_label_shown_until;
+            button.label->shared_hash = button.label_short->shared_hash = box->key_hash + 1;
+        }
+    }
+    bool menu_is_open = base_ui__popup_menu.button == box;
+    if (!ui_is_shown(button.label) && !menu_is_open) base_ui_help_tag(ui, box, "%s", box->display_string);
+    return button;
+}
+
+static Base_UI_Button_Icon base_ui_button_icon(ui_State *ui, Base_UI_Button_Role role, Icon_Id icon, const char *label_short, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = base_ui__buttonv(ui, role, format, arguments);
+    va_end(arguments);
+    return base_ui__button_icon_and_labels(ui, box, icon, label_short, true);
+}
+
 static f32 base_ui_drag_position(ui_State *ui, ui_Box *box, ui_Axis axis, f32 position) {
+    box->flags |= ui_Flag_KEEPS_FINGER;
     static f32 base_ui__drag_grab_offset;
     bool is_dragged = !!(box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
     f32 mouse = is_dragged ? ui_mouse_position(ui)[axis] : 0;
@@ -4823,78 +5266,6 @@ static f32 base_ui_drag_position(ui_State *ui, ui_Box *box, ui_Axis axis, f32 po
     return dragged_position;
 }
 
-static ui_Box *base_ui_column_header(ui_State *ui, f32 *width, Base_UI_Sort sort, const char *format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    ui_Box box_last_frame = {0};
-    ui_Box *cell = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
-    va_end(arguments);
-
-    bool pressed_down = !!(cell->flags & ui_Flag_HELD_OVER);
-    ui_Style style = {
-        .font_size = base_ui_theme->metrics.small_font_size,
-        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.column_header_padding_left },
-        .child_gap = base_ui_theme->metrics.column_header_gap,
-        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
-        .bg_color = pressed_down ? base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_TOP_PRESSED] : base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_TOP],
-        .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
-    };
-    cell->style = style;
-    cell->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = *width };
-    cell->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    bool is_sorted = sort != Base_UI_Sort_NONE;
-    if (is_sorted || pressed_down) {
-        cell->flags |= ui_Flag_DRAW_BACKGROUND;
-        cell->user_data = base_ui_gradient_user_data(ui_Y, base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_BOTTOM]);
-    }
-
-    ui_Box *previous_parent = ui_set_parent(ui, cell);
-    ui_Box *text = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_CLIP_TO_PARENT, "%s###", cell->display_string);
-    text->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    text->style.font_size = cell->style.font_size;
-    if (is_sorted) {
-        ui_Box *arrow = base_ui_icon(ui, base_ui_icons.triangle, sort == Base_UI_Sort_ASCENDING ? 0 : 0.5f, base_ui_theme->metrics.column_header_sort_arrow_width, base_ui_theme->metrics.column_header_sort_arrow_height, false);
-        arrow->style.padding[ui_Side_RIGHT] = base_ui_theme->metrics.column_header_sort_arrow_padding;
-        arrow->size[ui_X].value += arrow->style.padding[ui_Side_RIGHT];
-    }
-    ui_Box *separator = ui_push(ui, ui_Flag_DRAW_BACKGROUND, 0);
-    separator->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
-    separator->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    separator->style.bg_color = is_sorted ? base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_SEPARATOR_SORTED] : base_ui_theme->colors[Base_UI_Color_COLUMN_HEADER_SEPARATOR];
-
-    f32 handle_width = base_ui_theme->metrics.column_resize_handle_width;
-    ui_Box *handle = ui_push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##base ui column resize %u", cell->key_hash);
-    handle->float_offset_from_parent_top_left[ui_X] = *width - 0.5f * handle_width;
-    handle->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = handle_width };
-    handle->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(cell->rectangle.size[ui_Y], 1.f) };
-    f32 cell_left = cell->rectangle.position[ui_X];
-    f32 right_edge = base_ui_drag_position(ui, handle, ui_X, cell_left + *width);
-    if (handle->flags & ui_Flag_HELD_LEFT) *width = MAX(right_edge - cell_left, base_ui_theme->metrics.column_minimum_width);
-    if (handle->flags & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT)) {
-        Platform *platform = ui->user_data;
-        platform->cursor_shape = Cursor_Shape_RESIZE_X;
-    }
-    ui_set_parent(ui, previous_parent);
-    base_ui__look_fade_if_changed(ui, cell, &box_last_frame);
-    return cell;
-}
-
-static ui_Box *base_ui_column_headers(ui_State *ui) {
-    ui_Box *strip = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_SCROLL_X | ui_Flag_CLIP_TO_PARENT, 0);
-    strip->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    ui_Box *previous_parent = ui_set_parent(ui, strip);
-    ui_Box *row = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND, 0);
-    row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.column_headers_height };
-    row->style.bg_color = base_ui_theme->colors[Base_UI_Color_COLUMN_HEADERS_TOP];
-    row->user_data = base_ui_gradient_user_data(ui_Y, base_ui_theme->colors[Base_UI_Color_COLUMN_HEADERS_BOTTOM]);
-    ui_Box *line = ui_push(ui, ui_Flag_DRAW_BACKGROUND, 0);
-    line->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    line->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
-    line->style.bg_color = base_ui_theme->colors[Base_UI_Color_COLUMN_HEADERS_LINE];
-    ui_set_parent(ui, previous_parent);
-    return row;
-}
 
 typedef struct {
     ui_Box *container;
@@ -4957,10 +5328,19 @@ static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *con
     if (reorder->container == container) {
         Platform *platform = ui->user_data;
         f32 mouse = ui_mouse_position(ui)[axis];
+        f32 distance_from_press = fabsf(mouse - reorder->press_position);
+        bool moved_far_enough = distance_from_press > 3.f;
+        if (ui->long_held_box != 0) {
+            bool menu_is_open = base_ui__popup_menu.button != 0;
+            moved_far_enough = !menu_is_open || distance_from_press > (f32)UI_FINGER_MOVES_AFTER;
+        }
         App_Frame_Info *app_frame = &platform->frame;
         bool mouse_is_down = app_frame->mouse_down[App_Mouse_Button_LEFT];
-        bool moved_far_enough = fabsf(mouse - reorder->press_position) > 3.f;
-        if (mouse_is_down && moved_far_enough && is_reorderable) reorder->is_dragging = true;
+        bool starts_dragging = mouse_is_down && moved_far_enough && is_reorderable && !reorder->is_dragging;
+        if (starts_dragging) {
+            reorder->is_dragging = true;
+            base_ui__popup_menu.button = 0;
+        }
         if (app_frame->gpu_was_restored) reorder->has_snapshot = false;
 
         Base_UI_Drag_Image *image = &base_ui__drag_image;
@@ -4968,7 +5348,7 @@ static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *con
             f32 view_start = container->rectangle.position[axis];
             f32 view_size = container->rectangle.size[axis];
             if (ui__scrolls_on_axis(container, axis)) {
-                f32 edge = 16.f;
+                f32 edge = ui->hover_is_supported ? 16.f : 44.f;
                 f32 depth_before = (view_start + edge - mouse) / edge;
                 f32 depth_after = (mouse - (view_start + view_size - edge)) / edge;
                 f32 depth = MAX(depth_before, depth_after);
@@ -5042,11 +5422,12 @@ static Base_UI_Reorder_Move base_ui__reorder_container(ui_State *ui, ui_Box *con
 static void base_ui__reorder_item(ui_State *ui, ui_Box *container, ui_Axis axis, u32 index, u32 first_index, ui_Box *item) {
     Base_UI_Reorder *reorder = &base_ui__reorder;
     bool container_is_dragging = reorder->container == container && reorder->is_dragging;
-    bool reads_mouse = !!(item->flags & ui_Flag_PRESSED_LEFT) || container_is_dragging;
+    bool is_grabbed = ui->hover_is_supported ? !!(item->flags & ui_Flag_PRESSED_LEFT) : ui->long_pressed_box == item;
+    bool reads_mouse = is_grabbed || container_is_dragging;
     f32 mouse = reads_mouse ? ui_mouse_position(ui)[axis] : 0;
     f32 item_start = item->rectangle.position[axis];
     f32 item_size = item->rectangle.size[axis];
-    if (item->flags & ui_Flag_PRESSED_LEFT) {
+    if (is_grabbed) {
         Base_UI_Reorder pressed = { .container = container, .item = (i32)index, .item_size = item_size, .press_position = mouse, .grab_offset = mouse - item_start };
         *reorder = pressed;
     }
@@ -5093,10 +5474,10 @@ static Base_UI_List_Selection_Change base_ui__list_cursor_moved(Base_UI_List_Sta
     return change;
 }
 
-static f32 base_ui__list_row_height(Base_UI_List_State *state, u32 row, f32 average_height) {
+static f32 base_ui__list_row_length(Base_UI_List_State *state, u32 row, f32 average_length) {
     bool is_recorded = row >= state->first_row && row - state->first_row < state->recorded_row_count;
-    f32 height = is_recorded ? state->recorded_row_heights[row - state->first_row] : 0;
-    return height > 0 ? height : average_height;
+    f32 length = is_recorded ? state->recorded_row_lengths[row - state->first_row] : 0;
+    return length > 0 ? length : average_length;
 }
 
 typedef struct {
@@ -5104,26 +5485,26 @@ typedef struct {
     f32 offset;
 } Base_UI_List_Position;
 
-static Base_UI_List_Position base_ui__list_position_settled(Base_UI_List_State *state, Base_UI_List_Position position, u32 row_count, f32 average_height, f32 view_height) {
+static Base_UI_List_Position base_ui__list_position_settled(Base_UI_List_State *state, Base_UI_List_Position position, u32 row_count, f32 average_length, f32 view_length) {
     Base_UI_List_Position settled = position;
     settled.first_row = MIN(settled.first_row, row_count - 1);
     while (settled.offset < 0 && settled.first_row > 0) {
         settled.first_row -= 1;
-        settled.offset += base_ui__list_row_height(state, settled.first_row, average_height);
+        settled.offset += base_ui__list_row_length(state, settled.first_row, average_length);
     }
     settled.offset = MAX(settled.offset, 0);
-    while (settled.first_row + 1 < row_count && settled.offset >= base_ui__list_row_height(state, settled.first_row, average_height)) {
-        settled.offset -= base_ui__list_row_height(state, settled.first_row, average_height);
+    while (settled.first_row + 1 < row_count && settled.offset >= base_ui__list_row_length(state, settled.first_row, average_length)) {
+        settled.offset -= base_ui__list_row_length(state, settled.first_row, average_length);
         settled.first_row += 1;
     }
 
     f32 filled = -settled.offset;
-    for (u32 row = settled.first_row; row < row_count && filled < view_height; row += 1) filled += base_ui__list_row_height(state, row, average_height);
-    if (filled < view_height) {
-        settled.offset -= view_height - filled;
+    for (u32 row = settled.first_row; row < row_count && filled < view_length; row += 1) filled += base_ui__list_row_length(state, row, average_length);
+    if (filled < view_length) {
+        settled.offset -= view_length - filled;
         while (settled.offset < 0 && settled.first_row > 0) {
             settled.first_row -= 1;
-            settled.offset += base_ui__list_row_height(state, settled.first_row, average_height);
+            settled.offset += base_ui__list_row_length(state, settled.first_row, average_length);
         }
         settled.offset = MAX(settled.offset, 0);
     }
@@ -5148,21 +5529,23 @@ static bool base_ui__row_mask_contains(u64 row_mask, i32 row) {
     return contains;
 }
 
-// TODO(felix): With touch, reorder rows only after a long press, so a drag scrolls.
 static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u32 *selected_row, u32 virtual_row_count, i32 row_to_reveal, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
-    ui_Box *frame = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    ui_Axis axis = flags & Base_UI_List_Flag_AXIS_X ? ui_X : ui_Y;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    ui_Box *frame = ui_pushv(ui, (ui_Flags)cross_axis | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
 
     Platform *platform = ui->user_data;
 
     ui_Box *parent = ui_set_parent(ui, frame);
     // TODO(felix): A horizontal scroll bar, and column headers that scroll across with the rows.
-    ui_Box *rows = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_HOVERABLE | ui_Flag_FOCUSABLE | ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y | ui_Flag_CLIP_TO_PARENT, "##base ui list rows %u", frame->key_hash);
+    ui_Flags scroll_flags = axis == ui_X ? ui_Flag_SCROLL_X : ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y;
+    ui_Box *rows = ui_push(ui, (ui_Flags)axis | scroll_flags | ui_Flag_HOVERABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, "##base ui list rows %u", frame->key_hash);
     rows->size[ui_X] = rows->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
 
-    f32 view_height = rows->rectangle.size[ui_Y];
+    f32 view_length = rows->rectangle.size[axis];
     Base_UI_List_State *state = 0;
     {
         static Base_UI_List_State base_ui__list_states[BASE_UI_MAX_LISTS];
@@ -5177,17 +5560,19 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
             Base_UI_List_State fresh = { .rows_key_hash = rows->key_hash, .keyboard_row_built = BASE_UI_INDEX_NONE, .first_selected_row_built = BASE_UI_INDEX_NONE };
             *state = fresh;
         }
+        bool was_built_last_frame = state->frame_id_of_last_use + 1 == ui->frame_id;
+        for (u32 i = 0; was_built_last_frame && i < BASE_UI_MAX_ROWS_IN_VIEW && i < state->recorded_row_count; i += 1) state->recorded_row_lengths[i] = ui->boxes[state->recorded_row_boxes[i]].rectangle.size[axis];
         state->frame_id_of_last_use = ui->frame_id;
     }
-    bool rows_box_is_new = rows->rectangle.size[ui_Y] <= 0;
+    bool rows_box_is_new = rows->rectangle.size[axis] <= 0;
     if (rows_box_is_new) {
-        view_height = state->view_height;
-        rows->content_size[ui_Y] = state->content_height;
-        rows->scroll_offset[ui_Y] = state->scroll_offset;
+        view_length = state->view_length;
+        rows->content_size[axis] = state->content_length;
+        rows->scroll_offset[axis] = state->scroll_offset;
     }
-    state->view_height = view_height;
-    state->content_height = rows->content_size[ui_Y];
-    state->scroll_offset = rows->scroll_offset[ui_Y];
+    state->view_length = view_length;
+    state->content_length = rows->content_size[axis];
+    state->scroll_offset = rows->scroll_offset[axis];
     bool is_virtual = virtual_row_count > 0;
     u32 row_count = is_virtual ? virtual_row_count : state->row_count;
     state->row_count = 0;
@@ -5200,22 +5585,24 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
     keyboard_row_was_unselected = keyboard_row_was_unselected && !keyboard_row_was_selected;
     bool a_selected_row_was_built = state->first_selected_row_built >= 0;
     keyboard_row_was_unselected = keyboard_row_was_unselected && a_selected_row_was_built;
-    bool keyboard_is_on_list = !!(rows->flags & ui_Flag_FOCUSED);
     App_Frame_Info *app_frame = &platform->frame;
     bool menu_is_open = base_ui__popup_menu.button != 0 && base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
-    bool goes_to_first_row = !menu_is_open && app_frame->key_pressed[App_Key_HOME];
-    bool goes_to_last_row = !menu_is_open && app_frame->key_pressed[App_Key_END];
-    i32 arrow_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_DOWN] - (i32)app_frame->key_pressed[App_Key_UP];
+    i32 step_down = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_DOWN] - (i32)app_frame->key_pressed[App_Key_UP];
+    i32 step_right = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_RIGHT] - (i32)app_frame->key_pressed[App_Key_LEFT];
     i32 page_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_PAGE_DOWN] - (i32)app_frame->key_pressed[App_Key_PAGE_UP];
-    f32 estimated_row_height = row_count > 0 && rows->content_size[ui_Y] > 0 && !is_virtual ? rows->content_size[ui_Y] / (f32)row_count : 20.f;
+    f32 estimated_row_length = row_count > 0 && rows->content_size[axis] > 0 && !is_virtual ? rows->content_size[axis] / (f32)row_count : 20.f;
     if (keyboard_row_was_unselected) state->cursor_row = state->anchor_row = (u32)state->first_selected_row_built;
+    bool keyboard_is_on_list = !!(rows->flags & ui_Flag_FOCUSED);
 
     bool expansion_key_applies = keyboard_is_on_list;
     expansion_key_applies = expansion_key_applies && (row_count > 0);
-    i32 expansion_step = menu_is_open ? 0 : (i32)app_frame->key_pressed[App_Key_RIGHT] - (i32)app_frame->key_pressed[App_Key_LEFT];
+    i32 expansion_step = axis == ui_X ? step_down : step_right;
     expansion_key_applies = expansion_key_applies && (expansion_step != 0);
-    i32 rows_per_page = MAX((i32)(view_height / estimated_row_height) - 1, 1);
+    i32 rows_per_page = MAX((i32)(view_length / estimated_row_length) - 1, 1);
+    i32 arrow_step = axis == ui_X ? step_right : step_down;
     i32 keyboard_row_step = arrow_step + page_step * rows_per_page;
+    bool goes_to_first_row = !menu_is_open && app_frame->key_pressed[App_Key_HOME];
+    bool goes_to_last_row = !menu_is_open && app_frame->key_pressed[App_Key_END];
     bool keyboard_moves_row = keyboard_row_step != 0 || goes_to_first_row || goes_to_last_row;
     expansion_key_applies = expansion_key_applies && !keyboard_moves_row;
     u32 keyboard_row = selected_row != 0 ? *selected_row : state->cursor_row;
@@ -5281,62 +5668,76 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
         f32 recorded_total = 0;
         u32 recorded_known = 0;
         for (u32 i = 0; i < state->recorded_row_count; i += 1) {
-            if (state->recorded_row_heights[i] > 0) {
-                recorded_total += state->recorded_row_heights[i];
+            if (state->recorded_row_lengths[i] > 0) {
+                recorded_total += state->recorded_row_lengths[i];
                 recorded_known += 1;
             }
         }
-        if (recorded_known > 0) state->average_row_height = recorded_total / (f32)recorded_known;
-        f32 average_height = state->average_row_height > 0 ? state->average_row_height : 20.f;
-        f32 view = view_height > 0 ? view_height : 400.f;
+        if (recorded_known > 0) state->average_row_length = recorded_total / (f32)recorded_known;
+        f32 average_length = state->average_row_length > 0 ? state->average_row_length : 20.f;
+        f32 view = view_length > 0 ? view_length : 400.f;
 
-        Base_UI_List_Position position = { .first_row = state->first_row, .offset = rows->scroll_offset[ui_Y] };
-        position = base_ui__list_position_settled(state, position, virtual_row_count, average_height, view);
+        Base_UI_List_Position position = { .first_row = state->first_row, .offset = rows->scroll_offset[axis] };
+        Base_UI_List_Position position_before = position;
+        position = base_ui__list_position_settled(state, position, virtual_row_count, average_length, view);
+
+        bool finger_moves_content = ui->finger_scroll_glides || ui->finger_scrolls;
+        if (finger_moves_content && ui->finger_scroll_box == rows) {
+            f32 moved_back = position_before.offset - position.offset;
+            for (u32 row = position.first_row; row < position_before.first_row; row += 1) moved_back += base_ui__list_row_length(state, row, average_length);
+            for (u32 row = position_before.first_row; row < position.first_row; row += 1) moved_back -= base_ui__list_row_length(state, row, average_length);
+            static const f32 distance_past_end_min = 0.01f;
+            bool passes_end = distance_past_end_min < fabsf(moved_back) && fabsf(moved_back) < view;
+            if (passes_end) rows->scroll_pull[axis] += moved_back;
+        }
 
         bool reveals_row = row_to_reveal >= 0 && (u32)row_to_reveal < virtual_row_count;
         if (reveals_row) {
             u32 reveal = (u32)row_to_reveal;
             bool is_partly_above_view = reveal == position.first_row && position.offset > 0;
             bool is_above_view = reveal < position.first_row || is_partly_above_view;
-            u32 rows_in_view = (u32)(view / average_height) + 2;
+            u32 rows_in_view = (u32)(view / average_length) + 2;
             bool is_far_below_view = reveal > position.first_row + rows_in_view;
             if (is_above_view || is_far_below_view) {
                 position.first_row = reveal;
                 position.offset = 0;
             } else {
                 f32 reveal_bottom = -position.offset;
-                for (u32 row = position.first_row; row <= reveal; row += 1) reveal_bottom += base_ui__list_row_height(state, row, average_height);
+                for (u32 row = position.first_row; row <= reveal; row += 1) reveal_bottom += base_ui__list_row_length(state, row, average_length);
                 if (reveal_bottom > view) position.offset += reveal_bottom - view;
             }
-            position = base_ui__list_position_settled(state, position, virtual_row_count, average_height, view);
+            position = base_ui__list_position_settled(state, position, virtual_row_count, average_length, view);
         }
 
-        f32 estimated_content_height = (f32)virtual_row_count * average_height;
-        if (estimated_content_height > view + 0.5f) {
-            f32 estimated_offset = (f32)position.first_row * average_height + position.offset;
+        f32 estimated_content_length = (f32)virtual_row_count * average_length;
+        if (estimated_content_length > view + 0.5f) {
+            rows->layout_is_part_of_content = true;
+            f32 estimated_offset = (f32)position.first_row * average_length + position.offset;
             Base_UI_Scroll_Source source = { .view = rows, .virtual_row_count = virtual_row_count, .list_state = state };
-            ui_Box *bar = base_ui_scroll_bar(ui, &estimated_offset, view, estimated_content_height, source, ui_Y, "##base ui list scroll bar %u", frame->key_hash);
+            ui_Box *bar = base_ui_scroll_bar(ui, &estimated_offset, view, estimated_content_length, source, axis, "##base ui list scroll bar %u", frame->key_hash);
             if (bar->flags & ui_Flag_CLICKED) {
-                f32 estimated_row = floorf(estimated_offset / average_height);
+                f32 estimated_row = floorf(estimated_offset / average_length);
                 position.first_row = (u32)MIN(estimated_row, (f32)(virtual_row_count - 1));
-                position.offset = estimated_offset - (f32)position.first_row * average_height;
-                position = base_ui__list_position_settled(state, position, virtual_row_count, average_height, view);
+                position.offset = estimated_offset - (f32)position.first_row * average_length;
+                position = base_ui__list_position_settled(state, position, virtual_row_count, average_length, view);
             }
         }
 
         first_row_to_build = position.first_row;
         end_row_to_build = position.first_row;
-        bool sizes_are_measured = view_height > 0 && state->average_row_height > 0;
+        bool sizes_are_measured = view_length > 0 && state->average_row_length > 0;
         if (sizes_are_measured) {
+            bool window_is_resized = memcmp(ui->window_size, ui->root->rectangle.size, sizeof ui->window_size) != 0;
+            f32 view_max = window_is_resized ? ui->window_size[axis] : view;
             f32 filled = -position.offset;
-            while (end_row_to_build < virtual_row_count && filled < view && end_row_to_build - first_row_to_build < BASE_UI_MAX_ROWS_IN_VIEW) {
-                filled += base_ui__list_row_height(state, end_row_to_build, average_height);
+            while (end_row_to_build < virtual_row_count && filled < view_max && end_row_to_build - first_row_to_build < BASE_UI_MAX_ROWS_IN_VIEW) {
+                filled += base_ui__list_row_length(state, end_row_to_build, average_length);
                 end_row_to_build += 1;
             }
         } else {
-            enum { SMALLEST_ROW_HEIGHT_IN_PIXELS = 3 };
-            f32 smallest_row_height = (f32)SMALLEST_ROW_HEIGHT_IN_PIXELS / ui->scale;
-            u32 rows_covering_window = (u32)ceilf(ui->window_size[ui_Y] / smallest_row_height);
+            enum { SMALLEST_ROW_LENGTH_IN_PIXELS = 3 };
+            f32 smallest_row_length = (f32)SMALLEST_ROW_LENGTH_IN_PIXELS / ui->scale;
+            u32 rows_covering_window = (u32)ceilf(ui->window_size[axis] / smallest_row_length);
             ui_Capacity left = ui_capacity_left(ui);
             ui_Capacity guessed_cost = { .keyed_boxes = 2, .unkeyed_boxes = 8, .display_string_bytes = 128 };
             ui_Capacity cost = state->capacity_per_row.keyed_boxes > 0 ? state->capacity_per_row : guessed_cost;
@@ -5349,12 +5750,12 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
         }
 
         state->first_row = position.first_row;
-        rows->scroll_offset[ui_Y] = position.offset;
+        rows->scroll_offset[axis] = position.offset;
     } else {
-        bool content_overflows = rows->content_size[ui_Y] > view_height + 0.5f;
+        bool content_overflows = rows->content_size[axis] > view_length + 0.5f;
         if (content_overflows) {
             Base_UI_Scroll_Source source = { .view = rows };
-            base_ui_scroll_bar(ui, &rows->scroll_offset[ui_Y], view_height, rows->content_size[ui_Y], source, ui_Y, "##base ui list scroll bar %u", frame->key_hash);
+            base_ui_scroll_bar(ui, &rows->scroll_offset[axis], view_length, rows->content_size[axis], source, axis, "##base ui list scroll bar %u", frame->key_hash);
         }
     }
     state->recorded_row_count = 0;
@@ -5377,7 +5778,8 @@ static Base_UI_List base_ui_list_begin(ui_State *ui, Base_UI_List_Flags flags, u
     frame->size[ui_X] = frame->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     if (frame->flags & ui_Flag_FOCUSED) frame->style.border_width = base_ui_theme->metrics.focus_ring_width;
 
-    Base_UI_Reorder_Move move = base_ui__reorder_container(ui, rows, ui_Y, !!(flags & Base_UI_List_Flag_ROWS_REORDERABLE));
+    bool rows_are_reorderable = !!(flags & Base_UI_List_Flag_ROWS_REORDERABLE);
+    Base_UI_Reorder_Move move = base_ui__reorder_container(ui, rows, axis, rows_are_reorderable);
     ui_set_parent(ui, parent);
 
     Base_UI_List list = {
@@ -5408,8 +5810,10 @@ static ui_Box *base_ui_disclosure(ui_State *ui, bool *is_open, const char *forma
     ui_Box box_last_frame = {0};
     ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
-    f32 closed_turns = 0.25f;
-    f32 open_turns = 0.5f;
+    Platform *platform = ui->user_data;
+    bool is_for_finger = platform->frame.main_pointer_is_finger;
+    f32 closed_turns = is_for_finger ? 0.5f : 0.25f;
+    f32 open_turns = is_for_finger ? 0.75f : 0.5f;
     u64 triangle_animation_id = box->key_hash;
     if (box->flags & ui_Flag_CLICKED) {
         f32 shown_turns = animate_get(&base_ui__animations, triangle_animation_id, *is_open ? open_turns : closed_turns);
@@ -5428,127 +5832,44 @@ static ui_Box *base_ui_disclosure(ui_State *ui, bool *is_open, const char *forma
         .border_radius = base_ui_theme->metrics.disclosure_radius,
     };
     box->style = style;
+    if (is_for_finger) {
+        enum { ROW_HEIGHT_MIN = 44 };
+        box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = (f32)ROW_HEIGHT_MIN };
+        box->style.padding[ui_Side_LEFT] = box->style.padding[ui_Side_RIGHT] = 0;
+    }
 
     ui_Box *previous_parent = ui_set_parent(ui, box);
     bool triangle_looks_open = triangle_turns > 0.5f * (closed_turns + open_turns);
     f32 triangle_width = triangle_looks_open ? base_ui_theme->metrics.disclosure_triangle_breadth : base_ui_theme->metrics.disclosure_triangle_length;
     f32 triangle_height = triangle_looks_open ? base_ui_theme->metrics.disclosure_triangle_length : base_ui_theme->metrics.disclosure_triangle_breadth;
-    ui_Box *triangle = base_ui_icon(ui, base_ui_icons.triangle, triangle_turns, triangle_width, triangle_height, false);
+    if (is_for_finger) triangle_width = triangle_height = base_ui_theme->metrics.menu_check_mark_height;
+    ui_Box *triangle = base_ui_icon(ui, is_for_finger ? base_ui_icons.chevron_left : base_ui_icons.triangle, triangle_turns, triangle_width, triangle_height, false);
     triangle->style.fg_color = pressed_down ? base_ui_theme->colors[Base_UI_Color_DISCLOSURE_TRIANGLE_PRESSED] : base_ui_theme->colors[Base_UI_Color_DISCLOSURE_TRIANGLE];
-    f32 triangle_room = base_ui_theme->metrics.disclosure_triangle_room;
-    triangle->style.padding[ui_Side_LEFT] = triangle->style.padding[ui_Side_RIGHT] = 0.5f * (triangle_room - triangle_width);
-    triangle->size[ui_X].value = triangle_room;
+    if (!is_for_finger) {
+        f32 triangle_room = base_ui_theme->metrics.disclosure_triangle_room;
+        triangle->style.padding[ui_Side_LEFT] = triangle->style.padding[ui_Side_RIGHT] = 0.5f * (triangle_room - triangle_width);
+        triangle->size[ui_X].value = triangle_room;
+    }
     ui_Box *title = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", box->display_string);
     title->style.font_size = box->style.font_size;
+    if (is_for_finger) {
+        title->flags |= ui_Flag_WRAP_TEXT;
+        title->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        ui_move_to_end(triangle);
+    }
     ui_set_parent(ui, previous_parent);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
     return box;
-}
-
-static ui_Box *base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, bool selected, const char *format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    ui_Box box_last_frame = {0};
-    ui_Box *tab = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
-    va_end(arguments);
-    u32 index = tabs->tab_count;
-    tabs->tab_count += 1;
-    if (tabs->pressed_tab != 0) selected = tabs->pressed_tab == tab;
-
-    ui_Style style = {
-        .font_size = base_ui_theme->metrics.small_font_size,
-        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.document_tab_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.document_tab_padding },
-        .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
-        .bg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP],
-        .fg_color = selected ? base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT] : base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_TEXT],
-        .text_double_color = base_ui_theme->colors[Base_UI_Color_EMBOSS_HIGHLIGHT],
-    };
-    tab->style = style;
-    tab->size[ui_X] = tab->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    if (selected) {
-        tab->flags |= ui_Flag_DRAW_BACKGROUND;
-        tab->user_data = base_ui_gradient_user_data(ui_Y, base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM]);
-    }
-
-    ui_Box *previous_parent = ui_set_parent(ui, tab);
-    f32 tab_height = MAX(tab->rectangle.size[ui_Y], 1.f);
-    ui_Box *separator = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND, 0);
-    separator->float_offset_from_parent_top_left[ui_X] = MAX(tab->rectangle.size[ui_X] - 1.f, 0);
-    separator->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
-    separator->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = tab_height };
-    separator->style.bg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_SEPARATOR];
-
-    f32 close_size = base_ui_theme->metrics.document_tab_close_size;
-    ui_Box close_last_frame = {0};
-    ui_Box *close = base_ui__push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE, &close_last_frame, "##base ui document tab close %u", tab->key_hash);
-    bool shows_close = (tab->flags & ui_Flag_HOVERED) || (close->flags & ui_Flag_HOVERED);
-    if (shows_close) {
-        close->flags |= ui_Flag_CLICKABLE | ui_Flag_DRAW_BACKGROUND;
-        close->user_data = base_ui_icon_user_data(base_ui_icons.cross, 0, false);
-    }
-    close->float_offset_from_parent_top_left[ui_X] = base_ui_theme->metrics.document_tab_close_offset;
-    close->float_offset_from_parent_top_left[ui_Y] = 0.5f * (tab_height - close_size);
-    close->size[ui_X] = close->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = close_size };
-    close->style.border_radius = 0.5f * close_size;
-    close->style.bg_color = (close->flags & ui_Flag_HOVERED) ? base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_CLOSE_HOVERED] : 0;
-    f32 cross_size = base_ui_theme->metrics.document_tab_cross_size;
-    for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) close->style.padding[side] = 0.5f * (close_size - cross_size);
-    close->style.fg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TAB_CLOSE_TEXT];
-    base_ui__look_fade_if_changed(ui, close, &close_last_frame);
-    if (shows_close && (close->flags & ui_Flag_CLICKED)) tabs->closed_tab = (i32)index;
-    ui_set_parent(ui, previous_parent);
-
-    base_ui__reorder_item(ui, tabs->box, ui_X, index, 0, tab);
-    base_ui__look_fade_if_changed(ui, tab, &box_last_frame);
-    return tab;
-}
-
-static Base_UI_Document_Tabs base_ui_document_tabs_begin(ui_State *ui, const char *format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    ui_Box *bar = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
-    va_end(arguments);
-    f32 add_width = base_ui_theme->metrics.document_tabs_add_width;
-    ui_Style style = { .padding = META(partial) { [ui_Side_RIGHT] = base_ui_theme->metrics.document_tabs_add_width }, .bg_color = base_ui_theme->colors[Base_UI_Color_DOCUMENT_TABS_TOP] };
-    bar->style = style;
-    bar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    bar->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.document_tabs_height };
-    bar->user_data = base_ui_gradient_user_data(ui_Y, base_ui_theme->colors[Base_UI_Color_DOCUMENT_TABS_BOTTOM]);
-
-    ui_Box *previous_parent = ui_set_parent(ui, bar);
-    ui_Box add_last_frame = {0};
-    ui_Box *add = base_ui__push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &add_last_frame, "##base ui document tabs add %u", bar->key_hash);
-    add->user_data = base_ui_icon_user_data(base_ui_icons.plus, 0, false);
-    add->float_offset_from_parent_top_left[ui_X] = MAX(bar->rectangle.size[ui_X] - add_width, 0);
-    add->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = add_width };
-    add->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.document_tabs_height };
-    f32 plus_size = base_ui_theme->metrics.document_tabs_plus_size;
-    add->style.padding[ui_Side_LEFT] = add->style.padding[ui_Side_RIGHT] = 0.5f * (add_width - plus_size);
-    add->style.padding[ui_Side_TOP] = add->style.padding[ui_Side_BOTTOM] = 0.5f * (base_ui_theme->metrics.document_tabs_height - plus_size);
-    bool add_is_pressed_down = !!(add->flags & ui_Flag_HELD_OVER);
-    add->style.fg_color = add_is_pressed_down ? base_ui_theme->colors[Base_UI_Color_DOCUMENT_TABS_ADD_TEXT_PRESSED] : base_ui_theme->colors[Base_UI_Color_DOCUMENT_TABS_ADD_TEXT];
-    base_ui__look_fade_if_changed(ui, add, &add_last_frame);
-    Base_UI_Reorder_Move move = base_ui__reorder_container(ui, bar, ui_X, true);
-    ui_set_parent(ui, previous_parent);
-
-    ui_Box *pressed_box = ui->pressed_box;
-    bool tab_is_pressed = pressed_box != 0 && pressed_box != add && pressed_box->parent == bar;
-    Base_UI_Document_Tabs tabs = {
-        .box = bar,
-        .pressed_tab = tab_is_pressed ? pressed_box : 0,
-        .tab_moved_from = move.moved_from,
-        .tab_moved_to = move.moved_to,
-        .closed_tab = BASE_UI_INDEX_NONE,
-        .add_clicked = !!(add->flags & ui_Flag_CLICKED),
-    };
-    return tabs;
 }
 
 static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_UI_List_Row_Flags flags, i32 parent_row, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Axis axis = list->flags & Base_UI_List_Flag_AXIS_X ? ui_X : ui_Y;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    ui_Box *box = ui_pushv(ui, (ui_Flags)cross_axis | ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
     u32 row_index = list->row_count;
     list->row_count += 1;
@@ -5604,14 +5925,14 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
         .font_size = base_ui_theme->metrics.font_size,
         .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.list_row_padding_horizontal, [ui_Side_TOP] = base_ui_theme->metrics.list_row_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.list_row_padding_horizontal, [ui_Side_BOTTOM] = base_ui_theme->metrics.list_row_padding_vertical },
         .child_gap = base_ui_theme->metrics.list_row_gap,
-        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
         .bg_color = top_color,
         .fg_color = text_color,
         .text_double_color = selected && !selection_is_flat ? base_ui_theme->colors[Base_UI_Color_EMBOSS_SHADOW] : 0,
     };
+    style.child_alignment[axis] = ui_Align_CENTER;
     if (selection_is_flat) style.padding[ui_Side_LEFT] = style.padding[ui_Side_TOP] = style.padding[ui_Side_BOTTOM] = style.child_gap = 0;
     box->style = style;
-    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    box->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     if ((top_color & 0xff) != 0) {
         box->flags |= ui_Flag_DRAW_BACKGROUND;
         box->user_data = base_ui_gradient_user_data(ui_Y, bottom_color);
@@ -5622,29 +5943,30 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
     if (follows_selected_row) {
         ui_Box *previous_parent = ui_set_parent(ui, box);
         ui_Box *separator = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
-        separator->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        separator->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         f32 scale_rounded = roundf(ui->scale);
-        separator->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
+        separator->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
         separator->style.bg_color = base_ui_theme->colors[list->is_focused ? Base_UI_Color_LIST_SELECTION_SEPARATOR_ACTIVE : Base_UI_Color_LIST_SELECTION_SEPARATOR];
         ui_set_parent(ui, previous_parent);
     }
     list->previous_row_is_selected = selected;
 
-    f32 row_height = box->rectangle.size[ui_Y];
+    f32 row_length = box->rectangle.size[axis];
     Base_UI_List_State *state = list->state;
     state->row_count = row_index + 1;
     if (list->is_virtual && state->recorded_row_count < BASE_UI_MAX_ROWS_IN_VIEW) {
-        state->recorded_row_heights[state->recorded_row_count] = row_height;
+        state->recorded_row_lengths[state->recorded_row_count] = 0;
+        state->recorded_row_boxes[state->recorded_row_count] = (u32)(box - ui->boxes);
         state->recorded_row_count += 1;
     }
-    bool reveals_row = !list->is_virtual && (i32)row_index == list->row_to_reveal && row_height > 0;
+    bool reveals_row = !list->is_virtual && (i32)row_index == list->row_to_reveal && row_length > 0;
     if (reveals_row) {
-        f32 row_top = box->rectangle.position[ui_Y];
-        f32 top_in_view = row_top - list->box->rectangle.position[ui_Y];
-        f32 view_height = list->box->rectangle.size[ui_Y];
-        if (top_in_view < 0) list->box->scroll_offset[ui_Y] += top_in_view;
-        f32 bottom_in_view = top_in_view + row_height;
-        if (bottom_in_view > view_height) list->box->scroll_offset[ui_Y] += bottom_in_view - view_height;
+        f32 row_start = box->rectangle.position[axis];
+        f32 start_in_view = row_start - list->box->rectangle.position[axis];
+        f32 view_length = list->box->rectangle.size[axis];
+        if (start_in_view < 0) list->box->scroll_offset[axis] += start_in_view;
+        f32 end_in_view = start_in_view + row_length;
+        if (end_in_view > view_length) list->box->scroll_offset[axis] += end_in_view - view_length;
     }
 
     bool changes_selection = is_multiple && (box->flags & ui_Flag_PRESSED_LEFT);
@@ -5659,9 +5981,346 @@ static Base_UI_List_Row base_ui_list_row(ui_State *ui, Base_UI_List *list, Base_
     }
     if (selected_after_press && state->first_selected_row_built < 0) state->first_selected_row_built = (i32)row_index;
 
-    base_ui__reorder_item(ui, list->box, ui_Y, row_index, list->first_row_to_build, box);
+    box->takes_long_press = !!(list->flags & Base_UI_List_Flag_ROWS_REORDERABLE);
+    base_ui__reorder_item(ui, list->box, axis, row_index, list->first_row_to_build, box);
     Base_UI_List_Row row = { .box = box, .toggles_expansion = (i32)row_index == list->row_toggling_expansion };
     return row;
+}
+
+static void base_ui__icon_align(ui_Box *item, ui_Box *icon, bool is_stacked) {
+    f32 icon_room = item->style.font_size;
+    if (is_stacked) {
+        static const f32 icon_scale = 1.5f;
+        icon_room *= icon_scale;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) icon->size[axis].value *= icon_scale;
+    }
+    ui_Axis axis = is_stacked ? ui_Y : ui_X;
+    f32 space_beside_icon = 0.5f * (icon_room - icon->size[axis].value);
+    item->style.padding[ui_side_start(axis)] += space_beside_icon;
+    item->style.child_gap += space_beside_icon;
+}
+static void base_ui__row_labels(ui_State *ui, ui_Box *box, const char *text, Icon_Id icon, const char *second_line, const char *end_text, bool is_selected) {
+    box->style.child_gap = base_ui_theme->metrics.list_row_gap;
+    if (icon != 0) {
+        base_ui__icon_align(box, base_ui__button_icon_box(ui, box, icon), false);
+        box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    }
+    u32 quiet_color = is_selected ? box->style.fg_color : base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY];
+    UI_PARENT(ui, box) {
+        ui_Box *lines = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+        lines->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        UI_PARENT(ui, lines) {
+            ui_Box *label = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, "%s###", text);
+            label->style.font_size = metrics->font_size;
+            label->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            bool has_second_line = second_line != 0 && second_line[0] != 0;
+            if (has_second_line) {
+                ui_Box *second = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, "%s###", second_line);
+                second->style.font_size = metrics->small_font_size;
+                second->style.fg_color = quiet_color;
+                second->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            }
+        }
+        bool has_end_text = end_text != 0 && end_text[0] != 0;
+        if (has_end_text) {
+            ui_Box *end = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", end_text);
+            end->style.font_size = metrics->small_font_size;
+            end->style.fg_color = quiet_color;
+        }
+    }
+}
+
+static bool base_ui__row_is_selected(const ui_Box *box) {
+    const u32 *colors = base_ui_theme->colors;
+    return box->style.fg_color != colors[Base_UI_Color_TEXT] || box->style.bg_color == colors[Base_UI_Color_LIST_SELECTION_FLAT];
+}
+
+static void base_ui_list_row_labels(ui_State *ui, Base_UI_List_Row row, Icon_Id icon, const char *second_line, const char *end_text) {
+    ui_Box *box = row.box;
+    box->flags &= ~(ui_Flags)ui_Flag_DRAW_TEXT;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    box->style.padding[ui_Side_LEFT] = box->style.padding[ui_Side_RIGHT] = metrics->list_row_padding_horizontal;
+    box->style.padding[ui_Side_TOP] = box->style.padding[ui_Side_BOTTOM] = metrics->list_row_padding_vertical;
+    base_ui__row_labels(ui, box, box->display_string, icon, second_line, end_text, base_ui__row_is_selected(box));
+}
+
+enum { BASE_UI__GRID_PADDING = 8, BASE_UI__GRID_GAP = 4, BASE_UI__GRID_CELL_PADDING = 6, BASE_UI__GRID_LABEL_GAP = 4 };
+
+static void base_ui_grid_begin(ui_State *ui, Base_UI_Grid *grid, ui_Axis axis, const char *format, ...) {
+    assert(grid->item_count == 0 || grid->items_are_selected != 0);
+    va_list arguments;
+    va_start(arguments, format);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    bool was_used_last_frame = grid->frame_id_of_last_use + 1 == ui->frame_id && grid->list.box != 0;
+    grid->frame_id_of_last_use = ui->frame_id;
+    ui_Box *rows_last_frame = was_used_last_frame ? grid->list.box : 0;
+
+    f32 cell_length = 0;
+    {
+        f32 frame_size[ui_Axis_COUNT] = {0};
+        for (ui_Axis i = 0; i < ui_Axis_COUNT; i += 1) {
+            frame_size[i] = ui->window_size[i];
+            if (rows_last_frame != 0) frame_size[i] += grid->list.frame->rectangle.size[i] - ui->root->rectangle.size[i];
+        }
+
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        ui_Style name_style = { .font_size = metrics->font_size };
+        ui_Text_Measurement name_size = base_ui_measure_text(ui, "Mg", name_style, 0);
+        f32 labels_height = name_size.size[ui_Y];
+        if (grid->has_second_line) {
+            ui_Style second_line_style = { .font_size = metrics->small_font_size };
+            ui_Text_Measurement second_line_size = base_ui_measure_text(ui, "Mg", second_line_style, 0);
+            labels_height += second_line_size.size[ui_Y];
+        }
+
+        f32 cell_width_min = MAX(grid->cell_width_min, metrics->font_size);
+        u32 column_count_before = grid->column_count;
+        f32 width_before = grid->width;
+        grid->width = frame_size[ui_X];
+        bool needs_scroll_bar = false;
+        for (u32 attempt = 0; attempt < 2; attempt += 1) {
+            if (needs_scroll_bar) grid->width = frame_size[ui_X] - metrics->scroll_bar_thickness;
+            grid->column_count = 1;
+            grid->cell_width = cell_width_min;
+            if (axis == ui_Y) {
+                enum { COLUMN_COUNT_MAX = 64 };
+                f32 inner_width = grid->width - 2.f * (f32)BASE_UI__GRID_PADDING;
+                i32 columns_that_fit = (i32)((inner_width + (f32)BASE_UI__GRID_GAP) / (cell_width_min + (f32)BASE_UI__GRID_GAP));
+                grid->column_count = (u32)CLAMP(columns_that_fit, is_for_finger ? 2 : 1, COLUMN_COUNT_MAX);
+                grid->cell_width = (inner_width - (f32)((grid->column_count - 1) * BASE_UI__GRID_GAP)) / (f32)grid->column_count;
+            }
+            f32 picture_height_per_width = grid->picture_height_per_width > 0 ? grid->picture_height_per_width : 1.f;
+            f32 picture_width = MAX(grid->cell_width - 2.f * (f32)BASE_UI__GRID_CELL_PADDING, 1.f);
+            grid->picture_height = roundf(picture_width * picture_height_per_width);
+            grid->cell_height = ceilf(grid->picture_height + (f32)BASE_UI__GRID_LABEL_GAP + labels_height + 2.f * (f32)BASE_UI__GRID_CELL_PADDING);
+            u32 rows_needed = (grid->item_count + grid->column_count - 1) / grid->column_count;
+            f32 rows_height = (f32)rows_needed * (grid->cell_height + (f32)BASE_UI__GRID_GAP);
+            needs_scroll_bar = axis == ui_Y && !is_for_finger && rows_height > frame_size[ui_Y] + 0.5f;
+        }
+        bool width_changed = fabsf(grid->width - width_before) > 0;
+        if (width_changed) ui_request_frame(ui, 0);
+
+        cell_length = (axis == ui_X ? grid->cell_width : grid->cell_height) + (f32)BASE_UI__GRID_GAP;
+        bool cells_change = width_changed || axis != grid->axis;
+        grid->axis = axis;
+        bool rows_change = rows_last_frame != 0 && cells_change;
+        if (rows_change) {
+            Base_UI_List_State *state = grid->list.state;
+            state->first_row = state->first_row * column_count_before / grid->column_count;
+            state->average_row_length = cell_length;
+            state->recorded_row_count = 0;
+        }
+    }
+
+    grid->cursor_item = MIN(grid->cursor_item, MAX(grid->item_count, 1) - 1);
+    grid->anchor_item = MIN(grid->anchor_item, MAX(grid->item_count, 1) - 1);
+    grid->opened_item = BASE_UI_INDEX_NONE;
+    grid->selection_changed = false;
+    i32 item_to_reveal = BASE_UI_INDEX_NONE;
+    if (rows_last_frame != 0 && grid->item_count > 0) {
+        enum { PRESSED_LEFT, PRESSED_RIGHT, CLICKED, DOUBLE_CLICKED, PRESS_COUNT };
+        const ui_Box *pressed_boxes[PRESS_COUNT] = { ui->pressed_box, ui->right_pressed_box, ui->clicked_box, ui->double_clicked_box };
+        i32 pressed_items[PRESS_COUNT] = {0};
+        for (u32 i = 0; i < PRESS_COUNT; i += 1) {
+            const ui_Box *box = pressed_boxes[i];
+            bool is_cell = box != 0 && box->parent != 0 && box->parent->parent == rows_last_frame;
+            pressed_items[i] = is_cell ? (i32)(u32)(box->user_data >> 8) : BASE_UI_INDEX_NONE;
+            if (pressed_items[i] >= (i32)grid->item_count) pressed_items[i] = BASE_UI_INDEX_NONE;
+        }
+
+        i32 item_to_select = BASE_UI_INDEX_NONE;
+        bool toggles = false;
+        bool extends = false;
+        bool control_is_down = frame->key_down[App_Key_CONTROL] || frame->key_down[App_Key_SUPER];
+        bool shift_is_down = frame->key_down[App_Key_SHIFT];
+        if (is_for_finger) {
+            if (grid->selects_with_taps) {
+                item_to_select = pressed_items[CLICKED];
+                toggles = true;
+            } else grid->opened_item = pressed_items[CLICKED];
+        } else {
+            item_to_select = pressed_items[PRESSED_LEFT];
+            toggles = control_is_down;
+            extends = shift_is_down && !control_is_down;
+            grid->opened_item = pressed_items[DOUBLE_CLICKED];
+            bool right_press_selects = pressed_items[PRESSED_RIGHT] >= 0 && !grid->items_are_selected[pressed_items[PRESSED_RIGHT]];
+            if (right_press_selects) {
+                item_to_select = pressed_items[PRESSED_RIGHT];
+                toggles = extends = false;
+            }
+        }
+
+        bool menu_is_open = base_ui__popup_menu.button != 0 && base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
+        bool takes_keys = ui->focused_box == rows_last_frame && !menu_is_open;
+        if (takes_keys) {
+            i32 last_item = (i32)grid->item_count - 1;
+            i32 rows_per_page = MAX((i32)(rows_last_frame->rectangle.size[axis] / cell_length), 1);
+            const bool *key_pressed = frame->key_pressed;
+            i32 step_down = axis == ui_Y ? (i32)key_pressed[App_Key_DOWN] - (i32)key_pressed[App_Key_UP] : 0;
+            i32 row_step = step_down + rows_per_page * ((i32)key_pressed[App_Key_PAGE_DOWN] - (i32)key_pressed[App_Key_PAGE_UP]);
+            i32 step = (i32)key_pressed[App_Key_RIGHT] - (i32)key_pressed[App_Key_LEFT];
+            i32 cursor = (i32)grid->cursor_item;
+            i32 target = cursor + step;
+            if (row_step != 0) {
+                i32 column_count = (i32)grid->column_count;
+                i32 row_last = last_item / column_count;
+                i32 row = CLAMP(cursor / column_count + row_step, 0, row_last);
+                target = row * column_count + cursor % column_count;
+            }
+            if (key_pressed[App_Key_HOME]) target = 0;
+            if (key_pressed[App_Key_END]) target = last_item;
+            bool goes_to_end = key_pressed[App_Key_HOME] || key_pressed[App_Key_END];
+            bool cursor_is_moved = step != 0 || row_step != 0 || goes_to_end;
+            if (cursor_is_moved) {
+                bool cursor_is_shown = grid->items_are_selected[cursor] || shift_is_down || goes_to_end;
+                item_to_select = item_to_reveal = cursor_is_shown ? CLAMP(target, 0, last_item) : cursor;
+                toggles = false;
+                extends = shift_is_down;
+            }
+            bool selects_all = control_is_down && key_pressed[App_Key_A];
+            if (selects_all) {
+                memset(grid->items_are_selected, true, grid->item_count * sizeof grid->items_are_selected[0]);
+                grid->selection_changed = true;
+            }
+            if (key_pressed[App_Key_RETURN]) grid->opened_item = cursor;
+        }
+
+        bool press_is_beside_cells = !is_for_finger && ui->mouse_clicked[ui_Mouse_Button_LEFT] && ui->box_under_mouse == rows_last_frame;
+        bool clears_selection = press_is_beside_cells && !control_is_down && !shift_is_down;
+        bool replaces_selection = item_to_select >= 0 && !toggles;
+        if (clears_selection || replaces_selection) {
+            memset(grid->items_are_selected, false, grid->item_count * sizeof grid->items_are_selected[0]);
+            grid->selection_changed = true;
+        }
+        if (item_to_select >= 0) {
+            u32 item = (u32)item_to_select;
+            if (extends) {
+                u32 first = MIN(grid->anchor_item, item);
+                u32 last = MAX(grid->anchor_item, item);
+                memset(grid->items_are_selected + first, true, (last - first + 1) * sizeof grid->items_are_selected[0]);
+            } else {
+                grid->items_are_selected[item] = toggles ? !grid->items_are_selected[item] : true;
+                grid->anchor_item = item;
+            }
+            grid->cursor_item = item;
+            grid->selection_changed = true;
+        }
+    }
+
+    Base_UI_List_Flags list_flags = is_for_finger ? 0 : Base_UI_List_Flag_FOCUS_RING;
+    if (axis == ui_X) list_flags |= Base_UI_List_Flag_AXIS_X;
+    i32 row_to_reveal = item_to_reveal >= 0 ? item_to_reveal / (i32)grid->column_count : BASE_UI_INDEX_NONE;
+    u32 row_count = (grid->item_count + grid->column_count - 1) / grid->column_count;
+    grid->list = base_ui_list_begin(ui, list_flags, 0, row_count, row_to_reveal, "%s", key);
+    if (axis == ui_X) {
+        grid->list.box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = grid->cell_height + 2.f * (f32)BASE_UI__GRID_PADDING };
+        grid->list.frame->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT };
+    }
+    grid->first_item_to_build = grid->list.first_row_to_build * grid->column_count;
+    u32 rows_covering_window = (u32)ceilf(ui->window_size[axis] / cell_length) + 1;
+    u32 end_row = MIN(grid->list.end_row_to_build, grid->list.first_row_to_build + rows_covering_window);
+    grid->end_item_to_build = MIN(end_row * grid->column_count, grid->item_count);
+    grid->next_item = grid->first_item_to_build;
+}
+
+static Base_UI_Grid_Cell base_ui_grid_cell(ui_State *ui, Base_UI_Grid *grid, const char *format, ...) {
+    u32 item = grid->next_item;
+    grid->next_item += 1;
+    bool starts_row = item % grid->column_count == 0;
+    if (starts_row) {
+        ui_Box *row = base_ui_list_row(ui, &grid->list, 0, BASE_UI_INDEX_NONE, "##grid row %x %u", grid->list.box->key_hash, item / grid->column_count).box;
+        row->flags &= ~(ui_Flags)(ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE);
+        ui_Axis axis = grid->axis;
+        row->style = (ui_Style){ .child_gap = (f32)BASE_UI__GRID_GAP };
+        row->style.padding[ui_side_start(axis)] = (f32)BASE_UI__GRID_GAP;
+        ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+        row->style.padding[ui_side_start(cross_axis)] = row->style.padding[ui_side_end(cross_axis)] = (f32)BASE_UI__GRID_PADDING;
+        f32 cell_length = axis == ui_X ? grid->cell_width : grid->cell_height;
+        row->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = cell_length + (f32)BASE_UI__GRID_GAP };
+        grid->row = row;
+    }
+
+    va_list arguments;
+    va_start(arguments, format);
+    char name[256] = {0};
+    (void)small_vsnprintf(name, sizeof name, format, arguments);
+    va_end(arguments);
+    Base_UI_Grid_Cell cell = {0};
+    UI_PARENT(ui, grid->row) cell.box = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_CLIP_TO_PARENT, "%s###grid cell %x %u", name, grid->list.box->key_hash, item);
+    bool is_selected = grid->items_are_selected[item];
+    Platform *platform = ui->user_data;
+    bool is_for_finger = platform->frame.main_pointer_is_finger;
+    bool takes_input = grid->list.is_focused || is_for_finger;
+    bool selection_is_active = takes_input && platform->frame.window_is_focused;
+    const u32 *colors = base_ui_theme->colors;
+    cell.box->user_data = (u64)item << 8;
+    cell.box->takes_long_press = true;
+    cell.box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = grid->cell_width };
+    cell.box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = grid->cell_height };
+    cell.box->style = (ui_Style){
+        .padding = { [ui_Side_LEFT] = (f32)BASE_UI__GRID_CELL_PADDING, [ui_Side_TOP] = (f32)BASE_UI__GRID_CELL_PADDING, [ui_Side_RIGHT] = (f32)BASE_UI__GRID_CELL_PADDING, [ui_Side_BOTTOM] = (f32)BASE_UI__GRID_CELL_PADDING },
+        .bg_color = colors[selection_is_active ? Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE : Base_UI_Color_LIST_SELECTION_FLAT],
+        .border_radius = (f32)BASE_UI__GRID_CELL_PADDING,
+    };
+    bool shows_selection = !is_for_finger || grid->selects_with_taps;
+    bool is_highlighted = is_selected && shows_selection;
+    if (is_highlighted) cell.box->flags |= ui_Flag_DRAW_BACKGROUND;
+
+    u32 text_color = is_highlighted && selection_is_active ? colors[Base_UI_Color_SELECTION_TEXT] : colors[Base_UI_Color_TEXT];
+    cell.text_color = text_color;
+    cell.text_color_secondary = is_highlighted ? text_color : colors[Base_UI_Color_TEXT_SECONDARY];
+    UI_PARENT(ui, cell.box) {
+        cell.content = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_CLIP_TO_PARENT, 0);
+        cell.content->size[ui_X] = cell.content->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        cell.content->style.fg_color = text_color;
+
+        bool shows_check_circle = is_for_finger && grid->selects_with_taps;
+        if (shows_check_circle) {
+            enum { CIRCLE_SIZE = 24, CIRCLE_INSET = 6, CHECK_MARK_SIZE = 14 };
+            ui_Style circle_style = {
+                .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
+                .bg_color = is_selected ? colors[Base_UI_Color_LIST_SELECTION_FLAT_ACTIVE] : 0x00000060u,
+                .border_color = 0xffffffffu,
+                .border_width = 1.5f,
+                .border_radius = 0.5f * (f32)CIRCLE_SIZE,
+            };
+            ui_Box *circle = ui_push_styled(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, &circle_style, 0);
+            circle->size[ui_X] = circle->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)CIRCLE_SIZE };
+            circle->float_offset_from_parent_top_left[ui_X] = (f32)(BASE_UI__GRID_CELL_PADDING + CIRCLE_INSET);
+            circle->float_offset_from_parent_top_left[ui_Y] = (f32)(BASE_UI__GRID_CELL_PADDING - CIRCLE_INSET - CIRCLE_SIZE) + grid->picture_height;
+            if (is_selected) UI_PARENT(ui, circle) base_ui_icon(ui, base_ui_icons.check_mark, 0, (f32)CHECK_MARK_SIZE, (f32)CHECK_MARK_SIZE, false)->style.fg_color = 0xffffffffu;
+        }
+    }
+    return cell;
+}
+
+static ui_Box *base_ui_grid_cell_labels(ui_State *ui, Base_UI_Grid *grid, Base_UI_Grid_Cell cell, const char *second_line) {
+    ui_Box *picture = 0;
+    UI_PARENT(ui, cell.content) {
+        picture = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_CLIP_TO_PARENT, 0);
+        picture->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        picture->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = grid->picture_height };
+        picture->style.child_alignment[ui_X] = picture->style.child_alignment[ui_Y] = ui_Align_CENTER;
+
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        ui_Style name_style = { .font_size = metrics->font_size, .padding = META(partial) { [ui_Side_TOP] = (f32)BASE_UI__GRID_LABEL_GAP }, .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER }, .fg_color = cell.text_color };
+        ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &name_style, "%s###", cell.box->display_string)->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        if (grid->has_second_line) {
+            ui_Style second_line_style = name_style;
+            second_line_style.font_size = metrics->small_font_size;
+            second_line_style.padding[ui_Side_TOP] = 0;
+            second_line_style.fg_color = cell.text_color_secondary;
+            ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &second_line_style, "%s###", second_line)->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        }
+    }
+    return picture;
 }
 
 static ui_Style base_ui__menu_row_style(ui_Axis axis) {
@@ -5677,6 +6336,46 @@ static ui_Style base_ui__menu_row_style(ui_Axis axis) {
     return style;
 }
 
+static void base_ui__menu_place_for_finger(ui_State *ui, ui_Box *menu_box, bool chooses_side) {
+    enum { DISTANCE_FROM_WINDOW_EDGE = 8, DISTANCE_FROM_ANCHOR = 6, FINGER_RADIUS = 22, ROOM_MIN = 220 };
+    const f32 *root_position = ui->root->rectangle.position;
+    f32 area_start = root_position[ui_Y] + (f32)DISTANCE_FROM_WINDOW_EDGE;
+    f32 area_end = root_position[ui_Y] + ui->window_size[ui_Y] - (f32)DISTANCE_FROM_WINDOW_EDGE;
+    f32 height = menu_box->content_size[ui_Y] + ui__padding_on_both_sides(menu_box->style, ui_Y);
+    Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
+    f32 room_above = 0;
+    f32 room_below = 0;
+    for (u32 attempt = 0; attempt < 2; attempt += 1) {
+        room_above = menu->anchor.position[ui_Y] - (f32)DISTANCE_FROM_ANCHOR - area_start;
+        room_below = area_end - (menu->anchor.position[ui_Y] + menu->anchor.size[ui_Y] + (f32)DISTANCE_FROM_ANCHOR);
+        bool anchor_leaves_no_room = MAX(room_above, room_below) < MIN(height, (f32)ROOM_MIN);
+        if (anchor_leaves_no_room && chooses_side) {
+            menu->anchor.position[ui_Y] = menu->finger_position_at_open[ui_Y] - (f32)FINGER_RADIUS;
+            menu->anchor.size[ui_Y] = 2.f * (f32)FINGER_RADIUS;
+        }
+    }
+    if (chooses_side) {
+        bool above_is_larger = room_above > room_below;
+        bool preferred_side_fits = height <= (menu->prefers_above_anchor ? room_above : room_below);
+        menu->is_above_anchor = preferred_side_fits ? menu->prefers_above_anchor : above_is_larger;
+    }
+    f32 room = MAX(menu->is_above_anchor ? room_above : room_below, 1.f);
+    menu_box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .max = room };
+    if (height > room + 0.5f) menu_box->flags |= ui_Flag_SCROLL_Y;
+
+    f32 width = menu_box->rectangle.size[ui_X];
+    f32 left = menu->button->flags & ui_Flag_FLOATING ? menu->finger_position_at_open[ui_X] - 0.5f * width : menu->anchor.position[ui_X];
+    f32 left_min = root_position[ui_X] + (f32)DISTANCE_FROM_WINDOW_EDGE;
+    f32 left_max = MAX(root_position[ui_X] + ui->window_size[ui_X] - (f32)DISTANCE_FROM_WINDOW_EDGE - width, left_min);
+    left = CLAMP(left, left_min, left_max);
+    f32 top_below = menu->anchor.position[ui_Y] + menu->anchor.size[ui_Y] + (f32)DISTANCE_FROM_ANCHOR;
+    f32 top_above = menu->anchor.position[ui_Y] - (f32)DISTANCE_FROM_ANCHOR - MIN(height, room);
+    f32 top = menu->is_above_anchor ? top_above : top_below;
+    menu_box->float_offset_from_parent_top_left[ui_X] = left - root_position[ui_X];
+    menu_box->float_offset_from_parent_top_left[ui_Y] = top - root_position[ui_Y];
+    menu_box->style.square_corners = 0;
+}
+
 static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32 item_count, ui_Axis axis, bool is_context_menu, bool opens_without_press, const char *format, va_list arguments) {
     assert(item_count > 0);
     bool is_pull_down = selected_item == 0;
@@ -5688,14 +6387,21 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
     ui_Box *parent = ui->current_parent;
     ui_Box *button = ui_pushv(ui, button_flags, &box_last_frame, format, arguments);
 
-    bool press_opens = !is_context_menu && !!(button->flags & ui_Flag_PRESSED_LEFT);
+    button->takes_long_press = !is_context_menu;
+    bool is_held_long = ui->long_pressed_box == button;
+    bool button_is_pressed = !!(button->flags & ui_Flag_PRESSED_LEFT) || is_held_long;
     Platform *platform = ui->user_data;
     bool disabled = !!(button->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     bool clicked = !!(button->flags & ui_Flag_CLICKED);
     button->flags &= ~(ui_Flags)ui_Flag_CLICKED;
 
     Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
-    bool menu_was_shown_last_frame = menu->button == button && menu->frame_id_of_last_draw + 1 == ui->frame_id;
+    bool menu_was_built_last_frame = menu->button == button && menu->frame_id_of_last_draw + 1 == ui->frame_id;
+    int draw_order_count = menu_was_built_last_frame || clicked ? ui->draw_order_count : 0;
+    bool button_was_shown_last_frame = false;
+    for (int i = 0; i < draw_order_count; i += 1) button_was_shown_last_frame = button_was_shown_last_frame || ui->draw_order[i] == button;
+    bool menu_has_anchor = button_was_shown_last_frame || menu->drops_from_click_source;
+    bool menu_was_shown_last_frame = menu_was_built_last_frame && menu_has_anchor;
     if (menu->button == button && !menu_was_shown_last_frame) menu->button = 0;
 
     ui_Style button_style = base_ui_theme->push_button_style;
@@ -5704,10 +6410,16 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
     button_style.child_gap = base_ui_theme->metrics.popup_button_gap;
     button_style.child_alignment[ui_X] = ui_Align_START;
 
+    bool menu_needs_anchor = clicked || menu_was_shown_last_frame;
+    bool button_is_hidden = !is_context_menu && !button_was_shown_last_frame && menu_needs_anchor;
+    ui_Rectangle button_rectangle = button->rectangle;
+    if (button_is_hidden) button_rectangle = clicked ? base_ui__click_source.rectangle : menu->source.rectangle;
+
     f32 button_content_start[ui_Axis_COUNT] = {0};
-    for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) button_content_start[a] = button->rectangle.position[a] + button_style.padding[ui_side_start(a)];
+    for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) button_content_start[a] = button_rectangle.position[a] + button_style.padding[ui_side_start(a)];
 
     bool is_open = menu_was_shown_last_frame;
+    bool press_opens = !is_context_menu && button_is_pressed;
     bool pressed = opens_without_press || press_opens;
     bool opens_with_mouse = !is_open && !disabled && pressed;
     bool opens_with_keyboard = !is_open && !disabled && clicked && !pressed;
@@ -5727,9 +6439,25 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
     ui_Style row_style = base_ui__menu_row_style(axis);
     if (opens_with_mouse || opens_with_keyboard) {
         menu->button = button;
+        menu->drops_from_click_source = button_is_hidden;
         menu->frame_id_of_open = ui->frame_id;
         menu->levels[0].highlighted_item = is_pull_down ? BASE_UI_INDEX_NONE : (i32)*selected_item;
         menu->levels[0].highlights_first_selectable = false;
+        menu->is_for_finger = !ui->hover_is_supported && axis == ui_Y;
+        menu->shows_long_pressed_name = is_context_menu && menu->is_for_finger && menu->frame_id_of_long_pressed_name == ui->frame_id;
+        if (menu->is_for_finger) {
+            menu->levels[0].highlighted_item = BASE_UI_INDEX_NONE;
+            menu->prefers_above_anchor = false;
+            menu->is_above_anchor = false;
+            for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu->finger_position_at_open[a] = ui_mouse_position(ui)[a];
+            ui_Box *owner = is_context_menu ? ui->right_pressed_box : 0;
+            menu->outlines_anchor = owner != 0;
+            menu->anchor = (ui_Rectangle){ .position = { menu->finger_position_at_open[ui_X], menu->finger_position_at_open[ui_Y] } };
+            if (owner != 0) {
+                menu->anchor = ui__rectangle_intersection(owner->rectangle, owner->clip_rectangle);
+                menu->anchor_radius = owner->style.border_radius;
+            }
+        }
         menu->hover_item = BASE_UI_INDEX_NONE;
         menu->is_tracking_opening_press = frame->mouse_down[App_Mouse_Button_LEFT];
         menu->mouse_was_down = frame->mouse_down[App_Mouse_Button_LEFT];
@@ -5739,10 +6467,10 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         if (is_context_menu) {
             for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu->menu_position[a] = ui_mouse_position(ui)[a];
         } else if (is_pull_down) {
-            menu->menu_position[axis] = button->rectangle.position[axis] + button->rectangle.size[axis];
-            menu->menu_position[cross_axis] = button->rectangle.position[cross_axis];
+            menu->menu_position[axis] = button_rectangle.position[axis] + button_rectangle.size[axis];
+            menu->menu_position[cross_axis] = button_rectangle.position[cross_axis];
         } else {
-            f32 estimated_row_size = button->rectangle.size[axis] - ui__padding_on_both_sides(button_style, axis) + ui__padding_on_both_sides(row_style, axis);
+            f32 estimated_row_size = button_rectangle.size[axis] - ui__padding_on_both_sides(button_style, axis) + ui__padding_on_both_sides(row_style, axis);
             menu->menu_position[axis] = button_content_start[axis] - menu_style.padding[ui_side_start(axis)] - (f32)*selected_item * estimated_row_size - row_style.padding[ui_side_start(axis)];
             menu->menu_position[cross_axis] = button_content_start[cross_axis] - menu_style.padding[ui_side_start(cross_axis)] - row_style.padding[ui_side_start(cross_axis)];
         }
@@ -5770,7 +6498,10 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         }
 
         ui_Box *first_row = menu_was_shown_last_frame ? menu->levels[0].menu_box->first_child : 0;
-        bool corrects_position = !is_pull_down && ui->frame_id == menu->frame_id_of_open + 1;
+        if (first_row != 0 && menu->shows_long_pressed_name) first_row = first_row->next_sibling;
+        bool is_first_frame_after_opening = ui->frame_id == menu->frame_id_of_open + 1;
+        bool corrects_position = !is_pull_down && is_first_frame_after_opening && !menu->is_for_finger;
+        bool reveals_selected_row = !is_pull_down && is_first_frame_after_opening && menu->is_for_finger;
         i32 row_under_mouse = BASE_UI_INDEX_NONE;
         i32 row_index = 0;
         int row_number = 0;
@@ -5783,6 +6514,10 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
                 if (corrects_position && row_index == (i32)*selected_item) menu->menu_position[a] += button_content_start[a] - (row->rectangle.position[a] + row_style.padding[ui_side_start(a)]);
             }
             if (contains_mouse) row_under_mouse = row_index;
+            if (reveals_selected_row && row_index == (i32)*selected_item) {
+                ui_Box *menu_box = menu->levels[0].menu_box;
+                menu_box->scroll_offset[ui_Y] = row->rectangle.position[ui_Y] - menu_box->rectangle.position[ui_Y] - 0.5f * menu_box->rectangle.size[ui_Y];
+            }
             row_index += 1;
         }
         assert(row_number < UI_MAX_BOX_SLOTS);
@@ -5796,13 +6531,17 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             f32 window_cross_end = window_cross_start + ui->window_size[cross_axis];
             menu->menu_position[cross_axis] = MAX(MIN(menu->menu_position[cross_axis], window_cross_end - menu_cross_size), window_cross_start);
         }
+        f32 position_above_button = button_rectangle.position[axis] - menu_size;
+        bool overflows_below = button_rectangle.position[axis] + button_rectangle.size[axis] + menu_size > window_end;
+        bool opens_above_button = is_pull_down && !is_context_menu && overflows_below && position_above_button >= window_start;
+        if (opens_above_button) menu->menu_position[axis] = position_above_button;
         f32 average_item_size = (menu_size - ui__padding_on_both_sides(menu_style, axis)) / (f32)item_count;
         f32 mouse = ui_mouse_position(ui)[axis];
         f32 mouse_cross = ui_mouse_position(ui)[cross_axis];
         bool mouse_is_across_menu = menu->menu_position[cross_axis] <= mouse_cross && mouse_cross < menu->menu_position[cross_axis] + menu_cross_size;
         bool has_scroll_arrow[2] = {
-            menu_was_shown_last_frame && menu->menu_position[axis] < window_start,
-            menu_was_shown_last_frame && menu->menu_position[axis] + menu_size > window_end,
+            menu_was_shown_last_frame && !menu->is_for_finger && menu->menu_position[axis] < window_start,
+            menu_was_shown_last_frame && !menu->is_for_finger && menu->menu_position[axis] + menu_size > window_end,
         };
         f32 first_row_start = menu->menu_position[axis] + menu_style.padding[ui_side_start(axis)];
         f32 scroll_arrow_size = MAX(average_item_size, 1.f);
@@ -5842,7 +6581,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             ui_Box *submenu_box = menu->levels[level].menu_box;
             if (base_ui__box_contains_point(submenu_box, ui_mouse_position(ui))) {
                 mouse_level = (i32)level;
-                i32 index = 0;
+                i32 index = menu->is_for_finger ? -1 : 0;
                 int submenu_row_number = 0;
                 for (ui_Box *row = submenu_box->first_child; row != 0 && submenu_row_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
                     submenu_row_number += 1;
@@ -5852,6 +6591,10 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
                 assert(submenu_row_number < UI_MAX_BOX_SLOTS);
             }
         }
+        bool mouse_is_outside_menu_for_finger = menu->is_for_finger && mouse_level != (i32)open_depth;
+        if (mouse_is_outside_menu_for_finger) mouse_level = BASE_UI_INDEX_NONE;
+        if (menu->is_for_finger && !mouse_is_in_root_menu) row_under_mouse_at_level[0] = BASE_UI_INDEX_NONE;
+        bool title_is_under_finger = menu->is_for_finger && mouse_level > 0 && base_ui__box_contains_point(menu->levels[mouse_level].menu_box->first_child, ui_mouse_position(ui));
         i32 selectable_row_under_mouse = BASE_UI_INDEX_NONE;
         bool row_under_mouse_opens_submenu = false;
         if (mouse_level >= 0) {
@@ -5902,7 +6645,8 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         if (may_rest_on_another_row && !mouse_has_rested) ui_request_frame(ui, (f64)(base_ui__submenu_seconds_resting_before_leaving - menu->seconds_since_mouse_moved));
         bool rests_on_another_row = may_rest_on_another_row && mouse_has_rested;
         bool mouse_highlights = mouse_moved && !heads_to_open_submenu;
-        bool updates_highlight = mouse_highlights || rests_on_another_row;
+        bool finger_lands = menu->is_for_finger && frame->mouse_clicked[App_Mouse_Button_LEFT];
+        bool updates_highlight = mouse_highlights || rests_on_another_row || finger_lands;
         if (updates_highlight) {
             if (mouse_level >= 0) {
                 Base_UI_Menu_Level *rows = &menu->levels[mouse_level];
@@ -5927,7 +6671,7 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         bool mouse_level_has_open_child = mouse_level < (i32)open_depth;
         bool hovered_row_is_parent_of_open_child = mouse_level_has_open_child && menu->levels[mouse_level + 1].parent_item == (u32)selectable_row_under_mouse;
         bool hovered_submenu_row_is_closed = row_under_mouse_opens_submenu && !hovered_row_is_parent_of_open_child;
-        bool hovers_closed_submenu_row = hovered_submenu_row_is_closed && menu->levels[mouse_level].highlighted_item == selectable_row_under_mouse;
+        bool hovers_closed_submenu_row = hovered_submenu_row_is_closed && !menu->is_for_finger && menu->levels[mouse_level].highlighted_item == selectable_row_under_mouse;
         if (hovers_closed_submenu_row) {
             bool hover_is_new = menu->hover_level != mouse_level || menu->hover_item != selectable_row_under_mouse;
             if (hover_is_new) {
@@ -5993,20 +6737,31 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         menu->mouse_was_down = mouse_is_down;
         bool mouse_requests_submenu = false;
         if (mouse_went_down) {
-            menu->is_tracking_opening_press = false;
             bool press_is_on_root_level_outside_menu_box = mouse_level == 0 && row_under_mouse < 0;
             press_is_on_root_level_outside_menu_box = press_is_on_root_level_outside_menu_box && !mouse_is_on_a_scroll_arrow;
             press_is_on_root_level_outside_menu_box = press_is_on_root_level_outside_menu_box && !mouse_is_in_root_menu;
             bool press_is_outside_menus = mouse_level < 0 || press_is_on_root_level_outside_menu_box;
             if (press_is_outside_menus) should_close = true;
-            mouse_requests_submenu = row_under_mouse_opens_submenu;
+            mouse_requests_submenu = row_under_mouse_opens_submenu && !menu->is_for_finger;
+            menu->is_tracking_opening_press = mouse_requests_submenu;
         }
         if (mouse_went_up) {
-            f32 drag_threshold = 3.f;
+            f32 drag_threshold = menu->is_for_finger ? (f32)UI_FINGER_MOVES_AFTER : 3.f;
             bool moved_since_press = false;
             for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) moved_since_press = moved_since_press || fabsf(ui_mouse_position(ui)[a] - ui->mouse_position_at_press[a]) > drag_threshold;
             bool later_press_selects = !menu->is_tracking_opening_press && selectable_row_under_mouse >= 0;
             bool release_acts = moved_since_press || later_press_selects;
+            if (menu->is_for_finger) {
+                bool finger_acts = moved_since_press || !menu->is_tracking_opening_press;
+                finger_acts = finger_acts && !ui->finger_scrolled_since_landing;
+                release_acts = finger_acts && selectable_row_under_mouse >= 0;
+                deepest->highlighted_item = BASE_UI_INDEX_NONE;
+                bool goes_back = finger_acts && title_is_under_finger;
+                if (goes_back) {
+                    open_depth -= 1;
+                    menu->levels[open_depth].highlighted_item = BASE_UI_INDEX_NONE;
+                }
+            }
             if (release_acts && row_under_mouse_opens_submenu) mouse_requests_submenu = true;
             if (release_acts && !row_under_mouse_opens_submenu) {
                 item_to_select = selectable_row_under_mouse;
@@ -6020,6 +6775,28 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             menu->submenu_request_item = selectable_row_under_mouse;
             menu->submenu_request_is_from_keyboard = false;
             menu->frame_id_of_submenu_request = ui->frame_id;
+        }
+
+        if (ui->finger_scrolls && menu->is_for_finger) deepest->highlighted_item = BASE_UI_INDEX_NONE;
+        menu->finger_presses_title = title_is_under_finger && mouse_is_down && !ui->finger_scrolls;
+        bool finger_slides = menu->is_for_finger && mouse_is_down && menu->is_tracking_opening_press;
+        ui_Box *box_under_slide = finger_slides ? menu->levels[open_depth].menu_box : 0;
+        f32 slide_distance = fabsf(ui_mouse_position(ui)[ui_Y] - menu->finger_position_at_open[ui_Y]);
+        bool slide_may_scroll = box_under_slide != 0 && !opens_with_mouse && slide_distance > (f32)UI_FINGER_MOVES_AFTER;
+        if (slide_may_scroll) {
+            enum { EDGE = 32 };
+            f32 box_start = box_under_slide->rectangle.position[ui_Y];
+            f32 box_end = box_start + box_under_slide->rectangle.size[ui_Y];
+            f32 finger = ui_mouse_position(ui)[ui_Y];
+            f32 depth_before = CLAMP(box_start + (f32)EDGE - finger, 0, (f32)EDGE);
+            f32 depth_after = CLAMP(finger - (box_end - (f32)EDGE), 0, (f32)EDGE);
+            static const f32 speed_per_point = 12.f;
+            f32 scroll = (depth_after - depth_before) * speed_per_point * frame->seconds_since_last_frame;
+            bool slide_scrolls = (box_under_slide->flags & ui_Flag_SCROLL_Y) && fabsf(scroll) > 0;
+            if (slide_scrolls) {
+                box_under_slide->scroll_offset[ui_Y] += scroll;
+                ui_request_frame(ui, 0);
+            }
         }
 
         bool selects_in_submenu = item_to_select >= 0 && level_to_select > 0;
@@ -6041,11 +6818,24 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             menu->button = 0;
             open_depth = 0;
             is_open = false;
+            if (!menu->drops_from_click_source) base_ui__click_source_set(ui, button);
         }
         menu->open_depth = open_depth;
 
         if (is_open) {
             menu->frame_id_of_last_draw = ui->frame_id;
+            if (opens_with_mouse || opens_with_keyboard) {
+                if (!menu->drops_from_click_source) base_ui__click_source_set(ui, button);
+                ui_Box *owner = is_context_menu ? ui->right_pressed_box : 0;
+                bool grows_from_owner = owner != 0 && menu->is_for_finger;
+                if (grows_from_owner) base_ui__click_source_set(ui, owner);
+                bool grows_from_point = is_context_menu && !grows_from_owner;
+                if (grows_from_point) {
+                    base_ui__click_source.box = 0;
+                    base_ui__click_source.rectangle = (ui_Rectangle){ .position = { ui_mouse_position(ui)[ui_X], ui_mouse_position(ui)[ui_Y] } };
+                }
+                menu->source = base_ui__click_source;
+            }
             f32 root_position[ui_Axis_COUNT] = { ui->root->rectangle.position[ui_X], ui->root->rectangle.position[ui_Y] };
             ui_set_parent(ui, ui->root);
 
@@ -6053,16 +6843,47 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
             input_blocker->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = ui->window_size[ui_X] };
             input_blocker->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = ui->window_size[ui_Y] };
 
+            bool outlines_owner = is_context_menu && menu->is_for_finger && menu->outlines_anchor;
+            if (outlines_owner) {
+                ui_Style outline_style = { .border_color = base_ui_theme->colors[Base_UI_Color_FOCUS_RING], .border_width = base_ui_theme->metrics.focus_ring_width, .border_radius = menu->anchor_radius };
+                ui_Box *outline = ui_push_styled(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BORDER | ui_Flag_IGNORES_MOUSE, &outline_style, 0);
+                for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) {
+                    outline->float_offset_from_parent_top_left[a] = menu->anchor.position[a] - root_position[a];
+                    outline->size[a] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = menu->anchor.size[a] };
+                }
+            }
+
             ui_Box *menu_box = ui_push_styled(ui, (ui_Flags)axis | ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW, &menu_style, "##base ui pop-up menu");
             menu_box->user_data = (u64)Base_UI_Material_Part_MENU << 48;
+            if (is_pull_down && axis == ui_Y) menu_box->flags |= ui_Flag_KEEP_INSIDE_ROOT_X_WHEN_FLOATING;
             for (ui_Axis a = 0; a < ui_Axis_COUNT; a += 1) menu_box->float_offset_from_parent_top_left[a] = menu->menu_position[a] - root_position[a];
             bool opens_this_frame = ui->frame_id == menu->frame_id_of_open;
-            bool position_is_known_when_opening = is_pull_down;
+            if (opens_above_button) menu_box->style.square_corners = ui_Corner_Flag_BOTTOM_LEFT | ui_Corner_Flag_BOTTOM_RIGHT;
+            f32 window_middle = window_start + 0.5f * ui->window_size[axis];
+            bool may_open_above = !is_context_menu && button_rectangle.position[axis] > window_middle;
+            bool position_is_known_when_opening = is_pull_down && !may_open_above;
             if (opens_this_frame && !position_is_known_when_opening) menu_box->style.transparency = 1.f;
-            f32 button_cross_end = button->rectangle.position[cross_axis] + button->rectangle.size[cross_axis];
+            f32 button_cross_end = button_rectangle.position[cross_axis] + button_rectangle.size[cross_axis];
             f32 min_cross_size = is_context_menu ? 0 : MAX(button_cross_end - menu->menu_position[cross_axis], 0);
             menu_box->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = min_cross_size };
             menu->levels[0].menu_box = menu_box;
+            if (menu->is_for_finger) {
+                if (!is_context_menu) menu->anchor = button_rectangle;
+                base_ui__menu_place_for_finger(ui, menu_box, true);
+                bool is_hidden = opens_this_frame || open_depth > 0;
+                menu_box->style.transparency = is_hidden ? 1.f : 0;
+            }
+            if (!is_context_menu) menu->source.rectangle = button_rectangle;
+            base_ui__panel_add(menu_box, menu_box, menu->source, Base_UI_Panel_Kind_MENU);
+            if (menu->shows_long_pressed_name) {
+                const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+                ui_Style name_style = {
+                    .font_size = metrics->small_font_size,
+                    .padding = { [ui_Side_LEFT] = metrics->menu_row_padding_left + metrics->menu_check_column_width, [ui_Side_TOP] = metrics->menu_row_padding_vertical, [ui_Side_RIGHT] = metrics->menu_row_padding_right, [ui_Side_BOTTOM] = metrics->menu_row_padding_vertical },
+                    .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY],
+                };
+                UI_PARENT(ui, menu_box) (void)ui_push_styled(ui, ui_Flag_DRAW_TEXT, &name_style, "%s###base ui menu name", menu->long_pressed_name);
+            }
 
             f32 scroll_arrow_start[2] = { window_start, window_end - scroll_arrow_size };
             f32 scroll_arrow_turns[2][ui_Axis_COUNT] = { { -0.25f, 0 }, { 0.25f, 0.5f } };
@@ -6118,40 +6939,277 @@ static Base_UI_Popup base_ui__popup_beginv(ui_State *ui, u32 *selected_item, u32
         .chosen_item = chosen_item,
         .item_count = is_open ? item_count : 0,
         .axis = axis,
+        .item_to_check = is_pull_down || !menu->is_for_finger ? BASE_UI_INDEX_NONE : (i32)*selected_item,
         .next_row = is_context_menu ? 0 : -1,
         .parent_after_rows = parent,
-        .button_content_parent = button,
     };
     return popup;
 }
 
-static Base_UI_Popup base_ui_combo_box_begin(ui_State *ui, u32 item_count, ui_Axis axis, const char *format, ...) {
+static void base_ui_combo_box_begin(ui_State *ui, Base_UI_Combo_Box *combo_box, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
-    Base_UI_Popup popup = base_ui__popup_beginv(ui, 0, item_count, axis, false, false, format, arguments);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
     va_end(arguments);
 
-    ui_Box *button = popup.button;
-    f32 border = button->style.border_width;
-    button->style.padding[ui_Side_LEFT] = button->style.padding[ui_Side_TOP] = button->style.padding[ui_Side_BOTTOM] = border;
-    button->style.padding[ui_Side_RIGHT] = base_ui_theme->metrics.combo_box_button_padding_right;
-    button->style.child_gap = 0;
+    Base_UI_Text_Field *field = &combo_box->field;
+    field->buffer[field->count] = 0;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    const u32 *colors = base_ui_theme->colors;
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    bool list_was_shown = combo_box->list_is_shown;
+    bool list_is_pressed = list_was_shown && ui->pressed_box != 0 && base_ui__box_is_inside(ui->pressed_box, combo_box->list_frame);
+    field->press_keeps_focus = list_is_pressed;
 
-    ui_Box *previous_parent = ui_set_parent(ui, button);
-    ui_Box *field = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
-    field->size[ui_X] = field->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    field->style.bg_color = base_ui_theme->colors[Base_UI_Color_COMBO_BOX_FIELD];
-    field->style.padding[ui_Side_LEFT] = base_ui_theme->metrics.combo_box_field_padding_left;
-    field->style.child_gap = base_ui_theme->metrics.combo_box_field_gap;
-    field->style.child_alignment[ui_Y] = ui_Align_CENTER;
-    ui_Box *divider = ui_push(ui, ui_Flag_DRAW_BACKGROUND, 0);
-    divider->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
-    divider->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    divider->style.bg_color = base_ui_theme->colors[Base_UI_Color_COMBO_BOX_DIVIDER];
-    ui_set_parent(ui, previous_parent);
+    Base_UI_Text_Field_Result result = {0};
+    ui_Box *popover_content = 0;
+    bool arrow_is_pressed = false;
+    if (is_for_finger) {
+        ui_Style text_style = { .font_size = metrics->font_size, .fg_color = colors[Base_UI_Color_TEXT] };
+        ui_Text_Measurement line = base_ui_measure_text(ui, "Mg", text_style, 0);
+        f32 padding_vertical = metrics->text_field_padding_vertical;
+        f32 padding_horizontal = metrics->text_field_padding_horizontal;
+        ui_Style box_style = {
+            .child_gap = metrics->toolbar_gap,
+            .padding = { [ui_Side_LEFT] = 1.f + padding_horizontal, [ui_Side_TOP] = 1.f + padding_vertical, [ui_Side_RIGHT] = 1.f + padding_horizontal, [ui_Side_BOTTOM] = 1.f + padding_vertical },
+            .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+            .bg_color = colors[Base_UI_Color_COMBO_BOX_FIELD],
+            .fg_color = text_style.fg_color,
+            .border_color = colors[Base_UI_Color_CONTROL_BORDER],
+            .border_width = 1.f,
+        };
+        ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_style, "%s", key);
+        box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        box->baseline_from_top = box_style.padding[ui_Side_TOP] + line.ascent;
+        combo_box->box = box;
+        UI_PARENT(ui, box) {
+            bool shows_placeholder = field->count == 0 && field->placeholder != 0;
+            if (shows_placeholder) text_style.fg_color = colors[Base_UI_Color_TEXT_DISABLED];
+            ui_Box *text = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &text_style, "%s###", shows_placeholder ? field->placeholder : field->buffer);
+            text->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            text->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = line.size[ui_Y] };
+            f32 arrow_size = metrics->menu_submenu_arrow_size;
+            base_ui_icon(ui, base_ui_icons.triangle, 0.5f, arrow_size, arrow_size, false)->style.fg_color = colors[Base_UI_Color_TEXT_SECONDARY];
+        }
 
-    popup.button_content_parent = field;
-    return popup;
+        enum { PANEL_WIDTH = 480, PANEL_HEIGHT_BESIDE_FIELD = 400 };
+        Base_UI_Popover popover = base_ui_popover(ui, box, &combo_box->is_open, (f32)PANEL_WIDTH, combo_box->title);
+        if (popover.is_shown) {
+            popover.frame->size[ui_Y] = popover.is_at_window_bottom ? (ui_Size){ .kind = ui_Size_Kind_GROW } : (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)PANEL_HEIGHT_BESIDE_FIELD };
+            popover_content = popover.content;
+            popover_content->flags &= ~(ui_Flags)ui_Flag_SCROLL_Y;
+            field->flags &= ~(Base_UI_Text_Field_Flags)Base_UI_Text_Field_Flag_COMBO_BOX;
+            if (!list_was_shown) field->takes_focus = true;
+            UI_PARENT(ui, popover_content) result = base_ui_text_field(ui, field, "##combo box panel field %x", box->key_hash);
+        }
+    } else {
+        arrow_is_pressed = ui->pressed_box != 0 && ui->pressed_box == combo_box->arrow;
+        if (arrow_is_pressed) field->press_keeps_focus = field->takes_focus = true;
+        field->flags |= Base_UI_Text_Field_Flag_COMBO_BOX;
+        result = base_ui_text_field(ui, field, "%s", key);
+        combo_box->box = result.box;
+        UI_PARENT(ui, result.box) {
+            ui_Box *row = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE, 0);
+            row->size[ui_X] = row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) row->style.padding[side] = 1.f;
+            UI_PARENT(ui, row) {
+                ui_spacer(ui)->flags |= ui_Flag_IGNORES_MOUSE;
+                ui_Box *divider = ui_push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_IGNORES_MOUSE, 0);
+                divider->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
+                divider->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                divider->style.bg_color = colors[Base_UI_Color_COMBO_BOX_DIVIDER];
+                ui_Box *arrow = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##combo box arrow %x", result.box->key_hash);
+                arrow->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->combo_box_arrow_width };
+                arrow->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                arrow->style.child_alignment[ui_X] = arrow->style.child_alignment[ui_Y] = ui_Align_CENTER;
+                combo_box->arrow = arrow;
+                bool is_lit = !!(arrow->flags & (ui_Flag_HOVERED | ui_Flag_HELD_OVER)) || list_was_shown;
+                UI_PARENT(ui, arrow) base_ui_icon(ui, base_ui_icons.triangle, 0.5f, metrics->column_header_sort_arrow_width, metrics->column_header_sort_arrow_height, false)->style.fg_color = colors[is_lit ? Base_UI_Color_TEXT : Base_UI_Color_TEXT_SECONDARY];
+            }
+        }
+    }
+    combo_box->changed = result.changed;
+    combo_box->submitted = result.submitted;
+    combo_box->is_focused = result.is_focused;
+
+    const Base_UI_Combo_Box_Keys *keys = &base_ui__combo_box_keys;
+    bool has_keys = list_was_shown && keys->owner_key_hash == combo_box->box->key_hash;
+    i32 step = has_keys ? keys->step : 0;
+    bool confirms = has_keys && keys->confirms;
+    if (list_was_shown && !is_for_finger) {
+        ui_Rectangle visible = ui__rectangle_intersection(combo_box->box->rectangle, combo_box->box->clip_rectangle);
+        bool is_visible = visible.size[ui_X] > 0 && visible.size[ui_Y] > 0;
+        bool stays_open = result.is_focused && is_visible && !field->context_menu_is_open && !arrow_is_pressed;
+        if (!stays_open) combo_box->is_open = false;
+    }
+    bool closes = has_keys && keys->closes;
+    if (closes || result.submitted) combo_box->is_open = false;
+    combo_box->highlight_is_chosen = confirms && combo_box->highlighted_row >= 0;
+    if (confirms && !combo_box->highlight_is_chosen) {
+        combo_box->submitted = true;
+        combo_box->is_open = false;
+    }
+
+    bool opens_with_down = false;
+    u32 input_event_count = frame->input_event_count;
+    for (u32 i = 0; !list_was_shown && result.is_focused && i < input_event_count; i += 1) opens_with_down = opens_with_down || frame->input_events[i].key == App_Key_DOWN;
+    bool opens_with_arrow = arrow_is_pressed && !list_was_shown;
+    if (opens_with_down || opens_with_arrow || result.changed) combo_box->is_open = true;
+
+    combo_box->list_is_shown = combo_box->is_open || popover_content != 0;
+    bool opens = combo_box->is_open && !list_was_shown;
+    if (opens || result.changed) {
+        combo_box->list_is_filtered = result.changed;
+        combo_box->highlights_value = !result.changed;
+        combo_box->highlighted_row = BASE_UI_INDEX_NONE;
+    } else combo_box->highlights_value = false;
+    combo_box->highlight_is_revealed = step != 0;
+    if (step != 0) combo_box->highlighted_row = CLAMP(combo_box->highlighted_row + step, BASE_UI_INDEX_NONE, (i32)combo_box->row_count - 1);
+    combo_box->row_count = 0;
+
+    if (combo_box->list_is_shown) {
+        combo_box->list_layer = 0;
+        ui_Box *list_parent = popover_content;
+        if (!is_for_finger) {
+            enum { ROWS_IN_VIEW_MAX = 10, DISTANCE_FROM_FIELD = 1, DISTANCE_FROM_WINDOW_EDGE = 4 };
+            ui_Style line_style = { .font_size = metrics->font_size };
+            ui_Text_Measurement line = base_ui_measure_text(ui, "Mg", line_style, 0);
+            f32 height_max = (f32)ROWS_IN_VIEW_MAX * (line.size[ui_Y] + 2.f * metrics->list_row_padding_vertical) + 2.f * metrics->menu_padding_vertical;
+            const ui_Rectangle *field_rectangle = &combo_box->box->rectangle;
+            f32 field_top = field_rectangle->position[ui_Y] - ui->root->rectangle.position[ui_Y];
+            bool has_title_bar = base_ui__title_bar.bar != 0 && base_ui__title_bar.bar->frame_id == ui->frame_id;
+            f32 area_top = (has_title_bar ? metrics->title_bar_height : 0) + (f32)DISTANCE_FROM_WINDOW_EDGE;
+            f32 room_above = field_top - (f32)DISTANCE_FROM_FIELD - area_top;
+            f32 list_top = field_top + field_rectangle->size[ui_Y] + (f32)DISTANCE_FROM_FIELD;
+            f32 room_below = ui->window_size[ui_Y] - list_top - (f32)DISTANCE_FROM_WINDOW_EDGE;
+            if (opens) combo_box->list_is_above = room_below < height_max && room_above > room_below;
+            f32 room = combo_box->list_is_above ? room_above : room_below;
+            ui_Box *layer = 0;
+            UI_PARENT(ui, ui->root) layer = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE, "##combo box layer %x", combo_box->box->key_hash);
+            layer->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = field_rectangle->size[ui_X] };
+            f32 layer_height = CLAMP(height_max, 0, MAX(room, 0));
+            layer->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = layer_height };
+            layer->style.child_alignment[ui_Y] = combo_box->list_is_above ? ui_Align_END : ui_Align_START;
+            layer->float_offset_from_parent_top_left[ui_X] = field_rectangle->position[ui_X] - ui->root->rectangle.position[ui_X];
+            layer->float_offset_from_parent_top_left[ui_Y] = combo_box->list_is_above ? field_top - (f32)DISTANCE_FROM_FIELD - layer_height : list_top;
+            combo_box->list_layer = layer;
+
+            ui_Style list_style = {
+                .padding = { [ui_Side_LEFT] = 1.f, [ui_Side_TOP] = metrics->menu_padding_vertical, [ui_Side_RIGHT] = 1.f, [ui_Side_BOTTOM] = metrics->menu_padding_vertical },
+                .bg_color = colors[Base_UI_Color_MENU],
+                .border_color = colors[Base_UI_Color_MENU_BORDER],
+                .shadow_color = colors[Base_UI_Color_MENU_SHADOW],
+                .border_width = 1.f,
+                .border_radius = metrics->menu_radius,
+                .shadow_offset = { [ui_X] = 0, [ui_Y] = metrics->menu_shadow_offset },
+                .shadow_blur_radius = metrics->menu_shadow_blur,
+            };
+            UI_PARENT(ui, layer) list_parent = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &list_style, "##combo box list %x", combo_box->box->key_hash);
+            list_parent->user_data = (u64)Base_UI_Material_Part_MENU << 48;
+            ui_Box *field_box = combo_box->box;
+            Base_UI_Click_Source source = { .box = field_box, .key_hash = field_box->key_hash, .rectangle = field_box->rectangle, .radius = field_box->style.border_radius };
+            base_ui__panel_add(layer, list_parent, source, Base_UI_Panel_Kind_MENU);
+            list_parent->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        }
+        Base_UI_Scroll_View view = {0};
+        UI_PARENT(ui, list_parent) view = base_ui_scroll_view(ui, ui_Flag_SCROLL_Y, "##combo box rows %x", combo_box->box->key_hash);
+        view.frame->flags &= ~(ui_Flags)(ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER);
+        combo_box->list_frame = is_for_finger ? view.frame : list_parent;
+        combo_box->rows = view.content;
+        if (is_for_finger) {
+            static const f32 list_height_min = 120.f;
+            view.frame->size[ui_Y].min = list_height_min;
+        }
+        if (opens || result.changed) {
+            view.content->scroll_offset[ui_Y] = 0;
+            ui_request_frame(ui, 0);
+        }
+    }
+}
+
+static void base_ui_combo_box_end(ui_State *ui, Base_UI_Combo_Box *combo_box) {
+    bool closes = combo_box->list_is_shown && !combo_box->is_open;
+    if (closes) ui_request_frame(ui, 0);
+    bool list_is_empty = combo_box->row_count == 0;
+    bool hides_empty_list = combo_box->list_is_shown && list_is_empty && combo_box->list_layer != 0;
+    if (hides_empty_list) combo_box->list_layer->shown_from = UI_NEVER;
+    bool takes_keys = combo_box->list_is_shown && !list_is_empty;
+    if (takes_keys) {
+        base_ui__combo_box_keys.owner_key_hash = combo_box->box->key_hash;
+        base_ui__combo_box_keys.frame_id_of_list = ui->frame_id;
+    }
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) combo_box->mouse_position_before[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
+}
+
+static bool base_ui_combo_box_matches(const Base_UI_Combo_Box *combo_box, const char *value) {
+    return !combo_box->list_is_filtered || base_ui_text_field_matches(&combo_box->field, value);
+}
+
+static Base_UI_Combo_Box_Row base_ui_combo_box_row(ui_State *ui, Base_UI_Combo_Box *combo_box, const char *value) {
+    assert(combo_box->list_is_shown);
+    i32 row_index = (i32)combo_box->row_count;
+    combo_box->row_count += 1;
+    Base_UI_Combo_Box_Row row = { .value = value };
+    UI_PARENT(ui, combo_box->rows) row.box = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, "##combo box row %x %d", combo_box->box->key_hash, row_index);
+
+    Base_UI_Text_Field *field = &combo_box->field;
+    if (combo_box->highlights_value) {
+        u32 value_count = (u32)cstring_length(value);
+        bool is_value = value_count == field->count && memcmp(value, field->buffer, value_count) == 0;
+        if (is_value) {
+            combo_box->highlighted_row = row_index;
+            combo_box->highlight_is_revealed = true;
+        }
+    }
+    bool mouse_moved = false;
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) mouse_moved = mouse_moved || fabsf(ui->mouse_position_read_without_redraw_on_move[axis] - combo_box->mouse_position_before[axis]) > 0;
+    bool mouse_highlights = mouse_moved && ui->hover_is_supported && (row.box->flags & ui_Flag_HOVERED);
+    bool is_held = !!(row.box->flags & ui_Flag_HELD_OVER);
+    if (mouse_highlights) combo_box->highlighted_row = row_index;
+    row.is_highlighted = is_held || combo_box->highlighted_row == row_index;
+    if (row.is_highlighted && combo_box->highlight_is_revealed) ui_reveal(ui, row.box);
+
+    const u32 *colors = base_ui_theme->colors;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    row.box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    row.box->style = (ui_Style){
+        .font_size = metrics->font_size,
+        .child_gap = metrics->list_row_gap,
+        .padding = { [ui_Side_LEFT] = metrics->text_field_padding_horizontal, [ui_Side_TOP] = metrics->list_row_padding_vertical, [ui_Side_RIGHT] = metrics->text_field_padding_horizontal, [ui_Side_BOTTOM] = metrics->list_row_padding_vertical },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+        .bg_color = colors[Base_UI_Color_MENU_HIGHLIGHT],
+        .fg_color = colors[row.is_highlighted ? Base_UI_Color_SELECTION_TEXT : Base_UI_Color_TEXT],
+    };
+    if (row.is_highlighted) row.box->flags |= ui_Flag_DRAW_BACKGROUND;
+
+    bool is_chosen_with_key = combo_box->highlight_is_chosen && combo_box->highlighted_row == row_index;
+    row.is_chosen = is_chosen_with_key || !!(row.box->flags & ui_Flag_CLICKED);
+    if (row.is_chosen) {
+        text_input_State all_selected = { .head = field->count };
+        text_input_Span span = { .data = field->buffer, .count = field->count };
+        text_input_Text text = { .spans = &span, .span_count = 1, .total_count = field->count, .capacity = field->capacity - 1, .flags = field->text_input_flags };
+        text_input_Command insert = { .kind = text_input_Command_Kind_INSERT, .insert = value, .insert_count = cstring_length(value) };
+        text_input_Result result = text_input_command(all_selected, text, insert);
+        if (result.has_edit) {
+            Platform *platform = ui->user_data;
+            text_input_State before = field->state;
+            base_text_history_record(platform->persistent_arena, &field->history, result, field->buffer, before, Base_UI_Text_Edit_Kind_OTHER, ui->seconds);
+            field->count = (u32)text_input_buffer_edit(field->buffer, field->count, result);
+            field->buffer[field->count] = 0;
+            field->state = result.state;
+            field->history.text_count_after_last_edit = field->count;
+            combo_box->changed = true;
+        }
+        combo_box->is_open = false;
+    }
+    return row;
+}
+
+static void base_ui_combo_box_row_labels(ui_State *ui, Base_UI_Combo_Box_Row row, Icon_Id icon, const char *second_line, const char *end_text) {
+    base_ui__row_labels(ui, row.box, row.value, icon, second_line, end_text, row.is_highlighted);
 }
 
 // TODO(felix): With touch, show the choices as a picker or action sheet.
@@ -6175,7 +7233,7 @@ static bool base_ui_popup_row(ui_State *ui, Base_UI_Popup *popup) {
     if (type_selects_previous_row) menu->levels[0].highlighted_item = (i32)popup->item;
     popup->previous_row = 0;
     popup->is_button_content = is_button_content;
-    if (is_button_content) ui_set_parent(ui, popup->button_content_parent);
+    if (is_button_content) ui_set_parent(ui, popup->button);
     if (is_menu_row) {
         u32 item = (u32)popup->next_row;
         bool highlighted = (i32)item == menu->levels[0].highlighted_item;
@@ -6187,8 +7245,16 @@ static bool base_ui_popup_row(ui_State *ui, Base_UI_Popup *popup) {
         ui_set_parent(ui, menu->levels[0].menu_box);
         ui_Box *row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_CLIP_TO_PARENT | (highlighted ? ui_Flag_DRAW_BACKGROUND : 0), &row_style, "##base ui pop-up row %u", item);
         if (highlighted) row->user_data = (u64)Base_UI_Material_Part_SELECTION << 48;
+        if (highlighted && menu->is_for_finger) base_ui__selection_moves_to(row);
         row->size[(ui_Axis)!popup->axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         ui_set_parent(ui, row);
+        if (popup->item_to_check >= 0) {
+            const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+            ui_Box *check_column = ui_push(ui, 0, 0);
+            check_column->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->menu_check_column_width };
+            check_column->style.child_alignment[ui_Y] = ui_Align_CENTER;
+            if ((i32)item == popup->item_to_check) UI_PARENT(ui, check_column) base_ui_icon(ui, base_ui_icons.check_mark, 0, metrics->menu_check_mark_width, metrics->menu_check_mark_height, false)->style.fg_color = row_style.fg_color;
+        }
         popup->item = item;
         popup->previous_row = row;
     }
@@ -6206,9 +7272,31 @@ typedef struct {
     ui_Box *titles_of_last_frame[BASE_UI_MAX_MENU_BAR_TITLES];
     u32 title_count_of_last_frame;
     i32 title_to_open;
+    Base_UI_Menu all_menus;
+    bool shows_all_menus_button;
 } Base_UI_Menu_Bar;
 
 static Base_UI_Menu_Bar base_ui__menu_bar;
+static const f32 base_ui__menu_bar_titles_leave_at = 0.7f;
+
+static void base_ui__menu_bar_title_style(Base_UI_Popup popup) {
+    ui_Box *title = popup.button;
+    bool is_open = popup.item_count > 0;
+    bool is_highlighted = is_open || (title->flags & ui_Flag_HELD_OVER);
+    ui_Flags flags_without_look = title->flags & ~(ui_Flags)(ui_Flag_DRAW_BORDER | ui_Flag_DRAW_BACKGROUND | ui_Flag_FOCUSABLE);
+    bool has_text = title->display_string != 0 && title->display_string[0] != 0;
+    title->flags = flags_without_look | (has_text ? ui_Flag_DRAW_TEXT : 0) | (is_highlighted ? ui_Flag_DRAW_BACKGROUND : 0);
+    ui_Style style = {
+        .font_size = base_ui_theme->metrics.menu_font_size,
+        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.menu_bar_title_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.menu_bar_title_padding },
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+        .bg_color = base_ui_theme->colors[Base_UI_Color_MENU_HIGHLIGHT],
+        .fg_color = is_highlighted ? base_ui_theme->colors[Base_UI_Color_SELECTION_TEXT] : base_ui_theme->colors[Base_UI_Color_TEXT],
+    };
+    title->style = style;
+    title->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    title->user_data = is_highlighted ? (u64)Base_UI_Material_Part_SELECTION << 48 : 0;
+}
 
 static ui_Box *base_ui_menu_bar(ui_State *ui) {
     Base_UI_Menu_Bar *bar = &base_ui__menu_bar;
@@ -6252,7 +7340,9 @@ static ui_Box *base_ui_menu_bar(ui_State *ui) {
     }
     bar->title_to_open = title_to_open;
 
-    f32 bar_height = base_ui_theme->metrics.menu_bar_height;
+    static const f32 height_for_finger = 44.f;
+    bool is_for_finger = platform->frame.main_pointer_is_finger;
+    f32 bar_height = is_for_finger ? height_for_finger : base_ui_theme->metrics.menu_bar_height;
     f32 title_inset = base_ui_theme->metrics.menu_bar_title_inset;
     ui_Style style = {
         .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
@@ -6275,6 +7365,12 @@ static ui_Box *base_ui_menu_bar(ui_State *ui) {
     line->style.bg_color = base_ui_theme->colors[Base_UI_Color_MENU_BAR_LINE];
     ui_Box *leading_space = ui_push(ui, 0, 0);
     leading_space->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = title_inset };
+    bar->all_menus = base_ui_menu_pull_down_begin(ui, "Menu###base ui menu bar all menus");
+    base_ui__menu_bar_title_style(bar->all_menus.popup);
+    ui_Box *button = bar->all_menus.popup.button;
+    if (!is_for_finger) button->shown_from = base_ui__menu_bar_titles_leave_at;
+    button->shared_hash = button->key_hash;
+    bar->shows_all_menus_button = ui_is_shown(button);
     ui_set_parent(ui, previous_parent);
 
     bar->box = box;
@@ -6287,34 +7383,29 @@ static Base_UI_Menu base_ui_menu_begin(ui_State *ui, const char *format, ...) {
 
     va_list arguments;
     va_start(arguments, format);
-    u32 title_index = bar->title_count;
-    bool opens = bar->title_to_open == (i32)title_index;
-    Base_UI_Popup popup = base_ui__popup_beginv(ui, 0, MAX(base_ui__popup_menu.levels[0].rows_built, 1), ui_Y, false, opens, format, arguments);
+    char text[128] = {0};
+    (void)small_vsnprintf(text, sizeof text, format, arguments);
     va_end(arguments);
 
-    ui_Box *title = popup.button;
-    if (title_index < BASE_UI_MAX_MENU_BAR_TITLES) {
+    Base_UI_Menu menu = {0};
+    if (bar->shows_all_menus_button) menu = base_ui_menu_submenu_begin(ui, &bar->all_menus, 0, "%s", text);
+
+    Platform *platform = ui->user_data;
+    if (!platform->frame.main_pointer_is_finger) {
+        u32 title_index = bar->title_count;
+        assert(title_index < BASE_UI_MAX_MENU_BAR_TITLES);
+        va_start(arguments, format);
+        bool opens = bar->title_to_open == (i32)title_index;
+        Base_UI_Popup popup = base_ui__popup_beginv(ui, 0, MAX(base_ui__popup_menu.levels[0].rows_built, 1), ui_Y, false, opens, format, arguments);
+        va_end(arguments);
+        base_ui__menu_bar_title_style(popup);
+        ui_Box *title = popup.button;
+        title->shown_until = base_ui__menu_bar_titles_leave_at;
+        if (title_index == 0) title->shared_hash = bar->all_menus.popup.button->shared_hash;
         bar->titles[title_index] = title;
         bar->title_count += 1;
+        if (!bar->shows_all_menus_button) menu = (Base_UI_Menu){ .popup = popup, .chain_id = (u64)title->key_hash, .is_open = popup.item_count > 0 };
     }
-
-    bool is_open = popup.item_count > 0;
-    bool is_highlighted = is_open || (title->flags & ui_Flag_HELD_OVER);
-    ui_Flags flags_without_look = title->flags & ~(ui_Flags)(ui_Flag_DRAW_BORDER | ui_Flag_DRAW_BACKGROUND | ui_Flag_FOCUSABLE);
-    bool has_text = title->display_string != 0 && title->display_string[0] != 0;
-    title->flags = flags_without_look | (has_text ? ui_Flag_DRAW_TEXT : 0) | (is_highlighted ? ui_Flag_DRAW_BACKGROUND : 0);
-    ui_Style style = {
-        .font_size = base_ui_theme->metrics.menu_font_size,
-        .padding = META(partial) { [ui_Side_LEFT] = base_ui_theme->metrics.menu_bar_title_padding, [ui_Side_RIGHT] = base_ui_theme->metrics.menu_bar_title_padding },
-        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
-        .bg_color = base_ui_theme->colors[Base_UI_Color_MENU_HIGHLIGHT],
-        .fg_color = is_highlighted ? base_ui_theme->colors[Base_UI_Color_SELECTION_TEXT] : base_ui_theme->colors[Base_UI_Color_TEXT],
-    };
-    title->style = style;
-    title->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    title->user_data = is_highlighted ? (u64)Base_UI_Material_Part_SELECTION << 48 : 0;
-
-    Base_UI_Menu menu = { .popup = popup, .chain_id = (u64)title->key_hash, .is_open = is_open };
     return menu;
 }
 
@@ -6371,6 +7462,7 @@ static Base_UI_Menu_Row base_ui__menu_rowv(ui_State *ui, Base_UI_Menu *menu, Bas
         bool type_selects_row = is_deepest_open_level && !is_disabled && base_ui__type_select_matches(ui->frame_id, row.box->display_string);
         if (type_selects_row) rows->highlighted_item = (i32)item;
         if (is_highlighted) row.box->user_data = (u64)Base_UI_Material_Part_SELECTION << 48;
+        if (is_highlighted && tracker->is_for_finger) base_ui__selection_moves_to(row.box);
         row.box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
         base_ui__look_fade_if_changed(ui, row.box, &box_last_frame);
         ui_set_parent(ui, previous_parent);
@@ -6441,6 +7533,10 @@ static Base_UI_Menu base_ui_menu_pull_down_begin(ui_State *ui, const char *forma
     return menu;
 }
 
+static Base_UI_Button_Icon base_ui_menu_pull_down_labels(ui_State *ui, const Base_UI_Menu *menu, Icon_Id icon, const char *label_short) {
+    return base_ui__button_icon_and_labels(ui, menu->popup.button, icon, label_short, true);
+}
+
 static void base_ui_menu_separator(ui_State *ui, Base_UI_Menu *menu) {
     u32 item = menu->next_item;
     menu->next_item += 1;
@@ -6494,31 +7590,69 @@ static Base_UI_Menu_Submenu_Row base_ui_menu_submenu_row(ui_State *ui, Base_UI_M
             .highlights_first_selectable = opens_from_keyboard,
         };
         *child = opened;
-        f32 overlap_with_parent = base_ui_theme->metrics.menu_submenu_overlap;
-        f32 menu_top_padding = base_ui_theme->metrics.menu_padding_vertical;
-        child->position[ui_X] = row.box->rectangle.position[ui_X] + row.box->rectangle.size[ui_X] - overlap_with_parent;
-        child->position[ui_Y] = row.box->rectangle.position[ui_Y] - menu_top_padding;
         tracker->open_depth = child_level;
         parent_rows->highlighted_item = (i32)item;
     }
 
+    ui_Box *title_row = 0;
     bool child_is_open = parent->is_open && tracker->open_depth >= child_level && child->parent_item == item;
     if (child_is_open) {
         ui_Box *previous_parent = ui_set_parent(ui, ui->root);
         ui_Box *menu_box = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW, "##base ui submenu %u", child_level);
         menu_box->style = tracker->levels[0].menu_box->style;
         menu_box->user_data = (u64)Base_UI_Material_Part_MENU << 48;
-        menu_box->style.transparency = 0;
+        menu_box->style.transparency = opens ? 1.f : 0;
         menu_box->style.square_corners = 0;
+
+        ui_Rectangle parent_row = row.box->rectangle;
+        f32 overlap_with_parent = base_ui_theme->metrics.menu_submenu_overlap;
+        f32 menu_top_padding = base_ui_theme->metrics.menu_padding_vertical;
+        child->position[ui_X] = parent_row.position[ui_X] + parent_row.size[ui_X] - overlap_with_parent;
+        child->position[ui_Y] = parent_row.position[ui_Y] - menu_top_padding;
+        f32 root_left = ui->root->rectangle.position[ui_X];
+        f32 menu_width = opens ? 0 : menu_box->rectangle.size[ui_X];
+        bool fits_right = child->position[ui_X] + menu_width <= root_left + ui->window_size[ui_X];
+        f32 position_left = parent_row.position[ui_X] + overlap_with_parent - menu_width;
+        bool fits_left = position_left >= root_left;
+        if (!fits_right && fits_left) child->position[ui_X] = position_left;
+        if (!fits_right && !fits_left) child->position[ui_Y] = parent_row.position[ui_Y] + parent_row.size[ui_Y];
         for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) menu_box->float_offset_from_parent_top_left[axis] = child->position[axis] - ui->root->rectangle.position[axis];
         menu_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT };
+        if (tracker->is_for_finger) {
+            menu_box->size[ui_X].min = tracker->levels[0].menu_box->rectangle.size[ui_X];
+            menu_box->flags &= ~(ui_Flags)ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING;
+            base_ui__menu_place_for_finger(ui, menu_box, false);
+            bool is_hidden = opens || tracker->open_depth > child_level;
+            menu_box->style.transparency = is_hidden ? 1.f : 0;
+            const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+            ui_Style title_style = {
+                .font_size = metrics->menu_font_size,
+                .font_weight = 700.f,
+                .padding = { [ui_Side_LEFT] = metrics->menu_row_padding_left, [ui_Side_TOP] = metrics->menu_row_padding_vertical, [ui_Side_RIGHT] = metrics->menu_row_padding_right, [ui_Side_BOTTOM] = metrics->menu_row_padding_vertical },
+                .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+                .bg_color = base_ui_theme->colors[Base_UI_Color_MENU_HIGHLIGHT],
+                .fg_color = base_ui_theme->colors[tracker->finger_presses_title ? Base_UI_Color_SELECTION_TEXT : Base_UI_Color_TEXT],
+            };
+            ui_set_parent(ui, menu_box);
+            title_row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | (tracker->finger_presses_title ? ui_Flag_DRAW_BACKGROUND : 0), &title_style, "##base ui submenu title %u", child_level);
+            title_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            if (tracker->finger_presses_title) title_row->user_data = (u64)Base_UI_Material_Part_SELECTION << 48;
+            ui_set_parent(ui, title_row);
+            ui_Box *back_column = ui_push(ui, 0, 0);
+            back_column->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->menu_check_column_width };
+            back_column->style.child_alignment[ui_Y] = ui_Align_CENTER;
+            f32 back_size = metrics->menu_check_mark_height;
+            UI_PARENT(ui, back_column) base_ui_icon(ui, base_ui_icons.chevron_left, 0, back_size, back_size, false)->style.fg_color = title_style.fg_color;
+        }
         child->menu_box = menu_box;
+        Base_UI_Click_Source source = { .box = row.box, .key_hash = row.box->key_hash, .rectangle = row.box->rectangle };
+        base_ui__panel_add(menu_box, menu_box, source, Base_UI_Panel_Kind_MENU);
         child->frame_id_of_last_draw = ui->frame_id;
         ui_set_parent(ui, previous_parent);
     }
 
     Base_UI_Menu child_menu = { .popup = parent->popup, .level = child_level, .chain_id = parent->chain_id * 31 + item + 1, .is_open = child_is_open };
-    Base_UI_Menu_Submenu_Row submenu_row = { .box = row.box, .menu = child_menu };
+    Base_UI_Menu_Submenu_Row submenu_row = { .box = row.box, .title_row = title_row, .menu = child_menu };
     return submenu_row;
 }
 
@@ -6537,6 +7671,11 @@ static Base_UI_Menu base_ui_menu_submenu_begin(ui_State *ui, Base_UI_Menu *paren
         va_end(arguments);
         ui_Box *name = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", name_text);
         name->style.font_size = font_size;
+        if (row.title_row != 0) UI_PARENT(ui, row.title_row) {
+            ui_Box *title = ui_push(ui, ui_Flag_DRAW_TEXT, "%s###", name_text);
+            title->style.font_size = font_size;
+            title->style.font_weight = row.title_row->style.font_weight;
+        }
 
         ui_Box *gap = ui_spacer(ui);
         gap->size[ui_X].min = base_ui_theme->metrics.menu_shortcut_gap;
@@ -6554,6 +7693,266 @@ static Base_UI_Menu base_ui_menu_submenu_begin(ui_State *ui, Base_UI_Menu *paren
 static Base_UI_Shortcut base_ui_shortcut(App_Modifiers modifiers, App_Key key) {
     Base_UI_Shortcut shortcut = { .key = key, .modifiers = modifiers };
     return shortcut;
+}
+
+static const f32 base_ui__table_becomes_list_at = 0.8f;
+
+static ui_Size base_ui__table_cell_width(const Base_UI_Column *column, bool is_first) {
+    f32 scale = base_ui_theme->text_scale_from_mouse_sizes;
+    f32 width = scale * MAX(column->width, column->width_min);
+    ui_Size size = { .kind = is_first ? ui_Size_Kind_GROW_FROM_MINIMUM : ui_Size_Kind_SHRINK, .value = width, .min = scale * column->width_min };
+    return size;
+}
+
+static Base_UI_Table base_ui_table_begin(ui_State *ui, Base_UI_List_Flags flags, u32 *selected_row, u32 row_count, Base_UI_Column *columns, u32 column_count, Base_UI_Table_Sort *sort, const char *format, ...) {
+    assert(column_count > 0);
+    assert(column_count <= BASE_UI_COLUMN_COUNT_MAX);
+
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    va_end(arguments);
+    box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+    u32 less_important_count = 0;
+    for (u32 i = 1; i < column_count; i += 1) less_important_count += columns[i].is_less_important;
+    Base_UI_Table table = { .box = box, .columns = columns, .column_count = column_count };
+    u32 left_count = 0;
+    for (u32 i = column_count - 1; i > 0; i -= 1) {
+        table.column_shown_until[i] = base_ui__table_becomes_list_at;
+        if (columns[i].is_less_important) {
+            static const f32 first_column_leaves_at = 0.7f;
+            table.column_shown_until[i] = first_column_leaves_at + (base_ui__table_becomes_list_at - first_column_leaves_at) * (f32)left_count / (f32)less_important_count;
+            left_count += 1;
+        }
+    }
+
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    const u32 *colors = base_ui_theme->colors;
+    UI_PARENT(ui, box) {
+        ui_Box *headers = ui_push(ui, ui_Flag_CHILD_AXIS_Y, "##table headers %x", box->key_hash);
+        headers->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        headers->shown_until = base_ui__table_becomes_list_at;
+        headers->shared_hash = box->key_hash;
+        ui_Box *headers_row = 0;
+        UI_PARENT(ui, headers) {
+            headers_row = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND, "##table headers row %x", box->key_hash);
+            headers_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            headers_row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->column_headers_height };
+            headers_row->style.bg_color = colors[Base_UI_Color_COLUMN_HEADERS_TOP];
+            headers_row->user_data = base_ui_gradient_user_data(ui_Y, colors[Base_UI_Color_COLUMN_HEADERS_BOTTOM]);
+            base_ui_separator_line(ui, colors[Base_UI_Color_COLUMN_HEADERS_LINE]);
+        }
+
+        for (u32 i = 0; i < column_count; i += 1) UI_PARENT(ui, headers_row) {
+            ui_Flags header_flags = ui_Flag_CHILD_AXIS_X | ui_Flag_CLIP_TO_PARENT;
+            if (sort != 0) header_flags |= ui_Flag_HOVERABLE | ui_Flag_CLICKABLE;
+            ui_Box box_last_frame = {0};
+            ui_Box *header = base_ui__push(ui, header_flags, &box_last_frame, "%s###table header %x %u", columns[i].label, box->key_hash, i);
+            table.headers[i] = header;
+            if (header->flags & ui_Flag_CLICKED) {
+                sort->is_descending = sort->column == i && !sort->is_descending;
+                sort->column = i;
+                table.sort_changed = true;
+            }
+            bool pressed_down = !!(header->flags & ui_Flag_HELD_OVER);
+            header->style = (ui_Style){
+                .font_size = metrics->small_font_size,
+                .padding = META(partial) { [ui_Side_LEFT] = metrics->column_header_padding_left },
+                .child_gap = metrics->column_header_gap,
+                .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+                .bg_color = colors[pressed_down ? Base_UI_Color_COLUMN_HEADER_TOP_PRESSED : Base_UI_Color_COLUMN_HEADER_TOP],
+                .fg_color = colors[Base_UI_Color_TEXT],
+            };
+            header->size[ui_X] = base_ui__table_cell_width(&columns[i], i == 0);
+            header->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            header->shown_until = table.column_shown_until[i];
+            bool is_sorted = sort != 0 && sort->column == i;
+            if (is_sorted || pressed_down) {
+                header->flags |= ui_Flag_DRAW_BACKGROUND;
+                header->user_data = base_ui_gradient_user_data(ui_Y, colors[Base_UI_Color_COLUMN_HEADER_BOTTOM]);
+            }
+            UI_PARENT(ui, header) {
+                ui_Box *text = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_CLIP_TO_PARENT, "%s###", columns[i].label);
+                text->shared_hash = header->key_hash;
+                text->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                text->style.font_size = metrics->small_font_size;
+                if (columns[i].is_right_aligned) text->style.child_alignment[ui_X] = ui_Align_END;
+                if (is_sorted) (void)base_ui_icon(ui, base_ui_icons.triangle, sort->is_descending ? 0.5f : 0, metrics->column_header_sort_arrow_width, metrics->column_header_sort_arrow_height, false);
+                ui_push(ui, 0, 0)->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->column_header_padding_left - metrics->column_header_gap };
+            }
+            base_ui__look_fade_if_changed(ui, header, &box_last_frame);
+        }
+
+        u32 left = 0;
+        for (u32 i = 1; i < column_count; i += 1) {
+            bool is_shown = ui_is_shown(table.headers[i]);
+            if (is_shown) {
+                f32 left_width = table.headers[left]->rectangle.size[ui_X];
+                f32 right_width = table.headers[i]->rectangle.size[ui_X];
+                f32 line_position = table.headers[i]->rectangle.position[ui_X];
+                f32 handle_width = metrics->column_resize_handle_width;
+                UI_PARENT(ui, table.headers[i]) {
+                    ui_Box *line = ui_push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
+                    line->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
+                    line->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                    line->style.bg_color = colors[Base_UI_Color_COLUMN_HEADER_SEPARATOR];
+                    ui_Box *handle = ui_push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##table resize %x %u", box->key_hash, i);
+                    handle->float_offset_from_parent_top_left[ui_X] = -0.5f * handle_width;
+                    handle->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = handle_width };
+                    handle->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->column_headers_height };
+
+                    f32 drag = base_ui_drag_position(ui, handle, ui_X, line_position) - line_position;
+                    f32 scale = base_ui_theme->text_scale_from_mouse_sizes;
+                    f32 drag_left_max = MAX(left_width - scale * columns[left].width_min, 0);
+                    f32 drag_right_max = MAX(right_width - scale * columns[i].width_min, 0);
+                    drag = CLAMP(drag, -drag_left_max, drag_right_max);
+                    if (fabsf(drag) > 0) {
+                        for (u32 column = 1; column < column_count; column += 1) if (ui_is_shown(table.headers[column])) columns[column].width = table.headers[column]->rectangle.size[ui_X] / scale;
+                        columns[left].width = (left_width + drag) / scale;
+                        columns[i].width = (right_width - drag) / scale;
+                        for (u32 column = 1; column < column_count; column += 1) table.headers[column]->size[ui_X] = base_ui__table_cell_width(&columns[column], false);
+                    }
+                    if (handle->flags & (ui_Flag_HOVERED | ui_Flag_HELD_LEFT)) {
+                        Platform *platform = ui->user_data;
+                        platform->cursor_shape = Cursor_Shape_RESIZE_X;
+                    }
+                }
+                left = i;
+            }
+        }
+
+        if (sort != 0) {
+            ui_Box *sort_area = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+            sort_area->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            sort_area->shown_from = base_ui__table_becomes_list_at;
+            sort_area->shared_hash = box->key_hash;
+            UI_PARENT(ui, sort_area) {
+                ui_Box *sort_row = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+                for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) sort_row->style.padding[side] = metrics->list_row_gap;
+                sort_row->style.child_gap = metrics->list_row_gap;
+                sort_row->style.child_alignment[ui_Y] = ui_Align_CENTER;
+                UI_PARENT(ui, sort_row) {
+                    ui_push(ui, ui_Flag_DRAW_TEXT, "Sort by###")->style.font_size = metrics->font_size;
+                    u32 column_before = sort->column;
+                    Base_UI_Popup popup = base_ui_popup_begin(ui, &sort->column, column_count, ui_Y, "##table sort %x", box->key_hash);
+                    for (u32 row_number = 0; row_number <= column_count + 1 && base_ui_popup_row(ui, &popup); row_number += 1) {
+                        ui_Box *label = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, "%s###", columns[popup.item].label);
+                        label->style.font_size = metrics->font_size;
+                        if (popup.is_button_content) label->shared_hash = table.headers[popup.item]->key_hash;
+                    }
+                    ui_Box *direction = base_ui_button(ui, Base_UI_Button_Role_NONE, "##table sort direction %x", box->key_hash);
+                    direction->flags &= ~(ui_Flags)ui_Flag_DRAW_TEXT;
+                    direction->size[ui_X].min = 0;
+                    direction->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                    if (direction->flags & ui_Flag_CLICKED) {
+                        sort->is_descending = !sort->is_descending;
+                        table.sort_changed = true;
+                    }
+                    UI_PARENT(ui, direction) (void)base_ui_icon(ui, base_ui_icons.triangle, sort->is_descending ? 0.5f : 0, metrics->column_header_sort_arrow_width, metrics->column_header_sort_arrow_height, false);
+                    base_ui_help_tag(ui, direction, "%s", sort->is_descending ? "Descending" : "Ascending");
+                    bool column_changed = sort->column != column_before;
+                    if (column_changed) {
+                        sort->is_descending = false;
+                        table.sort_changed = true;
+                    }
+                }
+                base_ui_separator_line(ui, colors[Base_UI_Color_COLUMN_HEADERS_LINE]);
+            }
+        }
+
+        table.list = base_ui_list_begin(ui, flags, selected_row, row_count, BASE_UI_INDEX_NONE, "##table list %x", box->key_hash);
+        ui_Box *frame = table.list.frame;
+        box->style = frame->style;
+        box->style.border_width = 1.f;
+        frame->style.border_radius = 0;
+        frame->flags &= ~(ui_Flags)ui_Flag_DRAW_BACKGROUND;
+        if (!(frame->flags & ui_Flag_FOCUSED)) frame->flags &= ~(ui_Flags)ui_Flag_DRAW_BORDER;
+        table.list.box->flags &= ~(ui_Flags)ui_Flag_SCROLL_X;
+
+        ui_Box *scroll_bar = table.list.box->next_sibling;
+        bool scroll_bar_takes_width = scroll_bar != 0 && !(scroll_bar->flags & ui_Flag_FLOATING);
+        if (scroll_bar_takes_width) UI_PARENT(ui, headers_row) ui_push(ui, 0, 0)->size[ui_X] = scroll_bar->size[ui_X];
+
+        bool window_is_resized = memcmp(ui->window_size, ui->root->rectangle.size, sizeof ui->window_size) != 0;
+        bool rows_may_get_shorter = window_is_resized && box->compactness >= base_ui__table_becomes_list_at;
+        if (rows_may_get_shorter) {
+            ui_Text_Measurement line = base_ui_measure_text(ui, "M", (ui_Style){ .font_size = metrics->font_size }, 0);
+            f32 row_height = line.size[ui_Y] + 2.f * metrics->list_row_padding_vertical;
+            u32 rows_in_window = (u32)(ui->window_size[ui_Y] / row_height) + 2;
+            u32 row_count_to_build = MIN(rows_in_window, (u32)BASE_UI_MAX_ROWS_IN_VIEW);
+            table.list.end_row_to_build = MIN(MAX(table.list.end_row_to_build, table.list.first_row_to_build + row_count_to_build), row_count);
+        }
+    }
+    return table;
+}
+
+static ui_Box *base_ui_table_cell(ui_State *ui, Base_UI_Table *table, const char *format, ...) {
+    assert(table->row != 0);
+    u32 column_index = table->row_cell_count;
+    assert(column_index < table->column_count);
+    table->row_cell_count += 1;
+
+    va_list arguments;
+    va_start(arguments, format);
+    char text[256] = {0};
+    (void)small_vsnprintf(text, sizeof text, format, arguments);
+    va_end(arguments);
+
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    const Base_UI_Column *column = &table->columns[column_index];
+    ui_Box *cell = 0;
+    UI_PARENT(ui, table->row) {
+        cell = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_CLIP_TO_PARENT, "%s###", text);
+        cell->size[ui_X] = base_ui__table_cell_width(column, column_index == 0);
+        cell->shown_until = table->column_shown_until[column_index];
+        cell->style.font_size = metrics->font_size;
+        cell->style.padding[ui_Side_LEFT] = cell->style.padding[ui_Side_RIGHT] = metrics->column_header_padding_left;
+        if (column->is_right_aligned) cell->style.child_alignment[ui_X] = ui_Align_END;
+
+        bool is_in_second_line = column_index > 0 && !column->is_less_important && text[0] != 0;
+        if (is_in_second_line) {
+            u32 length = table->row_second_line_length;
+            i32 added = small_snprintf(table->row_second_line + length, sizeof table->row_second_line - length, "%s%s", length > 0 ? " · " : "", text);
+            if (length == 0) cell->shared_hash = table->row->key_hash;
+            table->row_second_line_length = MIN(length + (u32)added, (u32)sizeof table->row_second_line - 1);
+        }
+
+        bool is_last = table->row_cell_count == table->column_count;
+        if (is_last && table->row_second_line_length > 0) {
+            ui_Box *second = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT | ui_Flag_CLIP_TO_PARENT, "%s###", table->row_second_line);
+            second->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            second->shown_from = base_ui__table_becomes_list_at;
+            second->shared_hash = table->row->key_hash;
+            second->style.font_size = metrics->small_font_size;
+            second->style.padding[ui_Side_LEFT] = second->style.padding[ui_Side_RIGHT] = metrics->column_header_padding_left;
+            if (!base_ui__row_is_selected(table->row)) second->style.fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY];
+        }
+    }
+    return cell;
+}
+
+static Base_UI_List_Row base_ui_table_row(ui_State *ui, Base_UI_Table *table, Base_UI_List_Row_Flags flags, const char *format, ...) {
+    assert(table->row == 0 || table->row_cell_count == table->column_count);
+    va_list arguments;
+    va_start(arguments, format);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    Base_UI_List_Row row = base_ui_list_row(ui, &table->list, flags, BASE_UI_INDEX_NONE, "##%s", key);
+    row.box->flags &= ~(ui_Flags)ui_Flag_DRAW_TEXT;
+    row.box->stacks_from = base_ui__table_becomes_list_at;
+    row.box->style.child_gap = 0;
+    for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) {
+        bool is_vertical = side == ui_Side_TOP || side == ui_Side_BOTTOM;
+        row.box->style.padding[side] = is_vertical ? base_ui_theme->metrics.list_row_padding_vertical : 0;
+    }
+    table->row = row.box;
+    table->row_cell_count = 0;
+    table->row_second_line_length = 0;
+    table->row_second_line[0] = 0;
+    return row;
 }
 
 static ui_Box *base_ui_tab_toolbar(ui_State *ui, bool selected, const char *format, ...) {
@@ -6595,6 +7994,63 @@ static ui_Box *base_ui__labelv(ui_State *ui, const ui_Style *style, const char *
     ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT, &box_last_frame, format, arguments);
     box->style = *style;
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
+    return box;
+}
+
+static ui_Box *base_ui_level(ui_State *ui, const Base_UI_Level *level, ui_Axis axis, const char *format, ...) {
+    assert(level->text != 0);
+
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = ui_pushv(ui, axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, 0, format, arguments);
+    va_end(arguments);
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    box->style.child_gap = metrics->form_label_gap;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    box->style.child_alignment[cross_axis] = ui_Align_CENTER;
+    box->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+    const u32 *colors = base_ui_theme->colors;
+    UI_PARENT(ui, box) {
+        enum { CRITICAL_COLOR = (i32)0xe5484dff, ATTENTION_COLOR = (i32)0xd99a00ff };
+        u32 fill_color = colors[Base_UI_Color_TEXT_SECONDARY];
+        f32 fraction = CLAMP(level->fraction, 0, 1.f);
+        f32 badness = level->low_is_bad ? -fraction : fraction;
+        f32 attention_badness = level->low_is_bad ? -level->attention_fraction : level->attention_fraction;
+        bool needs_attention = level->attention_fraction > 0 && badness >= attention_badness;
+        if (needs_attention) fill_color = (u32)ATTENTION_COLOR;
+        f32 critical_badness = level->low_is_bad ? -level->critical_fraction : level->critical_fraction;
+        bool is_critical = level->critical_fraction > 0 && badness >= critical_badness;
+        if (is_critical) fill_color = (u32)CRITICAL_COLOR;
+
+        enum { BAR_LENGTH = 120, BAR_LENGTH_MIN = 48, BAR_THICKNESS = 8 };
+        ui_Style bar_style = {
+            .bg_color = colors[Base_UI_Color_PROGRESS_TRACK_TOP],
+            .border_color = colors[Base_UI_Color_PROGRESS_TRACK_BORDER],
+            .border_width = 1.f,
+            .padding = { 1.f, 1.f, 1.f, 1.f },
+            .child_alignment = META(partial) { [ui_Y] = axis == ui_Y ? ui_Align_END : ui_Align_START },
+        };
+        ui_Box *bar = ui_push_styled(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER, &bar_style, 0);
+        bar->size[axis] = (ui_Size){ .kind = ui_Size_Kind_SHRINK, .value = BAR_LENGTH, .min = BAR_LENGTH_MIN };
+        bar->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = BAR_THICKNESS };
+        static const f32 bar_leaves_at = 0.5f;
+        bar->shown_until = bar_leaves_at;
+        UI_PARENT(ui, bar) {
+            ui_Box *fill = ui_push(ui, ui_Flag_DRAW_BACKGROUND, 0);
+            fill->style.bg_color = fill_color;
+            fill->size[axis] = (ui_Size){ .kind = ui_Size_Kind_PERCENT, .value = fraction };
+            fill->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        }
+
+        if (is_critical) {
+            f32 icon_size = metrics->font_size;
+            base_ui_icon(ui, base_ui_icons.warning, 0, icon_size, icon_size, false)->style.fg_color = fill_color;
+        }
+
+        ui_Style text_style = { .font_size = metrics->font_size, .fg_color = colors[Base_UI_Color_TEXT] };
+        ui_push_styled(ui, ui_Flag_DRAW_TEXT, &text_style, "%s###", level->text);
+    }
     return box;
 }
 
@@ -6645,46 +8101,116 @@ static ui_Box *base_ui_content_view(ui_State *ui) {
     return box;
 }
 
-static ui_Style base_ui__form_label_style(void) {
-    ui_Style style = { .font_size = base_ui_theme->metrics.font_size, .child_alignment = META(partial) { [ui_X] = ui_Align_END }, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
-    return style;
+static ui_Box *base_ui_form(ui_State *ui) {
+    static struct {
+        u64 frame_id;
+        u32 count;
+    } forms;
+    if (forms.frame_id != ui->frame_id) forms.count = 0;
+    forms.frame_id = ui->frame_id;
+    forms.count += 1;
+    assert(forms.count < BASE_UI_FIRST_MENU_KEY_SIZE_GROUP);
+
+    ui_Style style = { .child_gap = base_ui_theme->metrics.window_content_gap };
+    ui_Box *form = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &style, 0);
+    form->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    form->user_data = (u64)forms.count << 8;
+    return form;
 }
 
-static f32 base_ui_form_label_width(ui_State *ui, const char *const *labels, u32 label_count) {
-    ui_Style style = base_ui__form_label_style();
-    f32 width = 0;
-    for (u32 i = 0; i < label_count; i += 1) {
-        ui_Text_Measurement measurement = base_ui_measure_text(ui, labels[i], style, 0);
-        width = MAX(width, measurement.size[ui_X]);
-    }
-    return width;
-}
-
-static ui_Box *base_ui_form_label_above(ui_State *ui, const char *format, ...) {
-    ui_Style column_style = { .child_gap = base_ui_theme->metrics.form_label_gap_above, .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER } };
-    ui_Box *column = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &column_style, 0);
-    ui_Style label_style = base_ui__form_label_style();
-    label_style.child_alignment[ui_X] = ui_Align_CENTER;
+static ui_Box *base_ui_form_note(ui_State *ui, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
-    UI_PARENT(ui, column) base_ui__labelv(ui, &label_style, format, arguments);
+    ui_Style style = { .font_size = base_ui_theme->metrics.small_font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY] };
+    ui_Box *note = base_ui__labelv(ui, &style, format, arguments);
     va_end(arguments);
-    return column;
+    note->flags |= ui_Flag_WRAP_TEXT;
+    note->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    return note;
 }
 
-static ui_Box *base_ui_form_row(ui_State *ui, f32 label_width, ui_Align alignment, const char *format, ...) {
-    ui_Style row_style = { .child_gap = base_ui_theme->metrics.form_label_gap, .child_alignment = META(partial) { [ui_Y] = alignment } };
+static ui_Box *base_ui_form_row(ui_State *ui, const char *format, ...) {
+    u32 form_number = (u32)(ui->current_parent->user_data >> 8);
+    bool is_directly_in_form = form_number > 0 && form_number < BASE_UI_FIRST_MENU_KEY_SIZE_GROUP;
+    assert(is_directly_in_form);
+    bool has_lines_between_rows = (Base_UI_Draw)(ui->current_parent->user_data & 0xff) == Base_UI_Draw_LINES_BETWEEN_ROWS;
+
+    ui_Style row_style = { .child_alignment = META(partial) { [ui_Y] = ui_Align_BASELINE } };
     ui_Box *row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &row_style, 0);
     row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    ui_Style label_style = base_ui__form_label_style();
+    static const f32 labels_move_above_at = 0.8f;
+    row->stacks_from = labels_move_above_at;
+    row->compactness_group = form_number;
+
+    ui_Box *content = 0;
+    UI_PARENT(ui, row) {
+        va_list arguments;
+        va_start(arguments, format);
+        char label_text[UI_MAX_STRING_LENGTH] = {0};
+        (void)small_vsnprintf(label_text, sizeof label_text, format, arguments);
+        va_end(arguments);
+
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        ui_Style label_style = { .font_size = metrics->font_size, .child_alignment = META(partial) { [ui_X] = has_lines_between_rows ? ui_Align_START : ui_Align_END }, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
+        ui_Box *label_beside = ui_push_styled(ui, ui_Flag_DRAW_TEXT, &label_style, "%s###", label_text);
+        label_beside->shown_until = labels_move_above_at;
+
+        Platform *platform = ui->user_data;
+        bool has_label = label_beside->display_string[0] != 0;
+        bool lines_up_with_labels = has_label || !platform->frame.main_pointer_is_finger;
+        if (lines_up_with_labels) label_beside->size_group[ui_X] = form_number;
+        if (has_label) {
+            label_beside->style.padding[ui_Side_RIGHT] = metrics->form_label_gap;
+            label_style.padding[ui_Side_BOTTOM] = metrics->form_label_gap;
+            label_style.child_alignment[ui_X] = ui_Align_START;
+            ui_Box *label_above = ui_push_styled(ui, ui_Flag_DRAW_TEXT, &label_style, "%s###", label_beside->display_string);
+            label_above->shown_from = labels_move_above_at;
+            label_beside->shared_hash = label_above->shared_hash = form_number;
+        }
+
+        ui_Style content_style = { .child_gap = metrics->radio_button_stack_gap };
+        content = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &content_style, 0);
+        content->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    }
+    return content;
+}
+
+static Base_UI_Group base_ui_group(ui_State *ui, bool *is_open, const char *note, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
-    UI_PARENT(ui, row) {
-        ui_Box *label = base_ui__labelv(ui, &label_style, format, arguments);
-        label->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = label_width };
-    }
+    char name[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(name, sizeof name, format, arguments);
     va_end(arguments);
-    return row;
+
+    Platform *platform = ui->user_data;
+    bool is_for_finger = platform->frame.main_pointer_is_finger;
+    Base_UI_Group group = {0};
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    ui_Style box_style = { .child_gap = metrics->form_label_gap_above };
+    group.box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &box_style, 0);
+    group.box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    UI_PARENT(ui, group.box) {
+        if (is_open != 0) {
+            group.title = base_ui_disclosure(ui, is_open, "%s", name);
+        } else {
+            ui_Style title_style = { .font_size = metrics->small_font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
+            group.title = base_ui_label(ui, &title_style, "%s", name);
+        }
+
+        bool shows_content = is_open == 0 || *is_open;
+        if (shows_content) {
+            if (is_for_finger) {
+                group.content = base_ui_form(ui);
+                group.content->user_data |= (u64)Base_UI_Draw_LINES_BETWEEN_ROWS;
+            } else {
+                ui_Box *frame = base_ui_group_box(ui);
+                frame->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                UI_PARENT(ui, frame) group.content = base_ui_form(ui);
+            }
+            if (note != 0) (void)base_ui_form_note(ui, "%s###", note);
+        }
+    }
+    return group;
 }
 
 static ui_Box *base_ui_group_box(ui_State *ui) {
@@ -6699,12 +8225,6 @@ static ui_Box *base_ui_group_box(ui_State *ui) {
     };
     ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_CLIP_TO_PARENT, &style, 0);
     box->user_data = (u64)Base_UI_Material_Part_PANEL << 48;
-    return box;
-}
-
-static ui_Box *base_ui_radio_group(ui_State *ui) {
-    ui_Style style = { .child_gap = base_ui_theme->metrics.radio_button_stack_gap };
-    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y, &style, 0);
     return box;
 }
 
@@ -6728,15 +8248,6 @@ static ui_Box *base_ui_tab_view(ui_State *ui) {
     box->user_data = (u64)Base_UI_Draw_TAB_VIEW | ((u64)Base_UI_Material_Part_PANEL << 48);
     return box;
 }
-
-static struct {
-    ui_Box *bar;
-    ui_Box *icon;
-    ui_Box *line;
-    ui_Box *button_close;
-    ui_Box *button_maximise;
-    ui_Box *button_minimise;
-} base_ui__title_bar;
 
 static ui_Box *base_ui_title_bar(ui_State *ui) {
     const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
@@ -6859,42 +8370,286 @@ static ui_Box *base_ui_title_bar(ui_State *ui) {
     return bar;
 }
 
-static ui_Box *base_ui_toolbar(ui_State *ui) {
+static ui_Box *base_ui_toolbar(ui_State *ui, ui_Axis axis, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = ui_pushv(ui, axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, 0, format, arguments);
+    va_end(arguments);
+
     const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
-    ui_Style style = {
-        .padding = {
-            [ui_Side_LEFT] = metrics->toolbar_padding_horizontal,
-            [ui_Side_TOP] = metrics->toolbar_padding_top,
-            [ui_Side_RIGHT] = metrics->toolbar_padding_horizontal,
-            [ui_Side_BOTTOM] = metrics->toolbar_padding_bottom,
-        },
-        .child_gap = metrics->toolbar_gap,
-        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
-    };
-    ui_Box *box = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &style, 0);
-    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    box->style.padding[ui_side_start(axis)] = box->style.padding[ui_side_end(axis)] = metrics->toolbar_padding_horizontal;
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    box->style.padding[ui_side_start(cross_axis)] = metrics->toolbar_padding_top;
+    box->style.padding[ui_side_end(cross_axis)] = metrics->toolbar_padding_bottom;
+    box->style.child_gap = metrics->toolbar_gap;
+    box->style.child_alignment[cross_axis] = ui_Align_CENTER;
+    box->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
+}
+
+enum { BASE_UI_MAX_TOOLBAR_MORE_ROWS = 64 };
+enum { BASE_UI_PICK_ONE_SELECTED_MAX = 0xffffff };
+_Static_assert(UI_MAX_BOX_SLOTS <= 1 << 16, "a pick one keeps the index of its labels box in 16 bits of user_data");
+static ui_Box *base_ui__toolbar_more_row_buttons[BASE_UI_MAX_TOOLBAR_MORE_ROWS];
+
+static struct {
+    ui_Box *box;
+    u32 choice;
+    u64 frame_id;
+} base_ui__pick_one_from_more_menu;
+
+static ui_Box *base_ui__pick_one_labels(ui_State *ui, const ui_Box *box) {
+    bool is_pick_one = (Base_UI_Draw)(box->user_data & 0xff) == Base_UI_Draw_PICK_ONE;
+    return is_pick_one ? &ui->boxes[(box->user_data >> 32) & 0xffff] : 0;
+}
+
+static Base_UI_Toolbar base_ui_toolbar_begin(ui_State *ui, ui_Axis axis, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    Base_UI_Toolbar toolbar = { .box = base_ui_toolbar(ui, axis, "%s", key) };
+    UI_PARENT(ui, toolbar.box) toolbar.more = base_ui_menu_pull_down_begin(ui, "###more %s", key);
+    ui_Box *more_button = toolbar.more.popup.button;
+    bool row_is_chosen = !!(more_button->flags & ui_Flag_CLICKED);
+    if (row_is_chosen) ui->clicked_box = base_ui__toolbar_more_row_buttons[toolbar.more.popup.chosen_item];
+    const Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
+    u32 submenu_row = menu->levels[1].parent_item;
+    bool submenu_choice_is_new = menu->frame_id_of_choice == ui->frame_id;
+    bool choice_is_in_submenu = submenu_choice_is_new && menu->chosen_chain_id == toolbar.more.chain_id * 31 + submenu_row + 1;
+    if (choice_is_in_submenu) {
+        base_ui__pick_one_from_more_menu.box = base_ui__toolbar_more_row_buttons[submenu_row];
+        base_ui__pick_one_from_more_menu.choice = menu->chosen_item_in_level;
+        base_ui__pick_one_from_more_menu.frame_id = ui->frame_id;
+    }
+
+    more_button->user_data = (u64)Base_UI_Material_Part_PLAIN << 48;
+    for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) more_button->style.padding[side] = base_ui_theme->push_button_style.padding[side];
+    (void)base_ui__button_icon_box(ui, more_button, 0);
+    (void)base_ui__button_icon_large(ui, more_button, base_ui_icons.more);
+    if (!toolbar.more.is_open) base_ui_help_tag(ui, more_button, "More");
+    return toolbar;
+}
+
+static void base_ui_toolbar_end(ui_State *ui, Base_UI_Toolbar *toolbar) {
+    ui_Box *more_button = toolbar->more.popup.button;
+    ui_move_to_end(more_button);
+
+    f32 lowest_number = UI_NEVER;
+    u32 button_count = 0;
+    for (int applies = 0; applies < 2; applies += 1) {
+        u32 button_index = 0;
+        int child_number = 0;
+        for (ui_Box *child = toolbar->box->first_child; child != more_button && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
+            child_number += 1;
+            bool has_label = child->display_string != 0 && child->display_string[0] != 0;
+            ui_Box *pick_one_labels = base_ui__pick_one_labels(ui, child);
+            bool is_control = pick_one_labels != 0 || !!(child->flags & ui_Flag_CLICKABLE);
+            bool can_leave = has_label && is_control;
+            int label_number = 0;
+            for (ui_Box *label = can_leave && pick_one_labels != 0 ? pick_one_labels->first_child : 0; label != 0 && label_number < UI_MAX_BOX_SLOTS; label = label->next_sibling) {
+                label_number += 1;
+                if (label->first_child != 0) label->first_child->flags &= ~(ui_Flags)ui_Flag_TRUNCATE_TEXT;
+            }
+            assert(label_number < UI_MAX_BOX_SLOTS);
+            bool is_numbered_by_app = child->shown_until > 0;
+            if (applies && can_leave && !is_numbered_by_app) {
+                static const f32 buttons_leave_from = 0.9f;
+                static const f32 buttons_leave_range = 0.09f;
+                u32 buttons_after_count = button_count - 1 - button_index;
+                child->shown_until = buttons_leave_from + buttons_leave_range * (f32)buttons_after_count / (f32)button_count;
+            }
+            if (applies && can_leave) lowest_number = MIN(lowest_number, child->shown_until);
+            if (can_leave) button_index += 1;
+        }
+        assert(child_number < UI_MAX_BOX_SLOTS);
+        button_count = button_index;
+    }
+    more_button->shown_from = lowest_number;
+    more_button->shared_hash = more_button->key_hash;
+    ui_Box *first_to_leave = lowest_number < UI_NEVER ? toolbar->box->first_child : 0;
+    for (u32 i = 0; first_to_leave != 0 && fabsf(first_to_leave->shown_until - lowest_number) > 0 && i < UI_MAX_BOX_SLOTS; i += 1) first_to_leave = first_to_leave->next_sibling;
+    if (first_to_leave != 0) first_to_leave->shared_hash = more_button->shared_hash;
+
+    int covered_child_number = 0;
+    for (ui_Box *child = toolbar->covering_search_field != 0 ? toolbar->box->first_child : 0; child != 0 && covered_child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
+        covered_child_number += 1;
+        bool is_covered = child != toolbar->covering_search_field && child != toolbar->covering_search_cancel;
+        if (is_covered) child->shown_from = UI_NEVER;
+    }
+    assert(covered_child_number < UI_MAX_BOX_SLOTS);
+
+    u32 row_count = 0;
+    int child_number = 0;
+    for (ui_Box *child = toolbar->more.is_open ? toolbar->box->first_child : 0; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
+        child_number += 1;
+        bool can_be_in_menu = child != more_button && child->display_string != 0 && child->display_string[0] != 0;
+        if (can_be_in_menu && !ui_is_shown(child)) {
+            assert(row_count < BASE_UI_MAX_TOOLBAR_MORE_ROWS);
+            base_ui__toolbar_more_row_buttons[row_count] = child;
+            row_count += 1;
+            bool is_disabled = !!(child->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+            Base_UI_Menu_Item_Flags row_flags = is_disabled ? Base_UI_Menu_Item_Flag_DISABLED : 0;
+            ui_Box *pick_one_labels = base_ui__pick_one_labels(ui, child);
+            if (pick_one_labels == 0) (void)base_ui_menu_item(ui, &toolbar->more, row_flags, base_ui_shortcut(0, 0), "%s", child->display_string);
+            else {
+                Base_UI_Menu choices_menu = base_ui_menu_submenu_begin(ui, &toolbar->more, row_flags, "%s", child->display_string);
+                u32 selected = (u32)(child->user_data >> 8) & BASE_UI_PICK_ONE_SELECTED_MAX;
+                u32 choice = 0;
+                for (ui_Box *label = choices_menu.is_open ? pick_one_labels->first_child : 0; label != 0 && choice < UI_MAX_BOX_SLOTS; label = label->next_sibling) {
+                    (void)base_ui_menu_item(ui, &choices_menu, choice == selected ? Base_UI_Menu_Item_Flag_CHECKED : 0, base_ui_shortcut(0, 0), "%s", label->display_string);
+                    choice += 1;
+                }
+                assert(choice < UI_MAX_BOX_SLOTS);
+            }
+        }
+    }
+    assert(child_number < UI_MAX_BOX_SLOTS);
+    bool has_no_rows = toolbar->more.is_open && row_count == 0;
+    if (has_no_rows) base_ui__popup_menu.button = 0;
+}
+
+static void base_ui_tree_begin(ui_State *ui, Base_UI_Tree *tree, Base_UI_List_Flags flags, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    u32 selected_row_before = tree->selected_row;
+    tree->list = base_ui_list_begin(ui, flags, &tree->selected_row, 0, BASE_UI_INDEX_NONE, "%s", key);
+    tree->selection_follows_row = tree->selected_row != selected_row_before;
+}
+
+static Base_UI_Tree_Row base_ui_tree_row(ui_State *ui, Base_UI_Tree *tree, u32 item, u32 level, bool *is_open, const char *format, ...) {
+    assert(level < BASE_UI_MAX_TREE_LEVELS);
+    va_list arguments;
+    va_start(arguments, format);
+    char label[256] = {0};
+    (void)small_vsnprintf(label, sizeof label, format, arguments);
+    va_end(arguments);
+
+    Base_UI_List *list = &tree->list;
+    u32 row_index = list->row_count;
+    tree->last_row_at_level[level] = row_index;
+    bool is_selected = tree->selection_follows_row ? row_index == tree->selected_row : item == tree->selected_item;
+    if (is_selected) tree->selected_row = row_index;
+    Base_UI_List_Row_Flags flags = is_selected ? Base_UI_List_Row_Flag_SELECTED : 0;
+    if (is_open != 0) flags |= Base_UI_List_Row_Flag_EXPANDABLE;
+    if (is_open != 0 && *is_open) flags |= Base_UI_List_Row_Flag_EXPANDED;
+    i32 parent_row = level > 0 ? (i32)tree->last_row_at_level[level - 1] : BASE_UI_INDEX_NONE;
+    Base_UI_List_Row list_row = base_ui_list_row(ui, list, flags, parent_row, "%s", label);
+    ui_Box *box = list_row.box;
+    bool is_pressed = !!(box->flags & ui_Flag_PRESSED_LEFT);
+    if (is_pressed) tree->selection_follows_row = false;
+    if (is_selected || is_pressed) {
+        tree->selected_item = item;
+        tree->selected_level = level;
+        memcpy(tree->rows_above_selected, tree->last_row_at_level, sizeof tree->rows_above_selected);
+    }
+
+    enum { ARROW_WIDTH_FOR_FINGER = 36, ARROW_WIDTH_FOR_MOUSE = 14 };
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    f32 arrow_width = is_for_finger ? (f32)ARROW_WIDTH_FOR_FINGER : (f32)ARROW_WIDTH_FOR_MOUSE;
+    ui_Box *arrow = 0;
+    bool has_arrow_room = is_open != 0 || !is_for_finger;
+    if (has_arrow_room) UI_PARENT(ui, box) {
+        if (is_open != 0) arrow = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##tree arrow %x", box->key_hash);
+        ui_Box *arrow_room = arrow != 0 ? arrow : ui_push(ui, 0, 0);
+        arrow_room->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = arrow_width };
+        arrow_room->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    }
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    box->flags &= ~(ui_Flags)ui_Flag_DRAW_TEXT;
+    box->style.child_gap = metrics->list_row_gap;
+    box->style.padding[ui_Side_LEFT] = box->style.padding[ui_Side_RIGHT] = metrics->list_row_padding_horizontal;
+    box->style.padding[ui_Side_TOP] = box->style.padding[ui_Side_BOTTOM] = metrics->list_row_padding_vertical;
+    Base_UI_Tree_Row row = { .box = box };
+    ui_Style content_style = { .font_size = metrics->font_size, .fg_color = box->style.fg_color, .child_gap = metrics->list_row_gap, .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER } };
+    UI_PARENT(ui, box) row.content = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &content_style, 0);
+    row.content->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    enum { INDENT_FOR_FINGER = 14, INDENT_FOR_MOUSE = 16, INDENT_LEVELS_MAX = 5 };
+    f32 indent = is_for_finger ? (f32)INDENT_FOR_FINGER : (f32)INDENT_FOR_MOUSE;
+    box->style.padding[ui_Side_LEFT] += (f32)MIN(level, (u32)INDENT_LEVELS_MAX) * indent;
+
+    if (arrow != 0) {
+        bool arrow_is_clicked = !!(arrow->flags & ui_Flag_CLICKED);
+        row.is_toggled = arrow_is_clicked || list_row.toggles_expansion;
+        row.toggles_all_inside = arrow_is_clicked && frame->key_down[App_Key_ALT];
+        f32 closed_turns = is_for_finger ? 0.5f : 0.25f;
+        f32 open_turns = is_for_finger ? 0.75f : 0.5f;
+        u64 arrow_animation_id = arrow->key_hash;
+        if (row.is_toggled) {
+            f32 shown_turns = animate_get(&base_ui__animations, arrow_animation_id, *is_open ? open_turns : closed_turns);
+            *is_open = !*is_open;
+            animate_start(&base_ui__animations, arrow_animation_id, shown_turns, *is_open ? open_turns : closed_turns, base_ui_theme->disclosure_triangle_curve);
+            Base_UI_List_State *state = list->state;
+            if (state->keyboard_row_built == (i32)row_index) state->keyboard_row_flags ^= Base_UI_List_Row_Flag_EXPANDED;
+            bool hides_selected_row = !*is_open && level < tree->selected_level && tree->rows_above_selected[level] == row_index;
+            if (hides_selected_row) {
+                tree->selected_item = item;
+                tree->selection_follows_row = false;
+                ui_request_frame(ui, 0);
+            }
+        }
+
+        f32 arrow_turns = animate_get(&base_ui__animations, arrow_animation_id, *is_open ? open_turns : closed_turns);
+        bool arrow_looks_open = arrow_turns > 0.5f * (closed_turns + open_turns);
+        f32 icon_width = arrow_looks_open ? metrics->disclosure_triangle_breadth : metrics->disclosure_triangle_length;
+        f32 icon_height = arrow_looks_open ? metrics->disclosure_triangle_length : metrics->disclosure_triangle_breadth;
+        if (is_for_finger) icon_width = icon_height = metrics->menu_check_mark_height;
+        arrow->style.child_alignment[ui_X] = arrow->style.child_alignment[ui_Y] = ui_Align_CENTER;
+        UI_PARENT(ui, arrow) {
+            ui_Box *arrow_icon = base_ui_icon(ui, is_for_finger ? base_ui_icons.chevron_left : base_ui_icons.triangle, arrow_turns, icon_width, icon_height, false);
+            const u32 *colors = base_ui_theme->colors;
+            bool has_plain_text = box->style.fg_color == colors[Base_UI_Color_TEXT];
+            u32 arrow_color = arrow->flags & ui_Flag_HELD_OVER ? colors[Base_UI_Color_DISCLOSURE_TRIANGLE_PRESSED] : colors[Base_UI_Color_DISCLOSURE_TRIANGLE];
+            arrow_icon->style.fg_color = has_plain_text ? arrow_color : box->style.fg_color;
+        }
+        if (is_for_finger) ui_move_to_end(arrow);
+    }
+    return row;
+}
+
+static void base_ui_tree_row_labels(ui_State *ui, Base_UI_Tree_Row row, Icon_Id icon, const char *second_line, const char *end_text) {
+    base_ui__row_labels(ui, row.content, row.box->display_string, icon, second_line, end_text, base_ui__row_is_selected(row.box));
+}
+
+static bool base_ui__choice_looks_selected(ui_State *ui, ui_Box *box, bool selected) {
+    ui_Box *pressed_box = ui->pressed_box;
+    bool sibling_is_pressed = pressed_box != 0 && pressed_box != box && pressed_box->parent == box->parent;
+    sibling_is_pressed = sibling_is_pressed && !(pressed_box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    bool press_is_over_box = pressed_box == box || !!(box->flags & ui_Flag_HELD_OVER);
+    bool is_pressed = press_is_over_box && !disabled;
+    bool is_selected_or_pressed = selected || is_pressed;
+    return is_selected_or_pressed && !sibling_is_pressed;
+}
+
+static bool base_ui_choice(ui_State *ui, ui_Box *box, bool selected) {
+    bool looks_selected = base_ui__choice_looks_selected(ui, box, selected);
+    bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    if (looks_selected && !disabled) base_ui__selection_moves_to(box);
+    return looks_selected;
 }
 
 static ui_Box *base_ui__segmentv(ui_State *ui, bool selected, bool is_inset, const char *format, va_list arguments) {
     ui_Box box_last_frame = {0};
     ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_TEXT | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
 
-    ui_Box *pressed_box = ui->pressed_box;
-    bool sibling_segment_is_pressed = pressed_box != 0 && pressed_box != box && pressed_box->parent == box->parent;
-    sibling_segment_is_pressed = sibling_segment_is_pressed && (Base_UI_Draw)(pressed_box->user_data & 0xff) == Base_UI_Draw_SEGMENT;
-    sibling_segment_is_pressed = sibling_segment_is_pressed && !(pressed_box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
     bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    bool press_is_over_box = pressed_box == box || !!(box->flags & ui_Flag_HELD_OVER);
-    bool is_pressed = press_is_over_box && !disabled;
-    bool is_selected_or_pressed = selected || is_pressed;
-    bool selected_after_press = is_selected_or_pressed && !sibling_segment_is_pressed;
+    bool selected_after_press = base_ui__choice_looks_selected(ui, box, selected);
     bool looks_pushed_in = selected_after_press || (box->flags & ui_Flag_HELD_OVER);
     box->style = base_ui_theme->push_button_style;
     box->style.padding[ui_Side_LEFT] = box->style.padding[ui_Side_RIGHT] = base_ui_theme->metrics.segment_padding_horizontal;
     ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", box->style, 0);
     f32 text_segment_height = line_measurement.size[ui_Y] + ui__padding_on_both_sides(box->style, ui_Y);
     box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = text_segment_height };
+    if (ui__child_axis(box->parent) == ui_Y) box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     bool is_selected = selected_after_press && !disabled;
     base_ui__push_button_colors_set(box, is_inset || is_selected ? Base_UI_Push_Button_Look_INSET : Base_UI_Push_Button_Look_PLAIN, looks_pushed_in);
     bool is_pushed_in = is_inset && looks_pushed_in && !disabled;
@@ -6902,6 +8657,8 @@ static ui_Box *base_ui__segmentv(ui_State *ui, bool selected, bool is_inset, con
     Base_UI_Material_Part part = is_pushed_in ? Base_UI_Material_Part_INSET : Base_UI_Material_Part_PLAIN;
     box->user_data = (u64)Base_UI_Draw_SEGMENT | ((u64)is_pushed_in << 8) | ((u64)part << 48);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
+    bool selection_moves = is_selected && !is_inset;
+    if (selection_moves) base_ui__selection_moves_to(box);
     return box;
 }
 
@@ -6921,130 +8678,709 @@ static ui_Box *base_ui_segment_inset(ui_State *ui, bool selected, const char *fo
     return box;
 }
 
-static ui_Box *base_ui_segmented_control(ui_State *ui) {
-    ui_Box *box = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+static ui_Box *base_ui_segmented_control(ui_State *ui, ui_Axis axis) {
+    ui_Box *box = ui_push(ui, axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, 0);
     box->style.child_gap = -base_ui_theme->push_button_style.border_width;
     return box;
 }
 
-static ui_Box *base_ui_radio_button(ui_State *ui, u32 *selection, u32 value, bool label_below, const char *format, ...) {
-    typedef struct {
-        ui_Box *box;
-        u32 *selection;
-        u32 value;
-    } Radio_Record;
+static void base_ui_choice_labels(ui_State *ui, const Base_UI_Choice_Slot *slot) {
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    ui_Box *box = slot->box;
+    const Base_UI_Choice *choice = slot->choice;
+    switch (slot->place) {
+        case Base_UI_Choice_Place_SEGMENT: {
+            Base_UI_Button_Icon content = base_ui__button_icon_and_labels(ui, box, slot->icon, choice->label_short, true);
+            content.label->shared_hash = slot->shared_hash;
+            if (content.label_short != 0) content.label_short->shared_hash = slot->shared_hash;
+            if (content.icon != 0) {
+                content.icon->shown_from = base_ui__label_leaves_at;
+                content.icon_large->shared_hash = slot->shared_hash;
+            }
+            if (ui__child_axis(box->parent) == ui_Y) box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        } break;
+        case Base_UI_Choice_Place_BUTTON:
+        case Base_UI_Choice_Place_BUTTON_WIDTH:
+        case Base_UI_Choice_Place_MENU_ROW: {
+            ui_Box *label = 0;
+            UI_PARENT(ui, box) label = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, "%s###", choice->label);
+            label->style.font_size = metrics->font_size;
+            label->shared_hash = slot->shared_hash;
+        } break;
+        case Base_UI_Choice_Place_SIDEBAR_NARROW: {
+            (void)base_ui__button_icon_box(ui, box, 0);
+            if (slot->icon != 0) base_ui__button_icon_large(ui, box, slot->icon)->shared_hash = slot->shared_hash;
+            box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        } break;
+        case Base_UI_Choice_Place_SIDEBAR:
+        case Base_UI_Choice_Place_BAR: {
+            ui_Size width = box->size[ui_X];
+            Platform *platform = ui->user_data;
+            bool is_bar = slot->place == Base_UI_Choice_Place_BAR;
+            bool is_stacked = is_bar && platform->frame.main_pointer_is_finger;
+            bool label_stays = is_stacked || !is_bar;
+            Base_UI_Button_Icon content = base_ui__button_icon_and_labels(ui, box, slot->icon, is_bar ? choice->label_short : 0, !label_stays);
+            if (!is_bar) box->style.child_alignment[ui_X] = ui_Align_START;
+            if (!is_bar && content.icon != 0) content.icon->shared_hash = slot->shared_hash;
+            if (is_stacked) box->style.child_gap = metrics->tab_toolbar_gap;
+            box->size[ui_X] = width;
+            bool aligns_icon = content.icon != 0 && label_stays;
+            if (aligns_icon) base_ui__icon_align(box, content.icon, is_stacked);
+        } break;
+        case Base_UI_Choice_Place_RADIO_ROW: UI_PARENT(ui, box) {
+            ui_Style label_style = { .font_size = metrics->font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
+            ui_Box *label = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_WRAP_TEXT, &label_style, "%s###", choice->label);
+            label->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            if (choice->explanation != 0) (void)base_ui_form_note(ui, "%s###", choice->explanation);
+        } break;
+        default: unreachable;
+    }
+}
 
-    enum { MAX_RADIO_BUTTONS = 64 };
-    static struct {
-        Radio_Record records[MAX_RADIO_BUTTONS];
-        u32 count;
-        u64 frame_id;
-        u32 *clicked_selection;
-        u32 clicked_value;
-    } radios;
+static Base_UI_Pick_One base_ui_pick_one_begin(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, ui_Axis axis, const char *format, ...) {
+    assert(choice_count > 0);
+    assert(choice_count <= BASE_UI_PICK_ONE_SELECTED_MAX);
+    assert(*selected < choice_count);
 
-    bool starts_frame = radios.frame_id != ui->frame_id;
-    if (starts_frame) {
-        radios.clicked_selection = 0;
-        u32 radio_count = radios.count;
-        for (u32 i = 0; i < radio_count; i += 1) {
-            Radio_Record *record = &radios.records[i];
-            bool is_clicked_this_frame = ui->clicked_box != 0 && record->box == ui->clicked_box;
-            if (is_clicked_this_frame) {
-                radios.clicked_selection = record->selection;
-                radios.clicked_value = record->value;
+    va_list arguments;
+    va_start(arguments, format);
+    Base_UI_Pick_One pick_one = { .box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X, 0, format, arguments) };
+    va_end(arguments);
+    enum { PLACES_PER_CHOICE = 3, BUTTON_SLOT_COUNT = 1 };
+    Platform *platform = ui->user_data;
+    pick_one.slots = arena_make(platform->frame_arena, PLACES_PER_CHOICE * (size_t)choice_count + BUTTON_SLOT_COUNT, Base_UI_Choice_Slot);
+    pick_one.selected_before = *selected;
+    ui_Box *box = pick_one.box;
+    bool is_chosen_in_more_menu = base_ui__pick_one_from_more_menu.box == box && base_ui__pick_one_from_more_menu.frame_id == ui->frame_id;
+    if (is_chosen_in_more_menu) *selected = base_ui__pick_one_from_more_menu.choice;
+
+    bool every_choice_has_icon = true;
+    for (u32 i = 0; i < choice_count; i += 1) every_choice_has_icon = every_choice_has_icon && choices[i].icon != 0;
+
+    enum { SEGMENT_COUNT_MAX = 7 };
+    bool has_segments = choice_count <= SEGMENT_COUNT_MAX;
+    static const f32 icons_leave_at = 0.7f;
+    f32 segments_leave_at = every_choice_has_icon ? icons_leave_at : base_ui__label_leaves_at;
+
+    UI_PARENT(ui, box) {
+        const App_Frame_Info *frame = &platform->frame;
+        bool arrow_to_previous = frame->key_pressed[App_Key_LEFT] || frame->key_pressed[App_Key_UP];
+        bool arrow_to_next = frame->key_pressed[App_Key_RIGHT] || frame->key_pressed[App_Key_DOWN];
+        i32 step = (i32)arrow_to_next - (i32)arrow_to_previous;
+        bool arrows_are_free = step != 0 && base_ui__popup_menu.button == 0;
+
+        if (has_segments) {
+            pick_one.segments = ui_push(ui, axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, "##pick one segments %x", box->key_hash);
+            pick_one.segments->style.child_gap = -base_ui_theme->push_button_style.border_width;
+            pick_one.segments->shown_until = segments_leave_at;
+            pick_one.segments->shared_hash = box->key_hash;
+
+            bool segment_is_focused = ui->focused_box != 0 && ui->focused_box->parent == pick_one.segments;
+            bool arrow_moves_focus = arrows_are_free && segment_is_focused;
+            if (arrow_moves_focus) {
+                *selected = (u32)CLAMP((i32)*selected + step, 0, (i32)choice_count - 1);
+                ui->focused_box = 0;
+            }
+            u32 selected_before_press = *selected;
+            UI_PARENT(ui, pick_one.segments) {
+                for (u32 i = 0; i < choice_count; i += 1) {
+                    const Base_UI_Choice *choice = &choices[i];
+                    bool is_selected = i == selected_before_press;
+                    ui_Box *segment = base_ui_segment(ui, is_selected, "%s###pick one segment %x %u", choice->label, box->key_hash, i);
+                    if (!is_selected) segment->flags &= ~(ui_Flags)ui_Flag_FOCUSABLE;
+                    bool takes_focus = arrow_moves_focus && is_selected;
+                    if (takes_focus) {
+                        ui->focused_box = segment;
+                        segment->flags |= ui_Flag_FOCUSED;
+                    }
+                    if (segment->flags & UI_FLAG_PRESSED_OR_CLICKED) *selected = i;
+                    (void)base_ui__button_icon_box(ui, segment, 0);
+                    pick_one.slots[pick_one.slot_count] = (Base_UI_Choice_Slot){ .box = segment, .choice = choice, .icon = every_choice_has_icon ? choice->icon : 0, .item = i, .place = Base_UI_Choice_Place_SEGMENT, .shared_hash = box->key_hash + 1 + i, .is_selected = is_selected };
+                    pick_one.slot_count += 1;
+                }
             }
         }
-        radios.frame_id = ui->frame_id;
-        radios.count = 0;
+
+        bool button_is_focused = ui->focused_box != 0 && ui->focused_box->parent == box;
+        if (arrows_are_free && button_is_focused) *selected = (u32)CLAMP((i32)*selected + step, 0, (i32)choice_count - 1);
+
+        pick_one.popup = base_ui_popup_begin(ui, selected, choice_count, ui_Y, "##pick one button %x", box->key_hash);
+        pick_one.button = pick_one.popup.button;
+        pick_one.button->shown_from = has_segments ? segments_leave_at : 0;
+        pick_one.button->shared_hash = box->key_hash;
+
+        for (u32 row_number = 0; row_number <= choice_count + 1 && base_ui_popup_row(ui, &pick_one.popup); row_number += 1) {
+            u32 item = pick_one.popup.item;
+            Base_UI_Choice_Slot slot = { .box = ui->current_parent, .choice = &choices[item], .icon = choices[item].icon, .item = item, .place = Base_UI_Choice_Place_MENU_ROW, .is_selected = item == *selected };
+            if (pick_one.popup.is_button_content) {
+                slot.place = Base_UI_Choice_Place_BUTTON;
+                slot.shared_hash = box->key_hash + 1 + item;
+                ui_Box *column = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+                UI_PARENT(ui, column) {
+                    slot.box = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+                    slot.box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                    pick_one.labels = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_SCROLL_Y, 0);
+                }
+            }
+            pick_one.slots[pick_one.slot_count] = slot;
+            pick_one.slot_count += 1;
+            pick_one.popup.previous_row = 0;
+        }
+        pick_one.labels->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED };
+        UI_PARENT(ui, pick_one.labels) for (u32 i = 0; i < choice_count; i += 1) {
+            pick_one.slots[pick_one.slot_count] = (Base_UI_Choice_Slot){ .box = ui_push(ui, ui_Flag_CHILD_AXIS_X, "%s###", choices[i].label), .choice = &choices[i], .icon = choices[i].icon, .item = i, .place = Base_UI_Choice_Place_BUTTON_WIDTH };
+            pick_one.slot_count += 1;
+        }
+        box->user_data = (u64)Base_UI_Draw_PICK_ONE | ((u64)*selected << 8) | ((u64)(pick_one.labels - ui->boxes) << 32);
+
+        bool has_name = box->display_string[0] != 0;
+        bool shows_name = has_name && pick_one.popup.item_count == 0;
+        if (shows_name) base_ui_help_tag(ui, pick_one.button, "%s", box->display_string);
     }
-    bool group_is_clicked_this_frame = radios.clicked_selection == selection;
-    u32 selected_value = group_is_clicked_this_frame ? radios.clicked_value : *selection;
-    bool selected = selected_value == value;
-    ui_Flags flags = ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT;
-    if (selected) flags |= ui_Flag_FOCUSABLE;
+
+    pick_one.changed = *selected != pick_one.selected_before;
+    return pick_one;
+}
+
+static void base_ui_pick_one_end(ui_State *ui, Base_UI_Pick_One *pick_one) {
+    u32 slot_count = pick_one->slot_count;
+    for (u32 i = 0; i < slot_count; i += 1) {
+        const Base_UI_Choice_Slot *slot = &pick_one->slots[i];
+        bool is_type_selected = slot->place == Base_UI_Choice_Place_MENU_ROW && base_ui__type_select_matches(ui->frame_id, slot->choice->label);
+        if (is_type_selected) base_ui__popup_menu.levels[0].highlighted_item = (i32)slot->item;
+    }
+}
+
+static bool base_ui__parent_is_in_front(ui_State *ui) {
+    ui_Box *layer = ui->current_parent;
+    for (int i = 0; layer != 0 && !(layer->flags & ui_Flag_KEEPS_TAB_INSIDE) && i < UI_MAX_BOX_SLOTS; i += 1) layer = layer->parent;
+    return layer == base_ui__dialog_in_front;
+}
+
+static Base_UI_Tabs base_ui_tabs_begin(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char name[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(name, sizeof name, format, arguments);
+    va_end(arguments);
+
+    u32 selected_before = *selected;
+    bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool control_tab_is_pressed = frame->key_pressed[App_Key_TAB] && frame->key_down[App_Key_CONTROL] && !menu_was_shown_last_frame;
+    bool switches_with_control_tab = control_tab_is_pressed && base_ui__parent_is_in_front(ui);
+    if (switches_with_control_tab) {
+        frame->key_pressed[App_Key_TAB] = false;
+        u32 step = frame->key_down[App_Key_SHIFT] ? choice_count - 1 : 1;
+        *selected = (*selected + step) % choice_count;
+    }
+
+    Base_UI_Tabs tabs = {0};
+    if (frame->main_pointer_is_finger) {
+        tabs.box = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+        tabs.box->style.child_gap = base_ui_theme->metrics.tab_view_content_padding;
+        tabs.box->style.child_alignment[ui_X] = ui_Align_CENTER;
+    } else {
+        tabs.box = base_ui_tab_view(ui);
+    }
+    tabs.box->size[ui_X] = tabs.box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+    UI_PARENT(ui, tabs.box) {
+        tabs.bar = base_ui_pick_one_begin(ui, selected, choices, choice_count, ui_X, "%s", name);
+        bool segment_was_focused = switches_with_control_tab && ui->focused_box != 0 && ui->focused_box->parent == tabs.bar.segments;
+        if (segment_was_focused) {
+            ui_Box *segment = tabs.bar.segments->first_child;
+            for (u32 i = 0; i < *selected; i += 1) segment = segment->next_sibling;
+            ui->focused_box = segment;
+        }
+        tabs.content = ui_push(ui, ui_Flag_CHILD_AXIS_Y, "##tabs content %x %u", tabs.bar.box->key_hash, *selected);
+        tabs.content->size[ui_X] = tabs.content->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    }
+    tabs.changed = *selected != selected_before;
+    return tabs;
+}
+
+static void base_ui_tabs_end(ui_State *ui, Base_UI_Tabs *tabs) {
+    base_ui_pick_one_end(ui, &tabs->bar);
+}
+
+static Base_UI_Panes base_ui_panes(ui_State *ui, u32 *current, Base_UI_Pane *panes, u32 pane_count, ui_Axis axis, const char *format, ...) {
+    assert(pane_count >= 2);
+    assert(pane_count <= BASE_UI_PANE_COUNT_MAX);
+    assert(*current < pane_count);
+
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_Y, 0, format, arguments);
+    va_end(arguments);
+    box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    u32 current_before = *current;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    Base_UI_Panes result = { .box = box };
+    ui_Box *row = 0;
+    ui_Box *back_rows[BASE_UI_PANE_COUNT_MAX] = {0};
+    ui_Box *pane_boxes[BASE_UI_PANE_COUNT_MAX] = {0};
+    ui_Box *size_boxes[BASE_UI_PANE_COUNT_MAX] = {0};
+    UI_PARENT(ui, box) {
+        row = ui_push(ui, (ui_Flags)axis, "##panes row %x", box->key_hash);
+        row->size[ui_X] = row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        for (u32 i = 0; i < pane_count; i += 1) UI_PARENT(ui, row) {
+            ui_Box box_last_frame = {0};
+            ui_Box *pane = base_ui__push(ui, (ui_Flags)cross_axis | ui_Flag_CLIP_TO_PARENT, &box_last_frame, "##pane %x %u", box->key_hash, i);
+            pane->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            pane_boxes[i] = pane;
+            bool was_built_last_frame = box_last_frame.key_hash != 0;
+            if (was_built_last_frame) panes[i].is_shown = ui_is_shown(&box_last_frame);
+            UI_PARENT(ui, pane) {
+                size_boxes[i] = ui_push(ui, 0, 0);
+                result.content[i] = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_CLIP_TO_PARENT | ui_Flag_MIN_SIZE_IGNORES_CHILDREN, "##pane content %x %u", box->key_hash, i);
+                result.content[i]->size[ui_X] = result.content[i]->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            }
+        }
+
+        for (u32 i = 0; i + 1 < pane_count; i += 1) {
+            back_rows[i] = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+            back_rows[i]->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            UI_PARENT(ui, back_rows[i]) {
+                ui_Box *padded = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+                for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) padded->style.padding[side] = metrics->toolbar_padding_horizontal;
+                UI_PARENT(ui, padded) {
+                    result.back[i] = base_ui_button_icon(ui, Base_UI_Button_Role_NONE, base_ui_icons.chevron_left, 0, "%s###pane back %x %u", panes[i].label, box->key_hash, i);
+                    result.back[i].label->shown_until = 0;
+                    if (result.back[i].box->flags & ui_Flag_CLICKED) *current = i;
+                }
+                base_ui_separator_line(ui, base_ui_theme->colors[Base_UI_Color_TAB_VIEW_BORDER]);
+            }
+        }
+    }
+    ui_move_to_end(row);
+
+    u32 first_shown = pane_count;
+    u32 last_shown = 0;
+    for (u32 i = 0; i < pane_count; i += 1) {
+        if (panes[i].is_shown) {
+            first_shown = MIN(first_shown, i);
+            last_shown = i;
+        }
+    }
+    bool back_is_shown = first_shown > 0 && first_shown < pane_count;
+    Platform *platform = ui->user_data;
+    const App_Frame_Info *frame = &platform->frame;
+    bool back_key_is_pressed = frame->key_pressed[App_Key_LEFT] && app_modifiers_down(frame) == App_Modifier_ALT;
+    if (back_is_shown && back_key_is_pressed && base_ui__popup_menu.button == 0) *current = first_shown - 1;
+    result.changed = *current != current_before;
+
+    f32 pane_leaves_at[BASE_UI_PANE_COUNT_MAX] = {0};
+    bool panes_can_leave = axis == ui_X;
+    for (u32 i = 1; panes_can_leave && i < pane_count; i += 1) {
+        static const f32 first_pane_leaves_at = 0.8f;
+        static const f32 last_pane_leaves_before = 0.9f;
+        pane_leaves_at[i] = first_pane_leaves_at + (last_pane_leaves_before - first_pane_leaves_at) * (f32)(i - 1) / (f32)pane_count;
+    }
+
+    u32 first = *current;
+    u32 last = *current;
+    pane_boxes[last]->fills_from = pane_leaves_at[pane_count - 1];
+    bool went_back_from_only_pane = first_shown == last_shown && *current < first_shown;
+    for (u32 shown_count = 2; shown_count <= pane_count; shown_count += 1) {
+        bool has_right = last + 1 < pane_count;
+        bool keeps_right = has_right && panes[last + 1].is_shown;
+        bool has_left = first > 0;
+        bool keeps_left = has_left && panes[first - 1].is_shown;
+        bool keeps_only_left = keeps_left && !keeps_right;
+        bool prefers_left = keeps_only_left || went_back_from_only_pane;
+        bool left_is_possible_and_preferred = has_left && prefers_left;
+        bool adds_left = !has_right || left_is_possible_and_preferred;
+        u32 added = 0;
+        if (adds_left) added = first -= 1;
+        else added = last += 1;
+        pane_boxes[added]->shown_until = pane_leaves_at[pane_count - shown_count + 1];
+        pane_boxes[last]->fills_from = pane_leaves_at[pane_count - shown_count];
+    }
+
+    f32 room_left = MAX(pane_boxes[last_shown]->rectangle.size[axis] - panes[last_shown].size_min, 0);
+    for (u32 i = 0; i < pane_count; i += 1) {
+        ui_move_to_end(pane_boxes[i]);
+        bool has_next = i + 1 < pane_count;
+        if (has_next) UI_PARENT(ui, row) {
+            f32 size_shown = pane_boxes[i]->rectangle.size[axis];
+            f32 size = size_shown;
+            f32 size_max = MAX(size_shown + room_left, panes[i].size_min);
+            ui_Box *divider = base_ui_split_divider(ui, &size, panes[i].size_min, size_max, axis, "##pane divider %x %u", box->key_hash, i);
+            f32 left_leaves_at = pane_boxes[i]->shown_until;
+            f32 right_leaves_at = pane_boxes[i + 1]->shown_until;
+            bool only_one_leaves = !(left_leaves_at > 0) || !(right_leaves_at > 0);
+            divider->shown_until = only_one_leaves ? MAX(left_leaves_at, right_leaves_at) : MIN(left_leaves_at, right_leaves_at);
+            bool size_was_changed = fabsf(size - size_shown) > 0;
+            if (size_was_changed) {
+                for (u32 shown = first_shown; shown < last_shown; shown += 1) panes[shown].size = pane_boxes[shown]->rectangle.size[axis];
+                panes[i].size = size;
+            }
+
+            back_rows[i]->shown_from = panes_can_leave && i < *current ? left_leaves_at : UI_NEVER;
+            back_rows[i]->shown_until = right_leaves_at;
+        }
+    }
+
+    for (u32 i = 0; i < pane_count; i += 1) {
+        bool is_last = i + 1 == pane_count;
+        f32 size = MAX(panes[i].size, panes[i].size_min);
+        pane_boxes[i]->size[axis] = (ui_Size){ .kind = is_last ? ui_Size_Kind_GROW_FROM_MINIMUM : ui_Size_Kind_FIT, .max = is_last ? 0 : size };
+        size_boxes[i]->size[axis] = (ui_Size){ .kind = ui_Size_Kind_SHRINK, .value = size, .min = panes[i].size_min };
+        size_boxes[i]->shown_until = pane_leaves_at[pane_count - 1];
+    }
+    return result;
+}
+
+
+static Base_UI_Sections base_ui_sections_begin(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, const char *format, ...) {
+    assert(choice_count > 0);
+    assert(*selected < choice_count);
+
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box sections_box_last_frame = {0};
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X, &sections_box_last_frame, format, arguments);
+    va_end(arguments);
+    box->user_data = sections_box_last_frame.user_data;
+    box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    static const f32 becomes_bar_at = 0.8f;
+    box->stacks_from = becomes_bar_at;
+
+    bool every_choice_has_icon = true;
+    for (u32 i = 0; i < choice_count; i += 1) every_choice_has_icon = every_choice_has_icon && choices[i].icon != 0;
+
+    enum { VERSION_BAR, VERSION_LABELS, VERSION_ICONS, VERSION_COUNT };
+    ui_Box *areas[VERSION_COUNT] = {0};
+    ui_Box *item_parents[VERSION_COUNT] = {0};
+
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    const u32 *colors = base_ui_theme->colors;
+    Platform *platform = ui->user_data;
+    const App_Frame_Info *frame = &platform->frame;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    Base_UI_Sections sections = { .box = box };
+    UI_PARENT(ui, box) {
+        for (u32 version = 0; version < VERSION_COUNT; version += 1) {
+            bool is_bar = version == VERSION_BAR;
+            ui_Box *area = ui_push(ui, is_bar ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, 0);
+            area->size[is_bar ? ui_X : ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            areas[version] = area;
+            f32 labels_leave_at = every_choice_has_icon ? base_ui__label_leaves_at : becomes_bar_at;
+            if (is_bar) area->shown_from = becomes_bar_at;
+            else area->shown_until = version == VERSION_LABELS ? labels_leave_at : becomes_bar_at;
+            if (!is_bar) area->shared_hash = box->key_hash;
+            if (version == VERSION_ICONS) area->shown_from = labels_leave_at;
+            UI_PARENT(ui, area) {
+                bool line_is_first = is_bar && is_for_finger;
+                if (line_is_first) base_ui_separator_line(ui, colors[Base_UI_Color_TAB_VIEW_BORDER]);
+                if (is_bar) {
+                    sections.bar = base_ui_toolbar_begin(ui, ui_X, "##section bar %x", box->key_hash);
+                    item_parents[version] = sections.bar.box;
+                } else {
+                    ui_Box *sidebar = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_SCROLL_Y | ui_Flag_HOVERABLE | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, "##section sidebar %x %u", box->key_hash, version);
+                    sidebar->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                    enum { SIDEBAR_WIDTH_MIN = 160 };
+                    if (version == VERSION_LABELS) sidebar->size[ui_X].min = SIDEBAR_WIDTH_MIN;
+                    for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) sidebar->style.padding[side] = metrics->list_row_gap;
+                    sidebar->style.bg_color = colors[Base_UI_Color_SOURCE_LIST_TOP];
+                    sidebar->user_data = base_ui_gradient_user_data(ui_Y, colors[Base_UI_Color_SOURCE_LIST_BOTTOM]);
+                    item_parents[version] = sidebar;
+                }
+                bool line_is_last = is_bar && !line_is_first;
+                if (line_is_last) base_ui_separator_line(ui, colors[Base_UI_Color_TAB_VIEW_BORDER]);
+            }
+        }
+
+        for (u32 version = VERSION_LABELS; version <= VERSION_ICONS; version += 1) UI_PARENT(ui, areas[version]) {
+            ui_Box *sidebar = item_parents[version];
+            f32 content_height = sidebar->content_size[ui_Y];
+            bool was_measured = content_height > 0;
+            if (!was_measured) {
+                ui_Style row_style = { .font_size = metrics->font_size };
+                ui_Text_Measurement row_measurement = base_ui_measure_text(ui, "Mg", row_style, 0);
+                content_height = (f32)choice_count * (row_measurement.size[ui_Y] + 2 * metrics->list_row_padding_vertical);
+            }
+            f32 view_height = box->rectangle.size[ui_Y] - ui__padding_on_both_sides(sidebar->style, ui_Y);
+            bool overflows = content_height > view_height + 0.5f;
+            if (overflows) {
+                Base_UI_Scroll_Source source = { .view = sidebar };
+                base_ui_scroll_bar(ui, &sidebar->scroll_offset[ui_Y], view_height, content_height, source, ui_Y, "##section sidebar scroll bar %x %u", box->key_hash, version);
+            }
+            base_ui_separator_line(ui, colors[Base_UI_Color_TAB_VIEW_BORDER]);
+        }
+
+        bool icons_are_shown = ui_is_shown(areas[VERSION_ICONS]);
+        ui_Box *sidebar_shown = item_parents[icons_are_shown ? VERSION_ICONS : VERSION_LABELS];
+        ui_Box *sidebar_hidden = item_parents[icons_are_shown ? VERSION_LABELS : VERSION_ICONS];
+        sidebar_hidden->scroll_offset[ui_Y] = sidebar_shown->scroll_offset[ui_Y];
+
+        ui_Box *content_area = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+        content_area->size[ui_X] = content_area->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        UI_PARENT(ui, content_area) {
+            enum { CONTENT_WIDTH_BESIDE_SIDEBAR = 480 };
+            sections.content_width_beside_sidebar = ui_push(ui, 0, 0);
+            sections.content_width_beside_sidebar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = CONTENT_WIDTH_BESIDE_SIDEBAR };
+            sections.content_width_beside_sidebar->shown_until = becomes_bar_at;
+            sections.content = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_CLIP_TO_PARENT | ui_Flag_MIN_SIZE_IGNORES_CHILDREN, "##section content %x", box->key_hash);
+            sections.content->size[ui_X] = sections.content->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        }
+        if (is_for_finger) ui_move_to_end(areas[VERSION_BAR]);
+    }
+
+    u32 selected_before = *selected;
+    ui_Box *acted_box = ui->pressed_box != 0 ? ui->pressed_box : ui->clicked_box;
+    bool focus_is_inside = false;
+    for (u32 version = 0; version < VERSION_COUNT; version += 1) {
+        bool is_acted_on = acted_box != 0 && acted_box->parent == item_parents[version];
+        u32 items_before_count = 0;
+        for (ui_Box *item = is_acted_on ? acted_box->previous_sibling : 0; item != 0 && items_before_count < UI_MAX_BOX_SLOTS; item = item->previous_sibling) items_before_count += 1;
+        assert(items_before_count < UI_MAX_BOX_SLOTS);
+        bool is_section = is_acted_on && items_before_count < choice_count;
+        if (is_section) *selected = items_before_count;
+        bool version_has_focus = ui->focused_box != 0 && ui->focused_box->parent == item_parents[version] && ui->focused_box != sections.bar.more.popup.button;
+        focus_is_inside = focus_is_inside || version_has_focus;
+    }
+    bool arrow_to_previous = frame->key_pressed[App_Key_LEFT] || frame->key_pressed[App_Key_UP];
+    bool arrow_to_next = frame->key_pressed[App_Key_RIGHT] || frame->key_pressed[App_Key_DOWN];
+    i32 step = (i32)arrow_to_next - (i32)arrow_to_previous;
+    bool arrow_moves_focus = step != 0 && focus_is_inside && app_modifiers_down(frame) == 0 && base_ui__popup_menu.button == 0;
+    if (arrow_moves_focus) {
+        *selected = (u32)CLAMP((i32)*selected + step, 0, (i32)choice_count - 1);
+        ui->focused_box = 0;
+    }
+    sections.changed = *selected != selected_before;
+
+    sections.slots = arena_make(platform->frame_arena, (size_t)VERSION_COUNT * choice_count, Base_UI_Choice_Slot);
+    for (u32 version = 0; version < VERSION_COUNT; version += 1) UI_PARENT(ui, item_parents[version]) {
+        for (u32 i = 0; i < choice_count; i += 1) {
+            bool is_bar = version == VERSION_BAR;
+            bool is_stacked = is_bar && is_for_finger;
+            ui_Flags flags = ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT;
+            flags |= is_stacked ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X;
+            bool is_selected = i == *selected;
+            if (is_selected) flags |= ui_Flag_FOCUSABLE | ui_Flag_DRAW_BACKGROUND;
+            bool draws_border = is_selected && is_bar;
+            if (draws_border) flags |= ui_Flag_DRAW_BORDER;
+            ui_Box box_last_frame = {0};
+            const Base_UI_Choice *choice = &choices[i];
+            ui_Box *item = base_ui__push(ui, flags, &box_last_frame, "%s###section %x %u %u", choice->label, box->key_hash, version, i);
+            bool takes_focus = arrow_moves_focus && is_selected && ui_is_shown(areas[version]);
+            if (takes_focus) {
+                ui->focused_box = item;
+                item->flags |= ui_Flag_FOCUSED;
+            }
+
+            item->style = (ui_Style){
+                .font_size = is_stacked ? metrics->small_font_size : metrics->font_size,
+                .padding = { [ui_Side_LEFT] = metrics->list_row_padding_horizontal, [ui_Side_TOP] = metrics->list_row_padding_vertical, [ui_Side_RIGHT] = metrics->list_row_padding_horizontal, [ui_Side_BOTTOM] = metrics->list_row_padding_vertical },
+                .fg_color = is_selected && !is_bar ? colors[Base_UI_Color_SELECTION_TEXT] : colors[Base_UI_Color_TEXT],
+                .bg_color = is_bar ? colors[Base_UI_Color_TAB_TOOLBAR] : colors[Base_UI_Color_MENU_HIGHLIGHT],
+                .border_color = colors[Base_UI_Color_TAB_TOOLBAR_BORDER],
+                .border_width = is_bar ? 1.f : 0,
+                .border_radius = metrics->tab_toolbar_radius,
+            };
+            bool draws_selection = is_selected && !is_bar;
+            u64 item_revealed_data = (u64)Base_UI_Draw_NONE | ((u64)item->key_hash << 8);
+            bool must_be_revealed = draws_selection && ui_is_shown(areas[version]) && box->user_data != item_revealed_data;
+            if (must_be_revealed) {
+                ui_reveal(ui, item);
+                box->user_data = item_revealed_data;
+            }
+            if (draws_selection) item->user_data = (u64)Base_UI_Material_Part_SELECTION << 48;
+
+            (void)base_ui__button_icon_box(ui, item, 0);
+            if (version == VERSION_LABELS) item->style.child_alignment[ui_X] = ui_Align_START;
+            if (version == VERSION_ICONS) base_ui_help_tag(ui, item, "%s", choice->label);
+            bool fills_width = is_stacked || !is_bar;
+            if (fills_width) item->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            static const Base_UI_Choice_Place place_from_version[VERSION_COUNT] = {
+                [VERSION_BAR] = Base_UI_Choice_Place_BAR,
+                [VERSION_LABELS] = Base_UI_Choice_Place_SIDEBAR,
+                [VERSION_ICONS] = Base_UI_Choice_Place_SIDEBAR_NARROW,
+            };
+            sections.slots[sections.slot_count] = (Base_UI_Choice_Slot){ .box = item, .choice = choice, .icon = choice->icon, .item = i, .place = place_from_version[version], .shared_hash = box->key_hash + 1 + i, .is_selected = is_selected };
+            sections.slot_count += 1;
+            bool never_leaves = is_bar && is_selected;
+            if (never_leaves) item->shown_until = UI_NEVER;
+            bool selection_may_move = is_bar || is_for_finger;
+            if (is_selected && selection_may_move) base_ui__selection_moves_to(item);
+            base_ui__look_fade_if_changed(ui, item, &box_last_frame);
+        }
+    }
+
+    return sections;
+}
+
+static void base_ui_sections_end(ui_State *ui, Base_UI_Sections *sections) {
+    ui_Box *more_button = sections->bar.more.popup.button;
+    if (!sections->bar.more.is_open) more_button->flags &= ~(ui_Flags)(ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER);
+    Platform *platform = ui->user_data;
+    if (platform->frame.main_pointer_is_finger) UI_PARENT(ui, more_button) {
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        more_button->flags |= ui_Flag_CHILD_AXIS_Y;
+        more_button->size[ui_X] = more_button->size[ui_Y] = (ui_Size){0};
+        more_button->size[ui_X].kind = ui_Size_Kind_GROW;
+        more_button->style.font_size = metrics->small_font_size;
+        more_button->style.border_radius = metrics->tab_toolbar_radius;
+        more_button->style.child_gap = metrics->tab_toolbar_gap;
+        for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) {
+            bool is_vertical = side == ui_Side_TOP || side == ui_Side_BOTTOM;
+            more_button->style.padding[side] = is_vertical ? metrics->list_row_padding_vertical : metrics->list_row_padding_horizontal;
+        }
+        base_ui__icon_align(more_button, more_button->first_child, true);
+        ui_push(ui, ui_Flag_DRAW_TEXT, "More###")->style.font_size = metrics->small_font_size;
+    }
+    base_ui_toolbar_end(ui, &sections->bar);
+}
+
+static Base_UI_Radio_List base_ui_radio_list(ui_State *ui, u32 *selected, const Base_UI_Choice *choices, u32 choice_count, ui_Axis axis, const char *format, ...) {
+    assert(choice_count > 0);
+    assert(choice_count <= BASE_UI_RADIO_LIST_COUNT_MAX);
+    assert(*selected < choice_count);
+
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, flags, &box_last_frame, format, arguments);
+    Base_UI_Radio_List list = { .box = ui_pushv(ui, axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, &box_last_frame, format, arguments) };
     va_end(arguments);
+    ui_Box *box = list.box;
+    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
 
-    static struct {
-        ui_Box *from;
-        ui_Box *target;
-        i32 direction;
-        u64 frame_id;
-    } move;
-    bool move_is_stale = move.direction != 0 && move.frame_id + 1 < ui->frame_id;
-    if (move_is_stale) move.direction = 0;
-    bool previous_is_radio_button = box->previous_sibling != 0 && (Base_UI_Draw)(box->previous_sibling->user_data & 0xff) == Base_UI_Draw_RADIO_BUTTON;
-    bool is_next_target = move.direction > 0 && previous_is_radio_button && box->previous_sibling == move.from;
-    bool is_previous_target = move.direction < 0 && box == move.target;
     Platform *platform = ui->user_data;
-    if (is_next_target || is_previous_target) {
-        box->flags |= ui_Flag_CLICKED | ui_Flag_FOCUSED;
-        ui->focused_box = box;
-        move.direction = 0;
+    const App_Frame_Info *frame = &platform->frame;
+    bool has_circles = !frame->main_pointer_is_finger;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    const u32 *colors = base_ui_theme->colors;
+    static const f32 row_becomes_list_at = 0.8f;
+    box->stacks_from = axis == ui_X ? row_becomes_list_at : 0;
+    box->stretches_children_when_stacked = true;
+    if (has_circles) box->style.child_gap = metrics->radio_button_stack_gap;
+    else {
+        box->flags |= ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER;
+        ui_Style frame_style = { .bg_color = colors[Base_UI_Color_LIST_BACKGROUND], .border_color = colors[Base_UI_Color_LIST_BORDER], .border_width = 1.f, .border_radius = metrics->tab_view_radius };
+        box->style = frame_style;
     }
 
-    bool focused = !!(box->flags & ui_Flag_FOCUSED);
-    App_Frame_Info *frame = &platform->frame;
+    u32 selected_before = *selected;
+    ui_Box *rows[BASE_UI_RADIO_LIST_COUNT_MAX] = {0};
+    ui_Box rows_last_frame[BASE_UI_RADIO_LIST_COUNT_MAX] = {0};
+    bool row_is_focused = false;
+    UI_PARENT(ui, box) {
+        for (u32 i = 0; i < choice_count; i += 1) {
+            if (!has_circles && i > 0) {
+                ui_Box *line_between = base_ui_separator_line(ui, colors[Base_UI_Color_LIST_BORDER]);
+                line_between->size[ui_X].value = 1.f;
+            }
+            rows[i] = base_ui__push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &rows_last_frame[i], "##radio list row %x %u", box->key_hash, i);
+            if (rows[i]->flags & ui_Flag_CLICKED) *selected = i;
+            row_is_focused = row_is_focused || ui->focused_box == rows[i];
+        }
+    }
+
     bool arrow_to_previous = frame->key_pressed[App_Key_LEFT] || frame->key_pressed[App_Key_UP];
     bool arrow_to_next = frame->key_pressed[App_Key_RIGHT] || frame->key_pressed[App_Key_DOWN];
-    bool arrow_is_pressed = arrow_to_previous || arrow_to_next;
-    if (focused && selected && arrow_is_pressed) {
-        move.from = box;
-        move.direction = arrow_to_next ? 1 : -1;
-        move.target = arrow_to_previous && previous_is_radio_button ? box->previous_sibling : 0;
-        move.frame_id = ui->frame_id;
-        if (arrow_to_previous && !previous_is_radio_button) move.direction = 0;
+    i32 step = (i32)arrow_to_next - (i32)arrow_to_previous;
+    bool arrow_moves_focus = step != 0 && row_is_focused && base_ui__popup_menu.button == 0;
+    if (arrow_moves_focus) {
+        *selected = (u32)CLAMP((i32)*selected + step, 0, (i32)choice_count - 1);
+        ui->focused_box->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
+        ui->focused_box = rows[*selected];
+        ui->focused_box->flags |= ui_Flag_FOCUSED;
     }
 
+    ui_Text_Measurement line = base_ui_measure_text(ui, "Mg", (ui_Style){ .font_size = metrics->font_size }, 0);
+    f32 line_height = line.size[ui_Y];
+    for (u32 i = 0; i < choice_count; i += 1) {
+        ui_Box *row = rows[i];
+        bool is_selected = i == *selected;
+        if (!is_selected) row->flags &= ~(ui_Flags)ui_Flag_FOCUSABLE;
+        row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        if (has_circles) {
+            f32 padding = metrics->radio_button_padding_vertical;
+            f32 padding_top = padding + MAX(0.5f * (metrics->radio_button_size - line_height), 0);
+            row->style.padding[ui_Side_LEFT] = metrics->radio_button_inset + metrics->radio_button_size + metrics->radio_button_label_gap;
+            row->style.padding[ui_Side_TOP] = padding_top;
+            row->style.padding[ui_Side_RIGHT] = metrics->radio_button_padding_horizontal;
+            row->style.padding[ui_Side_BOTTOM] = padding;
+            row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = metrics->radio_button_size + 2.f * padding };
+            row->baseline_from_top = padding_top + 0.5f * line_height + base_ui_theme->text_baseline_below_middle;
+            row->user_data = (u64)Base_UI_Draw_RADIO_BUTTON | ((u64)is_selected << 8);
+        } else {
+            ui_Corner_Flags square_corners = 0;
+            bool is_in_column = axis == ui_Y || ui__child_axis(&box_last_frame) == ui_Y;
+            if (i > 0) square_corners |= ui_Corner_Flag_TOP_LEFT | (is_in_column ? ui_Corner_Flag_TOP_RIGHT : ui_Corner_Flag_BOTTOM_LEFT);
+            if (i + 1 < choice_count) square_corners |= ui_Corner_Flag_BOTTOM_RIGHT | (is_in_column ? ui_Corner_Flag_BOTTOM_LEFT : ui_Corner_Flag_TOP_RIGHT);
+            ui_Style row_style = {
+                .child_gap = metrics->list_row_gap,
+                .padding = {
+                    [ui_Side_LEFT] = metrics->list_row_padding_horizontal,
+                    [ui_Side_TOP] = metrics->list_row_padding_vertical,
+                    [ui_Side_RIGHT] = metrics->list_row_padding_horizontal,
+                    [ui_Side_BOTTOM] = metrics->list_row_padding_vertical,
+                },
+                .bg_color = colors[Base_UI_Color_LIST_SELECTION_FLAT],
+                .border_radius = metrics->tab_view_radius,
+                .square_corners = square_corners,
+            };
+            row->style = row_style;
+            if (row->flags & ui_Flag_HELD_OVER) row->flags |= ui_Flag_DRAW_BACKGROUND;
+        }
+        UI_PARENT(ui, row) {
+            ui_Box *column = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+            column->style.child_gap = metrics->radio_button_stack_gap;
+            column->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            list.below[i] = column;
+            ui_Box *lines = 0;
+            UI_PARENT(ui, column) lines = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+            lines->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            list.slots[i] = (Base_UI_Choice_Slot){ .box = lines, .choice = &choices[i], .icon = choices[i].icon, .item = i, .place = Base_UI_Choice_Place_RADIO_ROW, .is_selected = is_selected };
+            column->children_are_disabled = !is_selected;
 
-    if (box->flags & ui_Flag_CLICKED) {
-        *selection = value;
-        selected = true;
+            if (!has_circles) {
+                static const f32 mark_width_fraction = 0.8f;
+                f32 mark_width = mark_width_fraction * metrics->font_size;
+                f32 mark_height = mark_width * metrics->menu_check_mark_height / metrics->menu_check_mark_width;
+                ui_Box *mark_space = ui_push(ui, 0, 0);
+                mark_space->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = mark_width };
+                if (is_selected) UI_PARENT(ui, mark_space) base_ui_icon(ui, base_ui_icons.check_mark, 0, mark_width, mark_height, false)->style.fg_color = colors[Base_UI_Color_INDICATOR_CHECKED];
+            }
+        }
+        base_ui__look_fade_if_changed(ui, row, &rows_last_frame[i]);
     }
-    assert(radios.count < MAX_RADIO_BUTTONS);
-    Radio_Record record = { .box = box, .selection = selection, .value = value };
-    radios.records[radios.count] = record;
-    radios.count += 1;
 
-    f32 circle_and_gap = base_ui_theme->metrics.radio_button_size + (label_below ? base_ui_theme->metrics.radio_button_label_gap_below : base_ui_theme->metrics.radio_button_label_gap);
-    ui_Style style = {
-        .font_size = base_ui_theme->metrics.font_size,
-        .padding = { [ui_Side_LEFT] = base_ui_theme->metrics.radio_button_padding_horizontal, [ui_Side_TOP] = base_ui_theme->metrics.radio_button_padding_vertical, [ui_Side_RIGHT] = base_ui_theme->metrics.radio_button_padding_horizontal, [ui_Side_BOTTOM] = base_ui_theme->metrics.radio_button_padding_vertical },
-        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
-        .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
-    };
-    if (label_below) {
-        style.padding[ui_Side_TOP] = circle_and_gap;
-        style.child_alignment[ui_X] = ui_Align_CENTER;
-    } else style.padding[ui_Side_LEFT] = circle_and_gap;
-    box->style = style;
-    box->user_data = (u64)Base_UI_Draw_RADIO_BUTTON | ((u64)selected << 8) | ((u64)label_below << 9);
-    base_ui__look_fade_if_changed(ui, box, &box_last_frame);
-    return box;
+    list.slot_count = choice_count;
+    list.changed = *selected != selected_before;
+    return list;
 }
 
 typedef struct {
     ui_Box *box;
     f32 grab_offset;
     f32 value_at_press;
-    f32 previous_mouse_x;
+    f32 previous_mouse;
     bool press_is_on_knob;
     bool previous_press_is_on_knob;
 } Base_UI_Slider_Drag;
 
 
-
 typedef struct {
     ui_Box *dismissed_box;
     f64 last_shown_seconds;
+    u32 finger_box_key_hash;
+    f64 finger_lifted_seconds;
 } Base_UI_Help_Tag;
 
-// TODO(felix): Without hover, show help tags on long press.
 static void base_ui_help_tag(ui_State *ui, ui_Box *box, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char text[128] = {0};
+    (void)small_vsnprintf(text, sizeof text, format, arguments);
+    va_end(arguments);
+
     static Base_UI_Help_Tag base_ui__help_tag;
     Base_UI_Help_Tag *tag = &base_ui__help_tag;
     bool mouse_is_resting_on_box = ui->box_resting_under_mouse == box;
@@ -7053,74 +9389,113 @@ static void base_ui_help_tag(ui_State *ui, ui_Box *box, const char *format, ...)
     bool another_tag_was_just_shown = ui->seconds - tag->last_shown_seconds < 0.5;
     f32 delay = another_tag_was_just_shown ? 0 : 1.f;
     bool may_show = ui->hover_is_supported && mouse_is_resting_on_box && tag->dismissed_box != box && ui->held_box == 0;
-    bool shows = may_show && box->seconds_hovered >= delay;
-    if (may_show && !shows) ui_request_frame(ui, (f64)(delay - box->seconds_hovered));
+    bool shows_for_mouse = may_show && box->seconds_hovered >= delay;
+    if (may_show && !shows_for_mouse) ui_request_frame(ui, (f64)(delay - box->seconds_hovered));
     Platform *platform = ui->user_data;
-    if (shows && platform->frame.key_pressed[App_Key_ESCAPE]) {
+    if (shows_for_mouse && platform->frame.key_pressed[App_Key_ESCAPE]) {
         tag->dismissed_box = box;
-        shows = false;
+        shows_for_mouse = false;
+    }
+    if (shows_for_mouse) tag->last_shown_seconds = ui->seconds;
+
+    bool shows_for_finger = false;
+    if (!ui->hover_is_supported) {
+        box->takes_long_press = true;
+        Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
+        if (ui->long_pressed_box == box) {
+            (void)small_snprintf(menu->long_pressed_name, sizeof menu->long_pressed_name, "%s", text);
+            menu->frame_id_of_long_pressed_name = ui->frame_id;
+            ui_request_frame(ui, 0);
+        }
+        bool menu_had_time_to_open = ui->long_held_box == box && ui->long_pressed_box != box;
+        if (menu_had_time_to_open) {
+            tag->finger_box_key_hash = box->key_hash;
+            tag->finger_lifted_seconds = ui->seconds;
+        }
+        bool is_replaced = menu->button != 0 || platform->frame.mouse_clicked[App_Mouse_Button_LEFT];
+        if (is_replaced) tag->finger_box_key_hash = 0;
+        static const f64 seconds_shown_after_lift = 1.5;
+        f64 seconds_left = tag->finger_lifted_seconds + seconds_shown_after_lift - ui->seconds;
+        shows_for_finger = tag->finger_box_key_hash == box->key_hash && seconds_left > 0;
+        if (shows_for_finger) ui_request_frame(ui, seconds_left);
     }
 
-    if (shows) {
-        tag->last_shown_seconds = ui->seconds;
-        va_list arguments;
-        va_start(arguments, format);
-        char text[256] = {0};
-        (void)small_vsnprintf(text, sizeof text, format, arguments);
-        va_end(arguments);
+    if (shows_for_mouse || shows_for_finger) {
+        ui_Style style = base_ui_theme->help_tag_style;
+        const f32 *root_position = ui->root->rectangle.position;
+        f32 position[ui_Axis_COUNT] = { ui_mouse_position(ui)[ui_X], ui_mouse_position(ui)[ui_Y] + base_ui_theme->metrics.help_tag_offset_below_mouse };
+        if (shows_for_finger) {
+            style.font_size = base_ui_theme->metrics.font_size;
+            ui_Text_Measurement measurement = base_ui_measure_text(ui, text, style, 0);
+            f32 size[ui_Axis_COUNT] = {0};
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) size[axis] = measurement.size[axis] + ui__padding_on_both_sides(style, axis);
+            enum { DISTANCE_FROM_BOX = 12 };
+            ui_Rectangle anchor = box->rectangle;
+            position[ui_X] = anchor.position[ui_X] + 0.5f * (anchor.size[ui_X] - size[ui_X]);
+            position[ui_Y] = anchor.position[ui_Y] - (f32)DISTANCE_FROM_BOX - size[ui_Y];
+            bool fits_above = position[ui_Y] >= root_position[ui_Y];
+            if (!fits_above) {
+                f32 room_left = anchor.position[ui_X] - root_position[ui_X];
+                f32 anchor_end = anchor.position[ui_X] + anchor.size[ui_X];
+                f32 room_right = root_position[ui_X] + ui->window_size[ui_X] - anchor_end;
+                position[ui_X] = room_left > room_right ? anchor.position[ui_X] - (f32)DISTANCE_FROM_BOX - size[ui_X] : anchor_end + (f32)DISTANCE_FROM_BOX;
+                position[ui_Y] = anchor.position[ui_Y] + 0.5f * (anchor.size[ui_Y] - size[ui_Y]);
+            }
+        }
 
         ui_Box *previous_parent = ui_set_parent(ui, ui->root);
         int previous_disabled = ui_set_disabled(ui, 0);
-        ui_Box *label = ui_push_styled(ui, ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_TEXT, &base_ui_theme->help_tag_style, "%s###base ui help tag", text);
+        ui_Box *label = ui_push_styled(ui, ui_Flag_FLOATING | ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_TEXT, &style, "%s###base ui help tag", text);
         label->user_data = (u64)Base_UI_Material_Part_PLAIN << 48;
-        label->float_offset_from_parent_top_left[ui_X] = ui_mouse_position(ui)[ui_X] - ui->root->rectangle.position[ui_X];
-        label->float_offset_from_parent_top_left[ui_Y] = ui_mouse_position(ui)[ui_Y] - ui->root->rectangle.position[ui_Y] + base_ui_theme->metrics.help_tag_offset_below_mouse;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) label->float_offset_from_parent_top_left[axis] = position[axis] - root_position[axis];
         ui_set_disabled(ui, previous_disabled);
         ui_set_parent(ui, previous_parent);
     }
 }
 
-static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 reset_value, u32 tick_count, Base_UI_Slider_Flags flags, const char *format, ...) {
+static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 reset_value, u32 tick_count, Base_UI_Slider_Flags flags, ui_Axis axis, const char *format, ...) {
     assert(max > min);
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT | ui_Flag_KEEPS_FINGER | (axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : 0), &box_last_frame, format, arguments);
     va_end(arguments);
 
-    static Base_UI_Slider_Drag base_ui__slider_drag;
-    Base_UI_Slider_Drag *drag = &base_ui__slider_drag;
-
-    f32 knob_size = base_ui_theme->metrics.slider_knob_size;
-    f32 travel = MAX(box->rectangle.size[ui_X] - knob_size, 1.f);
-    f32 travel_left = box->rectangle.position[ui_X] + 0.5f * knob_size;
+    f32 low_end = box->rectangle.position[axis];
+    if (axis == ui_Y) low_end = -(low_end + box->rectangle.size[axis]);
     f32 old_value = *value;
     f32 range = max - min;
     f32 fraction = CLAMP((*value - min) / range, 0, 1.f);
     bool is_pressed_or_held = !!(box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
     Platform *platform = ui->user_data;
-    f32 mouse_x = is_pressed_or_held ? ui_mouse_position(ui)[ui_X] : 0;
+    f32 knob_size = base_ui_theme->metrics.slider_knob_size;
+    f32 mouse = is_pressed_or_held ? ui_mouse_position(ui)[axis] : 0;
+    if (axis == ui_Y) mouse = -mouse;
 
+    f32 travel_start = low_end + 0.5f * knob_size;
+    static Base_UI_Slider_Drag base_ui__slider_drag;
+    Base_UI_Slider_Drag *drag = &base_ui__slider_drag;
+    f32 travel = MAX(box->rectangle.size[axis] - knob_size, 1.f);
     if (box->flags & ui_Flag_PRESSED_LEFT) {
         drag->previous_press_is_on_knob = drag->press_is_on_knob;
-        f32 knob_centre = travel_left + fraction * travel;
-        bool press_is_on_knob = fabsf(mouse_x - knob_centre) <= 0.5f * knob_size;
+        f32 knob_centre = travel_start + fraction * travel;
+        bool press_is_on_knob = fabsf(mouse - knob_centre) <= 0.5f * knob_size;
         drag->press_is_on_knob = press_is_on_knob;
         drag->box = box;
-        drag->grab_offset = press_is_on_knob ? mouse_x - knob_centre : 0;
+        drag->grab_offset = press_is_on_knob ? mouse - knob_centre : 0;
         drag->value_at_press = *value;
-        drag->previous_mouse_x = mouse_x;
+        drag->previous_mouse = mouse;
     }
     App_Frame_Info *frame = &platform->frame;
     bool is_dragging = (box->flags & ui_Flag_HELD_LEFT) && drag->box == box;
     if (is_dragging) {
         bool is_fine = frame->key_down[App_Key_ALT];
         if (is_fine) {
-            fraction = CLAMP(fraction + base_ui__drag_scale_while_alt_held * (mouse_x - drag->previous_mouse_x) / travel, 0, 1.f);
-            drag->grab_offset = mouse_x - (travel_left + fraction * travel);
-        } else fraction = CLAMP((mouse_x - drag->grab_offset - travel_left) / travel, 0, 1.f);
+            fraction = CLAMP(fraction + base_ui__drag_scale_while_alt_held * (mouse - drag->previous_mouse) / travel, 0, 1.f);
+            drag->grab_offset = mouse - (travel_start + fraction * travel);
+        } else fraction = CLAMP((mouse - drag->grab_offset - travel_start) / travel, 0, 1.f);
         *value = min + fraction * range;
-        drag->previous_mouse_x = mouse_x;
+        drag->previous_mouse = mouse;
     }
     bool shows_readout = !(flags & Base_UI_Slider_Flag_HIDES_READOUT);
     if (is_dragging && shows_readout) {
@@ -7133,8 +9508,17 @@ static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 re
         ui_Style tag_style = base_ui_theme->help_tag_style;
         ui_Text_Measurement readout_measurement = base_ui_measure_text(ui, readout, tag_style, 0);
         f32 tag_width = readout_measurement.size[ui_X] +tag_style.padding[ui_Side_LEFT] + tag_style.padding[ui_Side_RIGHT];
-        tag->float_offset_from_parent_top_left[ui_X] = fraction * travel + 0.5f * (knob_size - tag_width);
-        tag->float_offset_from_parent_top_left[ui_Y] = -base_ui_theme->metrics.slider_readout_offset_above;
+        f32 offset_above = base_ui_theme->metrics.slider_readout_offset_above;
+        if (axis == ui_X) {
+            tag->float_offset_from_parent_top_left[ui_X] = fraction * travel + 0.5f * (knob_size - tag_width);
+            tag->float_offset_from_parent_top_left[ui_Y] = -offset_above;
+        } else {
+            f32 tag_height = readout_measurement.size[ui_Y] + tag_style.padding[ui_Side_TOP] + tag_style.padding[ui_Side_BOTTOM];
+            f32 gap = MAX(offset_above - tag_height, 0);
+            bool has_room_on_left = box->rectangle.position[ui_X] - gap - tag_width >= ui->root->rectangle.position[ui_X];
+            tag->float_offset_from_parent_top_left[ui_X] = has_room_on_left ? -(gap + tag_width) : box->rectangle.size[ui_X] + gap;
+            tag->float_offset_from_parent_top_left[ui_Y] = (1.f - fraction) * travel + 0.5f * (knob_size - tag_height);
+        }
         ui_set_parent(ui, previous_parent);
     }
     bool drag_is_cancelled = (box->flags & ui_Flag_RELEASED_LEFT) && drag->box == box && ui->released_box_was_cancelled;
@@ -7157,9 +9541,13 @@ static ui_Box *base_ui_slider(ui_State *ui, f32 *value, f32 min, f32 max, f32 re
     if (fabsf(*value - old_value) > 0) box->flags |= ui_Flag_CLICKED;
 
     fraction = CLAMP((*value - min) / range, 0, 1.f);
+    if (frame->main_pointer_is_finger) tick_count = 0;
+    static const f32 length_min = 80.f;
+    box->size[axis] = (ui_Size){ .kind = ui_Size_Kind_SHRINK, .value = base_ui_theme->metrics.slider_width, .min = length_min };
     f32 tick_area = tick_count >= 2 ? base_ui_theme->metrics.slider_tick_area_height : 0;
-    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.slider_width };
-    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (base_ui_theme->metrics.slider_knob_size + tick_area) };
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    box->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (base_ui_theme->metrics.slider_knob_size + tick_area) };
+    if (axis == ui_X) box->baseline_from_top = 0.5f * base_ui_theme->metrics.slider_knob_size + base_ui_theme->text_baseline_below_middle;
     u16 knob_position = (u16)(fraction * 65535.f + 0.5f);
     box->user_data = (u64)Base_UI_Draw_SLIDER | ((u64)knob_position << 8) | ((u64)(tick_count & 0xff) << 24);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
@@ -7171,6 +9559,7 @@ typedef struct {
     ui_Box *box;
     i32 direction;
     f32 seconds_until_repeat;
+    u32 repeat_count;
 } Base_UI_Hold;
 
 typedef struct {
@@ -7178,7 +9567,8 @@ typedef struct {
     bool is_pressed_down;
 } Base_UI_Hold_Steps;
 
-static Base_UI_Hold_Steps base_ui__hold_steps(ui_State *ui, ui_Box *box, i32 direction_under_mouse) {
+static Base_UI_Hold_Steps base_ui__hold_steps(ui_State *ui, ui_Box *box, i32 direction_under_mouse, bool speeds_up) {
+    box->flags |= ui_Flag_KEEPS_FINGER;
     Platform *platform = ui->user_data;
     static Base_UI_Hold base_ui__hold;
     Base_UI_Hold *hold = &base_ui__hold;
@@ -7187,6 +9577,7 @@ static Base_UI_Hold_Steps base_ui__hold_steps(ui_State *ui, ui_Box *box, i32 dir
         hold->box = box;
         hold->direction = direction_under_mouse;
         hold->seconds_until_repeat = platform->frame.key_repeat_delay_seconds;
+        hold->repeat_count = 0;
         steps += direction_under_mouse;
     }
     bool is_holding = (box->flags & ui_Flag_HELD_LEFT) && hold->box == box;
@@ -7195,7 +9586,15 @@ static Base_UI_Hold_Steps base_ui__hold_steps(ui_State *ui, ui_Box *box, i32 dir
         hold->seconds_until_repeat -= platform->frame.seconds_since_last_frame;
         if (hold->seconds_until_repeat <= 0) {
             steps += hold->direction;
-            hold->seconds_until_repeat += platform->frame.key_repeat_interval_seconds;
+            f32 interval_seconds = platform->frame.key_repeat_interval_seconds;
+            if (speeds_up) {
+                static const f32 first_interval_seconds = 0.2f;
+                static const f32 speed_gained_per_repeat = 0.2f;
+                f32 slower_interval_seconds = first_interval_seconds / (1.f + speed_gained_per_repeat * (f32)hold->repeat_count);
+                interval_seconds = MAX(interval_seconds, slower_interval_seconds);
+            }
+            hold->seconds_until_repeat += interval_seconds;
+            hold->repeat_count += 1;
         }
     }
     if (is_holding) ui_request_frame(ui, (f64)hold->seconds_until_repeat);
@@ -7205,7 +9604,7 @@ static Base_UI_Hold_Steps base_ui__hold_steps(ui_State *ui, ui_Box *box, i32 dir
 }
 
 static u32 base_ui_held_steps(ui_State *ui, ui_Box *box) {
-    Base_UI_Hold_Steps hold_steps = base_ui__hold_steps(ui, box, 1);
+    Base_UI_Hold_Steps hold_steps = base_ui__hold_steps(ui, box, 1, false);
     return (u32)hold_steps.steps;
 }
 
@@ -7216,12 +9615,11 @@ static ui_Box *base_ui_spinner(ui_State *ui, const char *format, ...) {
     va_end(arguments);
     f32 size = base_ui_theme->metrics.spinner_size;
     box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = size };
+    box->baseline_from_top = 0.5f * size + base_ui_theme->text_baseline_below_middle;
     box->style.fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY];
     f32 spokes_passed = base_ui__spinner_phase * (f32)BASE_UI_SPINNER_SPOKE_COUNT;
     u64 leading_spoke = (u64)spokes_passed % BASE_UI_SPINNER_SPOKE_COUNT;
     box->user_data = (u64)Base_UI_Draw_SPINNER | (leading_spoke << 8);
-    f32 spoke_left = 1.f - (spokes_passed - floorf(spokes_passed));
-    ui_request_frame(ui, (f64)(spoke_left * base_ui_theme->spinner_period_seconds / (f32)BASE_UI_SPINNER_SPOKE_COUNT));
     return box;
 }
 
@@ -7237,7 +9635,7 @@ static ui_Box *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, 
 
     f32 handle_size = base_ui_theme->metrics.split_divider_handle_size;
     ui_Box *previous_parent = ui_set_parent(ui, line);
-    ui_Box *handle = ui_push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##base ui split divider handle %u", line->key_hash);
+    ui_Box *handle = ui_push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_KEEPS_FINGER, "##base ui split divider handle %u", line->key_hash);
     handle->float_offset_from_parent_top_left[axis] = -0.5f * (handle_size - 1.f);
     handle->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = handle_size };
     handle->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(line->rectangle.size[cross_axis], 1.f) };
@@ -7269,52 +9667,94 @@ static ui_Box *base_ui_split_divider(ui_State *ui, f32 *size, f32 min, f32 max, 
     return line;
 }
 
-static ui_Box *base_ui_switch(ui_State *ui, bool *on, const char *format, ...) {
+static ui_Box *base_ui_toggle(ui_State *ui, bool *on, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE, &box_last_frame, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
 
-    f32 ring = base_ui_theme->metrics.focus_ring_width;
-    f32 width = base_ui_theme->metrics.switch_width;
-    f32 height = base_ui_theme->metrics.switch_height;
-    f32 inset = base_ui_theme->metrics.switch_knob_inset;
-    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = width + 2.f * ring };
-    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = height + 2.f * ring };
+    bool has_label = box->display_string[0] != 0;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    f32 ring = metrics->focus_ring_width;
+    ui_Style style = {
+        .font_size = metrics->font_size,
+        .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+        .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
+        .border_radius = 4.f,
+    };
 
-    u64 knob_animation_id = box->key_hash;
-    f32 resting_fraction = *on ? 1.f : 0;
-    f32 shown_fraction = animate_get(&base_ui__animations, knob_animation_id, resting_fraction);
-    static f32 knob_fraction_at_press;
-    if (box->flags & ui_Flag_PRESSED_LEFT) knob_fraction_at_press = shown_fraction;
+    Platform *platform = ui->user_data;
+    if (platform->frame.main_pointer_is_finger) {
+        style.child_gap = metrics->form_label_gap;
+        box->style = style;
+        if (has_label) {
+            enum { ROW_WIDTH_MAX = 480 };
+            box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW, .max = (f32)ROW_WIDTH_MAX };
+            UI_PARENT(ui, box) {
+                ui_Style label_style = { .font_size = metrics->font_size, .fg_color = style.fg_color };
+                bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+                if (disabled) label_style.fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED];
+                ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_WRAP_TEXT, &label_style, "%s###", box->display_string)->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            }
+        }
 
-    bool is_held = !!(box->flags & ui_Flag_HELD_LEFT);
-    bool is_released = !!(box->flags & ui_Flag_RELEASED_LEFT);
-    f32 drag = is_held || is_released ? ui_mouse_position(ui)[ui_X] - ui->mouse_position_at_press[ui_X] : 0;
-    f32 knob_size = height - 2.f * inset;
-    f32 travel = width - 2.f * inset - knob_size;
-    f32 dragged_fraction = CLAMP(knob_fraction_at_press + drag / MAX(travel, 1.f), 0, 1.f);
+        ui_Box *track = 0;
+        UI_PARENT(ui, box) track = ui_push(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_KEEPS_FINGER, "##toggle switch %x", box->key_hash);
+        f32 width = metrics->switch_width;
+        f32 height = metrics->switch_height;
+        track->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = width + 2.f * ring };
+        track->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = height + 2.f * ring };
+        track->baseline_from_top = 0.5f * (height + 2.f * ring) + base_ui_theme->text_baseline_below_middle;
 
-    f32 drag_threshold = 3.f;
-    bool follows_drag = is_held || is_released;
-    bool has_moved = follows_drag && fabsf(drag) > drag_threshold;
-    bool ends_drag = is_released && has_moved;
-    bool toggles = (box->flags & ui_Flag_CLICKED) && !has_moved;
-    if (ends_drag) {
-        *on = dragged_fraction > 0.5f;
-        animate_start(&base_ui__animations, knob_animation_id, dragged_fraction, *on ? 1.f : 0, base_ui_theme->switch_knob_curve);
+        u64 knob_animation_id = box->key_hash;
+        f32 shown_fraction = animate_get(&base_ui__animations, knob_animation_id, *on ? 1.f : 0);
+        static f32 knob_fraction_at_press;
+        if (track->flags & ui_Flag_PRESSED_LEFT) knob_fraction_at_press = shown_fraction;
+
+        bool track_is_held = !!(track->flags & ui_Flag_HELD_LEFT);
+        bool track_is_released = !!(track->flags & ui_Flag_RELEASED_LEFT);
+        bool follows_drag = track_is_held || track_is_released;
+        f32 drag = follows_drag ? ui_mouse_position(ui)[ui_X] - ui->mouse_position_at_press[ui_X] : 0;
+        f32 inset = metrics->switch_knob_inset;
+        f32 knob_size = height - 2.f * inset;
+        f32 travel = width - 2.f * inset - knob_size;
+        f32 dragged_fraction = CLAMP(knob_fraction_at_press + drag / MAX(travel, 1.f), 0, 1.f);
+
+        f32 drag_threshold = 3.f;
+        bool has_moved = follows_drag && fabsf(drag) > drag_threshold;
+        bool ends_drag = track_is_released && has_moved;
+        bool track_is_tapped = (track->flags & ui_Flag_CLICKED) && !has_moved;
+        bool is_tapped = track_is_tapped || (box->flags & ui_Flag_CLICKED);
+        if (ends_drag) {
+            *on = dragged_fraction > 0.5f;
+            animate_start(&base_ui__animations, knob_animation_id, dragged_fraction, *on ? 1.f : 0, base_ui_theme->switch_knob_curve);
+        }
+        if (is_tapped) {
+            *on = !*on;
+            animate_start(&base_ui__animations, knob_animation_id, shown_fraction, *on ? 1.f : 0, base_ui_theme->switch_knob_curve);
+        }
+
+        f32 knob_fraction = animate_get(&base_ui__animations, knob_animation_id, *on ? 1.f : 0);
+        if (track_is_held && has_moved) knob_fraction = dragged_fraction;
+        u64 fraction_bits = (u64)(CLAMP(knob_fraction, 0, 1.f) * 65535.f + 0.5f);
+        bool is_pressed = track_is_held || (box->flags & ui_Flag_HELD_OVER);
+        track->user_data = (u64)Base_UI_Draw_SWITCH | ((u64)*on << 8) | ((u64)is_pressed << 9) | (fraction_bits << 16);
+    } else {
+        if (box->flags & ui_Flag_CLICKED) *on = !*on;
+        box->flags |= ui_Flag_DRAW_TEXT;
+        style.padding[ui_Side_LEFT] = ring;
+        if (has_label) {
+            style.padding[ui_Side_LEFT] = metrics->checkbox_size + metrics->checkbox_label_gap + ring;
+            style.padding[ui_Side_RIGHT] = metrics->checkbox_padding_right;
+            style.padding[ui_Side_TOP] = style.padding[ui_Side_BOTTOM] = metrics->checkbox_padding_vertical;
+        } else {
+            box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->checkbox_size + 2.f * ring };
+        }
+        box->style = style;
+        box->user_data = (u64)Base_UI_Draw_CHECKBOX | ((u64)*on << 8);
+        base_ui__look_fade_if_changed(ui, box, &box_last_frame);
     }
-    if (toggles) {
-        *on = !*on;
-        animate_start(&base_ui__animations, knob_animation_id, shown_fraction, *on ? 1.f : 0, base_ui_theme->switch_knob_curve);
-    }
-
-    f32 knob_fraction = animate_get(&base_ui__animations, knob_animation_id, *on ? 1.f : 0);
-    if (is_held && has_moved) knob_fraction = dragged_fraction;
-    u64 fraction_bits = (u64)(CLAMP(knob_fraction, 0, 1.f) * 65535.f + 0.5f);
-    box->user_data = (u64)Base_UI_Draw_SWITCH | ((u64)*on << 8) | (fraction_bits << 16);
-    base_ui__look_fade_if_changed(ui, box, &box_last_frame);
     return box;
 }
 
@@ -7347,134 +9787,210 @@ static ui_Box *base_ui_scroll_bar(ui_State *ui, f32 *offset_pointer, f32 view_si
     ui_Box *bar = ui_pushv(ui, (ui_Flags)axis | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
     va_end(arguments);
 
-    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
-    f32 thickness = base_ui_theme->metrics.scroll_bar_thickness;
-    bar->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thickness };
-    bar->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-
-    f32 view = view_size;
-    f32 content = content_size;
-    f32 max_offset = MAX(content - view, 0);
-    f32 starting_offset = CLAMP(*offset_pointer, 0, max_offset);
-
-    bool can_scroll = max_offset > 0 && !(bar->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    bar->style.child_gap = -1.f;
-    ui_Box *previous_parent = ui_set_parent(ui, bar);
-    ui_Box track_last_frame = {0};
-    ui_Box *track = base_ui__push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &track_last_frame, "##base ui scroll bar track %u", bar->key_hash);
-    track->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    track->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    track->style.bg_color = base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_TRACK];
-    track->style.border_radius = 0;
-    u64 lit_from_left_bit = axis == ui_Y ? (u64)1 << 56 : 0;
-    track->user_data = ((u64)Base_UI_Material_Part_SCROLL_TROUGH << 48) | lit_from_left_bit;
-    base_ui__look_fade_if_changed(ui, track, &track_last_frame);
-
-    bool track_is_pressed_or_held = !!(track->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
-    f32 mouse = track_is_pressed_or_held ? ui_mouse_position(ui)[axis] : 0;
-
-    f32 line = 16.f;
-    f32 offset = starting_offset;
-    if (can_scroll) {
-        f32 track_start = track->rectangle.position[axis];
-        Base_UI_Scroll_Thumb geometry = base_ui__scroll_thumb(track_start, track->rectangle.size[axis], view, content, offset);
-        f32 thumb_start = geometry.start;
-        i32 direction_to_mouse = mouse < thumb_start ? -1 : 1;
-        f32 thumb_inset_across = base_ui_theme->metrics.scroll_thumb_inset_across;
-        Base_UI_Hold_Steps pages = base_ui__hold_steps(ui, track, direction_to_mouse);
-        offset += (f32)pages.steps * MAX(view - line, line);
-
-        ui_set_parent(ui, track);
-        ui_Box thumb_last_frame = {0};
-        ui_Box *thumb = base_ui__push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &thumb_last_frame, "##base ui scroll bar thumb %u", bar->key_hash);
-        thumb->float_offset_from_parent_top_left[axis] = thumb_start - track_start;
-        thumb->float_offset_from_parent_top_left[cross_axis] = thumb_inset_across;
-        f32 thumb_length = geometry.length;
-        thumb->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thumb_length };
-        f32 thumb_thickness = thickness - 2.f * thumb_inset_across;
-        thumb->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thumb_thickness };
-        thumb->style.bg_color = base_ui_theme->material_colors[Base_UI_Material_Kind_SCROLL_BAR][Base_UI_Material_Color_BASE];
-        thumb->style.border_color = base_ui_theme->material_colors[Base_UI_Material_Kind_SCROLL_BAR][Base_UI_Material_Color_BORDER_TOP];
-        thumb->style.border_width = 1.f;
-        thumb->style.border_radius = 0.5f * thumb_thickness;
-        thumb->user_data = (u64)Base_UI_Material_Part_SCROLL_THUMB << 48;
-        base_ui__look_fade_if_changed(ui, thumb, &thumb_last_frame);
-        if (source.view != 0) {
+    Platform *platform = ui->user_data;
+    bool is_thin = platform->frame.main_pointer_is_finger && source.view != 0;
+    if (is_thin) {
+        bar->flags |= ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE;
+        f32 seconds_since_scrolled = (f32)(ui->seconds - source.view->scrolled_at_seconds);
+        static const f32 seconds_until_fade = 0.6f;
+        static const f32 fade_seconds = 0.25f;
+        f32 fraction_faded = CLAMP((seconds_since_scrolled - seconds_until_fade) / fade_seconds, 0, 1.f);
+        bool is_visible = fraction_faded < 1.f;
+        if (is_visible) {
+            bar->flags |= ui_Flag_DRAW_BACKGROUND;
+            static const f32 opacity_max = 0.45f;
+            u32 alpha = (u32)(255.f * opacity_max * (1.f - fraction_faded));
+            bar->style.bg_color = (base_ui_theme->colors[Base_UI_Color_TEXT] & 0xffffff00) | alpha;
+            enum { THIN_BAR_THICKNESS = 3 };
+            bar->style.border_radius = 0.5f * (f32)THIN_BAR_THICKNESS;
+            bar->size[ui_X] = bar->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)THIN_BAR_THICKNESS };
             assert(base_ui__thumb_to_place_count < BASE_UI_MAX_THUMBS_TO_PLACE);
-            base_ui__thumbs_to_place[base_ui__thumb_to_place_count] = (Base_UI_Thumb_To_Place){ .thumb = thumb, .track = track, .axis = axis, .source = source };
+            base_ui__thumbs_to_place[base_ui__thumb_to_place_count] = (Base_UI_Thumb_To_Place){ .thumb = bar, .track = source.view, .axis = axis, .source = source, .is_thin = true };
             base_ui__thumb_to_place_count += 1;
+            ui_request_frame(ui, (f64)MAX(seconds_until_fade - seconds_since_scrolled, 0));
+        }
+    } else {
+        ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+        f32 thickness = base_ui_theme->metrics.scroll_bar_thickness;
+        bar->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thickness };
+        bar->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+        f32 view = view_size;
+        f32 content = content_size;
+        f32 max_offset = MAX(content - view, 0);
+        f32 starting_offset = CLAMP(*offset_pointer, 0, max_offset);
+
+        bool can_scroll = max_offset > 0 && !(bar->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+        bar->style.child_gap = -1.f;
+        ui_Box *previous_parent = ui_set_parent(ui, bar);
+        ui_Box track_last_frame = {0};
+        ui_Box *track = base_ui__push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &track_last_frame, "##base ui scroll bar track %u", bar->key_hash);
+        track->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        track->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        track->style.bg_color = base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_TRACK];
+        track->style.border_radius = 0;
+        u64 lit_from_left_bit = axis == ui_Y ? (u64)1 << 56 : 0;
+        track->user_data = ((u64)Base_UI_Material_Part_SCROLL_TROUGH << 48) | lit_from_left_bit;
+        base_ui__look_fade_if_changed(ui, track, &track_last_frame);
+
+        bool track_is_pressed_or_held = !!(track->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
+        f32 mouse = track_is_pressed_or_held ? ui_mouse_position(ui)[axis] : 0;
+
+        f32 line = 16.f;
+        f32 offset = starting_offset;
+        if (can_scroll) {
+            f32 track_start = track->rectangle.position[axis];
+            Base_UI_Scroll_Thumb geometry = base_ui__scroll_thumb(track_start, track->rectangle.size[axis], view, content, offset);
+            f32 thumb_start = geometry.start;
+            i32 direction_to_mouse = mouse < thumb_start ? -1 : 1;
+            f32 thumb_inset_across = base_ui_theme->metrics.scroll_thumb_inset_across;
+            Base_UI_Hold_Steps pages = base_ui__hold_steps(ui, track, direction_to_mouse, false);
+            offset += (f32)pages.steps * MAX(view - line, line);
+
+            ui_set_parent(ui, track);
+            ui_Box thumb_last_frame = {0};
+            ui_Box *thumb = base_ui__push(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &thumb_last_frame, "##base ui scroll bar thumb %u", bar->key_hash);
+            thumb->float_offset_from_parent_top_left[axis] = thumb_start - track_start;
+            thumb->float_offset_from_parent_top_left[cross_axis] = thumb_inset_across;
+            f32 thumb_length = geometry.length;
+            thumb->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thumb_length };
+            f32 thumb_thickness = thickness - 2.f * thumb_inset_across;
+            thumb->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thumb_thickness };
+            thumb->style.bg_color = base_ui_theme->material_colors[Base_UI_Material_Kind_SCROLL_BAR][Base_UI_Material_Color_BASE];
+            thumb->style.border_color = base_ui_theme->material_colors[Base_UI_Material_Kind_SCROLL_BAR][Base_UI_Material_Color_BORDER_TOP];
+            thumb->style.border_width = 1.f;
+            thumb->style.border_radius = 0.5f * thumb_thickness;
+            thumb->user_data = (u64)Base_UI_Material_Part_SCROLL_THUMB << 48;
+            base_ui__look_fade_if_changed(ui, thumb, &thumb_last_frame);
+            if (source.view != 0) {
+                assert(base_ui__thumb_to_place_count < BASE_UI_MAX_THUMBS_TO_PLACE);
+                base_ui__thumbs_to_place[base_ui__thumb_to_place_count] = (Base_UI_Thumb_To_Place){ .thumb = thumb, .track = track, .axis = axis, .source = source };
+                base_ui__thumb_to_place_count += 1;
+            }
+
+            static f32 offset_at_press;
+            if (thumb->flags & ui_Flag_PRESSED_LEFT) offset_at_press = offset;
+            f32 dragged_thumb_start = base_ui_drag_position(ui, thumb, axis, thumb_start);
+            f32 thumb_travel = geometry.travel;
+            if ((thumb->flags & ui_Flag_HELD_LEFT) && thumb_travel > 0) {
+                f32 thumb_area_start = geometry.area_start;
+                offset = (dragged_thumb_start - thumb_area_start) / thumb_travel * max_offset;
+            }
+            if ((thumb->flags & ui_Flag_RELEASED_LEFT) && ui->released_box_was_cancelled) offset = offset_at_press;
+            ui_set_parent(ui, bar);
         }
 
-        static f32 offset_at_press;
-        if (thumb->flags & ui_Flag_PRESSED_LEFT) offset_at_press = offset;
-        f32 dragged_thumb_start = base_ui_drag_position(ui, thumb, axis, thumb_start);
-        f32 thumb_travel = geometry.travel;
-        if ((thumb->flags & ui_Flag_HELD_LEFT) && thumb_travel > 0) {
-            f32 thumb_area_start = geometry.area_start;
-            offset = (dragged_thumb_start - thumb_area_start) / thumb_travel * max_offset;
+        f32 arrow_turns[2][ui_Axis_COUNT] = { { -0.25f, 0 }, { 0.25f, 0.5f } };
+        f32 arrow_icon_length = base_ui_theme->metrics.scroll_arrow_icon_length;
+        f32 arrow_icon_breadth = base_ui_theme->metrics.scroll_arrow_icon_breadth;
+        for (int end = 0; end < 2; end += 1) {
+            ui_Box arrow_last_frame = {0};
+            ui_Box *arrow = base_ui__push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &arrow_last_frame, "##base ui scroll bar arrow %u %d", bar->key_hash, end);
+            arrow->size[axis] = arrow->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thickness };
+            arrow->user_data = base_ui_icon_user_data(base_ui_icons.triangle, arrow_turns[end][axis], false) | ((u64)Base_UI_Material_Part_SCROLL_ARROW << 48) | lit_from_left_bit;
+            arrow->style.padding[ui_side_start(axis)] = arrow->style.padding[ui_side_end(axis)] = 0.5f * (thickness - arrow_icon_length);
+            arrow->style.padding[ui_side_start(cross_axis)] = arrow->style.padding[ui_side_end(cross_axis)] = 0.5f * (thickness - arrow_icon_breadth);
+            arrow->style.border_color = base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_BORDER];
+            arrow->style.border_width = 1.f;
+            arrow->style.fg_color = can_scroll ? base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_ICON] : base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED];
+            i32 direction = end == 0 ? -1 : 1;
+            Base_UI_Hold_Steps steps = can_scroll ? base_ui__hold_steps(ui, arrow, direction, false) : (Base_UI_Hold_Steps){0};
+            arrow->style.bg_color = steps.is_pressed_down ? base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_PRESSED] : base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW];
+            base_ui__look_fade_if_changed(ui, arrow, &arrow_last_frame);
+            offset += (f32)steps.steps * line;
         }
-        if ((thumb->flags & ui_Flag_RELEASED_LEFT) && ui->released_box_was_cancelled) offset = offset_at_press;
-        ui_set_parent(ui, bar);
-    }
+        ui_set_parent(ui, previous_parent);
 
-    f32 arrow_turns[2][ui_Axis_COUNT] = { { -0.25f, 0 }, { 0.25f, 0.5f } };
-    f32 arrow_icon_length = base_ui_theme->metrics.scroll_arrow_icon_length;
-    f32 arrow_icon_breadth = base_ui_theme->metrics.scroll_arrow_icon_breadth;
-    for (int end = 0; end < 2; end += 1) {
-        ui_Box arrow_last_frame = {0};
-        ui_Box *arrow = base_ui__push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &arrow_last_frame, "##base ui scroll bar arrow %u %d", bar->key_hash, end);
-        arrow->size[axis] = arrow->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = thickness };
-        arrow->user_data = base_ui_icon_user_data(base_ui_icons.triangle, arrow_turns[end][axis], false) | ((u64)Base_UI_Material_Part_SCROLL_ARROW << 48) | lit_from_left_bit;
-        arrow->style.padding[ui_side_start(axis)] = arrow->style.padding[ui_side_end(axis)] = 0.5f * (thickness - arrow_icon_length);
-        arrow->style.padding[ui_side_start(cross_axis)] = arrow->style.padding[ui_side_end(cross_axis)] = 0.5f * (thickness - arrow_icon_breadth);
-        arrow->style.border_color = base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_BORDER];
-        arrow->style.border_width = 1.f;
-        arrow->style.fg_color = can_scroll ? base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_ICON] : base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED];
-        i32 direction = end == 0 ? -1 : 1;
-        Base_UI_Hold_Steps steps = can_scroll ? base_ui__hold_steps(ui, arrow, direction) : (Base_UI_Hold_Steps){0};
-        arrow->style.bg_color = steps.is_pressed_down ? base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW_PRESSED] : base_ui_theme->colors[Base_UI_Color_SCROLL_BAR_ARROW];
-        base_ui__look_fade_if_changed(ui, arrow, &arrow_last_frame);
-        offset += (f32)steps.steps * line;
+        offset = CLAMP(offset, 0, max_offset);
+        if (fabsf(offset - starting_offset) > 0) bar->flags |= ui_Flag_CLICKED;
+        *offset_pointer = offset;
     }
-    ui_set_parent(ui, previous_parent);
-
-    offset = CLAMP(offset, 0, max_offset);
-    if (fabsf(offset - starting_offset) > 0) bar->flags |= ui_Flag_CLICKED;
-    *offset_pointer = offset;
     return bar;
 }
 
-static i32 base_ui_stepper(ui_State *ui, const char *format, ...) {
+static ui_Box *base_ui_stepper(ui_State *ui, i32 *value, i32 min, i32 max, i32 step, const char *format, ...) {
+    assert(min <= max);
+    assert(step > 0);
+    enum { FINGER_SIDE_WIDTH = 44, FINGER_HEIGHT = 36, FINGER_NUMBER_PADDING = 8 };
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+
+    ui_Style row_style = { .child_gap = metrics->form_label_gap, .child_alignment = META(partial) { [ui_Y] = ui_Align_BASELINE } };
+    ui_Box *row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &row_style, 0);
+    ui_Box *number_area = 0;
+    if (!is_for_finger) UI_PARENT(ui, row) number_area = ui_push(ui, 0, 0);
+
     va_list arguments;
     va_start(arguments, format);
     ui_Box box_last_frame = {0};
-    ui_Box *box = ui_pushv(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
+    ui_Box *box = 0;
+    UI_PARENT(ui, row) box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, &box_last_frame, format, arguments);
     va_end(arguments);
 
-    Platform *platform = ui->user_data;
+    i32 direction_under_mouse = 0;
+    if (box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT)) {
+        ui_Axis axis = is_for_finger ? ui_X : ui_Y;
+        f32 position = ui_mouse_position(ui)[axis] - box->rectangle.position[axis];
+        f32 size = box->rectangle.size[axis];
+        f32 side = is_for_finger ? (f32)FINGER_SIDE_WIDTH : 0.5f * size;
+        bool is_on_first_side = position < side;
+        bool is_on_last_side = position >= size - side;
+        i32 direction_of_first_side = is_for_finger ? -1 : 1;
+        if (is_on_first_side) direction_under_mouse = direction_of_first_side;
+        else if (is_on_last_side) direction_under_mouse = -direction_of_first_side;
+    }
+    bool is_past_limit = direction_under_mouse > 0 ? *value >= max : *value <= min;
+    if (is_past_limit) direction_under_mouse = 0;
+    Base_UI_Hold_Steps hold_steps = base_ui__hold_steps(ui, box, direction_under_mouse, true);
 
-    f32 middle = box->rectangle.position[ui_Y] + 0.5f * box->rectangle.size[ui_Y];
-    bool stepper_is_pressed_or_held = !!(box->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_HELD_LEFT));
-    i32 arrow_under_mouse = stepper_is_pressed_or_held && ui_mouse_position(ui)[ui_Y] < middle ? 1 : -1;
-    Base_UI_Hold_Steps hold_steps = base_ui__hold_steps(ui, box, arrow_under_mouse);
-
-    bool focused = !!(box->flags & ui_Flag_FOCUSED);
-    App_Frame_Info *frame = &platform->frame;
     i32 steps = hold_steps.steps;
+    bool focused = !!(box->flags & ui_Flag_FOCUSED);
     if (focused && frame->key_pressed[App_Key_UP]) steps += 1;
     if (focused && frame->key_pressed[App_Key_DOWN]) steps -= 1;
-
     bool disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+    if (disabled) steps = 0;
+    i64 value_wanted = (i64)*value + (i64)steps * (i64)step;
+    *value = (i32)CLAMP(value_wanted, (i64)min, (i64)max);
+
     box->style = base_ui_theme->push_button_style;
     base_ui__push_button_colors_set(box, Base_UI_Push_Button_Look_PLAIN, false);
-    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.stepper_width };
-    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.stepper_height };
-    bool mouse_is_on_held_arrow = hold_steps.is_pressed_down;
-    bool up_is_pressed = mouse_is_on_held_arrow && arrow_under_mouse > 0;
-    bool down_is_pressed = mouse_is_on_held_arrow && arrow_under_mouse < 0;
-    box->user_data = (u64)Base_UI_Draw_STEPPER | ((u64)up_is_pressed << 8) | ((u64)down_is_pressed << 9) | ((u64)Base_UI_Material_Part_PLAIN << 48);
+    f32 height = is_for_finger ? (f32)FINGER_HEIGHT : metrics->stepper_height;
+    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = metrics->stepper_width };
+    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = height };
+    box->baseline_from_top = 0.5f * height + base_ui_theme->text_baseline_below_middle;
+    if (is_for_finger) {
+        box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT };
+        box->style.child_alignment[ui_Y] = ui_Align_CENTER;
+        box->style.padding[ui_Side_LEFT] = box->style.padding[ui_Side_RIGHT] = (f32)FINGER_SIDE_WIDTH;
+        box->style.padding[ui_Side_TOP] = box->style.padding[ui_Side_BOTTOM] = 0;
+        UI_PARENT(ui, box) number_area = ui_push(ui, 0, 0);
+        number_area->style.padding[ui_Side_LEFT] = number_area->style.padding[ui_Side_RIGHT] = (f32)FINGER_NUMBER_PADDING;
+    }
+
+    bool up_is_pressed = hold_steps.is_pressed_down && direction_under_mouse > 0;
+    bool down_is_pressed = hold_steps.is_pressed_down && direction_under_mouse < 0;
+    bool up_is_off = *value >= max;
+    bool down_is_off = *value <= min;
+    box->user_data = (u64)Base_UI_Draw_STEPPER | ((u64)up_is_pressed << 8) | ((u64)down_is_pressed << 9) | ((u64)up_is_off << 10) | ((u64)down_is_off << 11) | ((u64)is_for_finger << 12) | ((u64)Base_UI_Material_Part_PLAIN << 48);
     base_ui__look_fade_if_changed(ui, box, &box_last_frame);
-    return disabled ? 0 : steps;
+
+    ui_Style number_style = { .font_size = metrics->font_size, .fg_color = base_ui_theme->colors[disabled ? Base_UI_Color_TEXT_DISABLED : Base_UI_Color_TEXT] };
+    f32 number_width_max = 0;
+    i32 limits[] = { min, max };
+    for (u32 i = 0; i < COUNT_OF(limits); i += 1) {
+        enum { NUMBER_CAPACITY = 16 };
+        char widest_number[NUMBER_CAPACITY] = {0};
+        i32 length = small_snprintf(widest_number, sizeof widest_number, "%d", limits[i]);
+        for (i32 j = 0; j < length; j += 1) if (widest_number[j] != '-') widest_number[j] = '0';
+        ui_Text_Measurement measurement = base_ui_measure_text(ui, widest_number, number_style, 0);
+        number_width_max = MAX(number_width_max, measurement.size[ui_X]);
+    }
+    number_area->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = ceilf(number_width_max) + ui__padding_on_both_sides(number_area->style, ui_X) };
+    number_area->style.child_alignment[ui_X] = is_for_finger ? ui_Align_CENTER : ui_Align_START;
+    UI_PARENT(ui, number_area) ui_push(ui, ui_Flag_DRAW_TEXT, "%d###", *value)->style = number_style;
+    return box;
 }
 
 typedef struct {
@@ -7763,6 +10279,7 @@ static ui_Box *base_ui__text_field_rectangle(ui_State *ui, u32 color, f32 x, f32
 }
 
 // TODO(felix): Edit menu items that act on the focused field, drag and drop of selected text, and accessibility (UI Automation TextPattern, NSAccessibility).
+// TODO(felix): Finish text editing with a finger, like selection handles. How much the OS does for us differs per platform.
 static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_Field *field, const char *format, ...) {
     assert(field->capacity > 0 && field->count < field->capacity);
     Platform *platform = ui->user_data;
@@ -7784,17 +10301,21 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     bool is_search = !!(field->flags & Base_UI_Text_Field_Flag_SEARCH);
     bool is_borderless = !!(field->flags & Base_UI_Text_Field_Flag_BORDERLESS);
     ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", text_style, 0);
-    f32 line_height = line_measurement.size[ui_Y];
     f32 border_width = is_borderless ? 0 : 1.f;
     f32 padding_vertical = is_borderless ? 0 : base_ui_theme->metrics.text_field_padding_vertical;
+    bool is_as_high_as_button = !!(field->flags & Base_UI_Text_Field_Flag_BUTTON_HEIGHT);
+    if (is_as_high_as_button) padding_vertical = base_ui_theme->push_button_style.padding[ui_Side_TOP] - border_width;
+    f32 line_height = line_measurement.size[ui_Y];
     f32 single_line_height = line_height + 2.f * (padding_vertical + border_width);
-    f32 search_icon_size = roundf(0.7f * single_line_height);
+    static const f32 search_icon_size_in_font_sizes_max = 1.2f;
+    f32 search_icon_size = roundf(MIN(0.7f * single_line_height, search_icon_size_in_font_sizes_max * text_style.font_size));
     f32 padding_left = is_borderless ? 0 : base_ui_theme->metrics.text_field_padding_horizontal;
     f32 padding_right = padding_left;
     if (is_search) {
         padding_left = 0.3f * single_line_height + search_icon_size + 3.f;
         padding_right = 0.3f * single_line_height + search_icon_size;
     }
+    if (field->flags & Base_UI_Text_Field_Flag_COMBO_BOX) padding_right += base_ui_theme->metrics.combo_box_arrow_width;
 
     va_list arguments;
     va_start(arguments, format);
@@ -7804,6 +10325,9 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     ui_Box *box = ui_pushv(ui, box_flags, &box_last_frame, format, arguments);
     va_end(arguments);
     box->size[ui_Y] = is_multi_line ? (ui_Size){ .kind = ui_Size_Kind_GROW } : (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = single_line_height };
+    static const f32 width_min_in_font_sizes = 8.f;
+    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW, .min = width_min_in_font_sizes * text_style.font_size };
+    box->baseline_from_top = border_width + padding_vertical + line_measurement.ascent;
     u32 field_color = is_search ? colors[Base_UI_Color_SEARCH_FIELD] : colors[Base_UI_Color_COMBO_BOX_FIELD];
     box->style.bg_color = field_color;
     box->style.border_color = colors[Base_UI_Color_CONTROL_BORDER];
@@ -7836,6 +10360,23 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
 
     bool any_mouse_button_went_down = false;
     for (ui_Mouse_Button button = 0; button < ui_Mouse_Button_COUNT; button += 1) any_mouse_button_went_down = any_mouse_button_went_down || ui->mouse_clicked[button];
+    if (base_ui__dialog_awaiting_focus != 0 && !is_disabled) {
+        ui_Box *ancestor = box;
+        for (int i = 0; ancestor != 0 && ancestor != base_ui__dialog_awaiting_focus && i < UI_MAX_BOX_SLOTS; i += 1) ancestor = ancestor->parent;
+        if (ancestor != 0) {
+            ui->focused_box = box;
+            box->flags |= ui_Flag_FOCUSED;
+            base_ui__dialog_awaiting_focus = 0;
+        }
+    }
+
+    bool takes_focus = field->takes_focus && !is_disabled;
+    field->takes_focus = false;
+    if (takes_focus) {
+        ui->focused_box = box;
+        box->flags |= ui_Flag_FOCUSED;
+    }
+
     bool was_focused = base_ui__text_focus_box == box;
     bool tab_moved_focus_here = !was_focused && ui->focused_box == box;
     bool focus_moved_away = was_focused && ui->focused_box != 0 && ui->focused_box != box;
@@ -7843,7 +10384,8 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     bool pressed_child = ui->pressed_box != 0 && ui->pressed_box->parent == box;
     bool right_pressed_child = ui->right_pressed_box != 0 && ui->right_pressed_box->parent == box;
     bool right_pressed_here = ui->right_pressed_box == box || right_pressed_child;
-    bool clicked_elsewhere = was_focused && any_mouse_button_went_down && !pressed_here && !pressed_child && !right_pressed_here && !field->context_menu_is_open;
+    bool press_takes_focus = any_mouse_button_went_down && !field->press_keeps_focus;
+    bool clicked_elsewhere = was_focused && press_takes_focus && !pressed_here && !pressed_child && !right_pressed_here && !field->context_menu_is_open;
     bool stays_focused = was_focused && !focus_moved_away && !clicked_elsewhere;
     bool has_focus = stays_focused || pressed_here || pressed_child || right_pressed_here || tab_moved_focus_here;
     bool is_focused = has_focus && !is_disabled;
@@ -7851,6 +10393,11 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
         base_ui__text_focus_box = box;
         base_ui__text_focus_is_multi_line = is_multi_line;
         ui->focused_box = box;
+        f64 seconds_since_press = ui->seconds - field->last_press_seconds;
+        bool next_press_may_be_double = seconds_since_press <= ui->double_click_seconds;
+        if (next_press_may_be_double) box->flags |= ui_Flag_KEEPS_FINGER;
+        bool must_let_go_later = next_press_may_be_double && !ui->hover_is_supported;
+        if (must_let_go_later) ui_request_frame(ui, ui->double_click_seconds - seconds_since_press + 0.001);
     } else if (was_focused) {
         base_ui__text_focus_box = 0;
     }
@@ -7875,31 +10422,52 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
         command_count += 1;
     }
 
-    bool drags = is_focused && !pressed_here && ui->held_box == box;
+    bool pointer_is_finger = !ui->hover_is_supported;
+    box->takes_long_press = pointer_is_finger && !is_disabled;
+    bool drag_selects = !pointer_is_finger || field->press_count > 1;
+    bool finger_lifts = ui->long_released_box == box && field->finger_moves_caret;
+    bool finger_holds = ui->long_held_box == box;
+    if (!finger_holds) field->finger_moves_caret = false;
     bool right_presses = right_pressed_here && !is_disabled;
+    bool mouse_opens_menu = right_presses && !finger_holds;
+    bool opens_menu = finger_lifts || mouse_opens_menu;
+    f32 menu_line_top = 0;
     App_Frame_Info *frame = &platform->frame;
-    if (pressed_here || drags || right_presses) {
+    bool drags = is_focused && !pressed_here && ui->held_box == box && drag_selects;
+    if (pressed_here || drags || right_presses || finger_holds || finger_lifts) {
         f32 mouse_x = ui_mouse_position(ui)[ui_X] - (box->rectangle.position[ui_X] + text_left) + field->scroll[ui_X];
         f32 mouse_y = ui_mouse_position(ui)[ui_Y] - (box->rectangle.position[ui_Y] + text_top) + field->scroll[ui_Y];
         i32 line_index = (i32)floorf(mouse_y / MAX(layout.line_height, 1.f));
         line_index = CLAMP(line_index, 0, (i32)layout.line_count - 1);
         u32 nearest_offset = base_ui__text_offset_at(ui, field, text_style, &layout, (u32)line_index, mouse_x);
-        if (pressed_here) {
-            bool continues_clicks = ui->seconds - field->last_press_seconds <= ui->double_click_seconds && field->press_count < 3;
+        menu_line_top = (f32)line_index * layout.line_height;
+        u64 selection_start = MIN(field->state.head, field->state.tail);
+        u64 selection_end = MAX(field->state.head, field->state.tail);
+        bool is_in_selection = selection_start < selection_end && selection_start <= nearest_offset && nearest_offset <= selection_end;
+        bool may_be_double_press = ui->seconds - field->last_press_seconds <= ui->double_click_seconds;
+        bool finger_taps_selection = pressed_here && pointer_is_finger && was_focused && is_in_selection && !may_be_double_press;
+        if (finger_taps_selection) opens_menu = true;
+        else if (pressed_here) {
+            bool continues_clicks = may_be_double_press && field->press_count < 3;
             field->press_count = continues_clicks ? (u8)(field->press_count + 1) : 1;
             field->last_press_seconds = ui->seconds;
             bool extends_selection = was_focused && !!(app_modifiers_down(frame) & App_Modifier_SHIFT);
             commands[command_count] = (text_input_Command){ .kind = text_input_Command_Kind_CLICK, .offset = nearest_offset, .click_count = field->press_count, .extends_selection = extends_selection };
             command_count += 1;
         } else if (right_presses) {
-            u64 selection_start = MIN(field->state.head, field->state.tail);
-            u64 selection_end = MAX(field->state.head, field->state.tail);
-            bool is_in_selection = selection_start < selection_end && selection_start <= nearest_offset && nearest_offset <= selection_end;
+            field->finger_moves_caret = finger_holds && !is_in_selection;
+            if (finger_holds && is_in_selection) opens_menu = true;
             if (!is_in_selection) {
                 commands[command_count] = (text_input_Command){ .kind = text_input_Command_Kind_CLICK, .offset = nearest_offset, .click_count = 1 };
                 command_count += 1;
             }
-        } else {
+        } else if (field->finger_moves_caret) {
+            bool caret_moves = nearest_offset != field->state.head;
+            if (caret_moves) {
+                commands[command_count] = (text_input_Command){ .kind = text_input_Command_Kind_CLICK, .offset = nearest_offset, .click_count = 1 };
+                command_count += 1;
+            }
+        } else if (drags) {
             commands[command_count] = (text_input_Command){ .kind = text_input_Command_Kind_DRAG, .offset = nearest_offset };
             command_count += 1;
         }
@@ -7953,7 +10521,18 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
         }
     }
 
-    Base_UI_Menu context_menu = base_ui_menu_context_begin(ui, right_presses, "##text field menu %x", box->key_hash);
+    Base_UI_Menu context_menu = base_ui_menu_context_begin(ui, opens_menu, "##text field menu %x", box->key_hash);
+    bool places_menu_for_finger = opens_menu && pointer_is_finger;
+    if (places_menu_for_finger) {
+        Base_UI_Popup_Menu *menu = &base_ui__popup_menu;
+        menu->prefers_above_anchor = true;
+        menu->outlines_anchor = false;
+        menu->anchor = box->rectangle;
+        if (is_multi_line) {
+            menu->anchor.position[ui_Y] += text_top - field->scroll[ui_Y] + menu_line_top;
+            menu->anchor.size[ui_Y] = layout.line_height;
+        }
+    }
     field->context_menu_is_open = context_menu.is_open;
     u64 copy_byte_count_max = ((u64)field->capacity + 1) * sizeof(u16);
     platform->clipboard_byte_count_max = MAX(platform->clipboard_byte_count_max, copy_byte_count_max);
@@ -8092,6 +10671,7 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     if (is_search) {
         ui_Box *magnifier = base_ui_icon(ui, base_ui_icons.magnifier, 0, search_icon_size, search_icon_size, false);
         magnifier->flags |= ui_Flag_FLOATING;
+        magnifier->shared_hash = box->key_hash + 1;
         magnifier->float_offset_from_parent_top_left[ui_X] = 0.3f * single_line_height;
         magnifier->float_offset_from_parent_top_left[ui_Y] = 0.5f * (single_line_height - search_icon_size);
         magnifier->style.fg_color = colors[Base_UI_Color_TEXT_SECONDARY];
@@ -8157,6 +10737,46 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     bool caret_blink_is_on = !caret_blinks || fmod(ui->seconds - field->caret_shown_since_seconds, 2.0 * caret_blink_seconds) < caret_blink_seconds;
     bool caret_is_shown = is_focused && frame->window_is_focused && !has_selection;
     if (caret_is_shown && caret_blink_is_on) base_ui__text_field_rectangle(ui, colors[Base_UI_Color_TEXT], origin_x + caret_x, origin_y + caret_y, 1.f, layout.line_height);
+    if (field->finger_moves_caret) {
+        enum { BUBBLE_WIDTH = 132, DISTANCE_FROM_LINE = 14, BUBBLE_PADDING = 6 };
+        static const f32 text_scale = 1.3f;
+        ui_Style bubble_text_style = text_style;
+        bubble_text_style.font_size *= text_scale;
+        const Base_UI_Text_Line *line = &layout.lines[base_ui__text_line_of(&layout, shown->state.head)];
+        f32 bubble_caret_x = base_ui__text_x(ui, shown, bubble_text_style, line->start, (u32)shown->state.head, 0);
+        f32 bubble_line_height = layout.line_height * text_scale;
+        ui_Style bubble_style = {
+            .bg_color = colors[Base_UI_Color_MENU],
+            .border_color = colors[Base_UI_Color_MENU_BORDER],
+            .border_width = 1.f,
+            .border_radius = 0.5f * bubble_line_height + (f32)BUBBLE_PADDING,
+            .shadow_color = colors[Base_UI_Color_MENU_SHADOW],
+            .shadow_offset = { [ui_X] = 0, [ui_Y] = base_ui_theme->metrics.menu_shadow_offset },
+            .shadow_blur_radius = base_ui_theme->metrics.menu_shadow_blur,
+        };
+        f32 bubble_left = box->rectangle.position[ui_X] + origin_x + caret_x - 0.5f * (f32)BUBBLE_WIDTH - ui->root->rectangle.position[ui_X];
+        f32 bubble_height = bubble_line_height + 2.f * (f32)BUBBLE_PADDING;
+        f32 bubble_top = box->rectangle.position[ui_Y] + origin_y + caret_y - (f32)DISTANCE_FROM_LINE - bubble_height - ui->root->rectangle.position[ui_Y];
+        ui_Box *bubble = 0;
+        UI_PARENT(ui, ui->root) bubble = ui_push_styled(ui, ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW | ui_Flag_IGNORES_MOUSE, &bubble_style, "##text field bubble");
+        bubble->float_offset_from_parent_top_left[ui_X] = CLAMP(bubble_left, 0, MAX(ui->window_size[ui_X] - (f32)BUBBLE_WIDTH, 0));
+        bubble->float_offset_from_parent_top_left[ui_Y] = MAX(bubble_top, 0);
+        bubble->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)BUBBLE_WIDTH };
+        bubble->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bubble_height };
+        enum { BUBBLE_INSET = 14 };
+        ui_Box *text_area = 0;
+        UI_PARENT(ui, bubble) text_area = ui_push(ui, ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE, 0);
+        text_area->float_offset_from_parent_top_left[ui_X] = (f32)BUBBLE_INSET;
+        text_area->float_offset_from_parent_top_left[ui_Y] = (f32)BUBBLE_PADDING;
+        f32 text_area_width = (f32)BUBBLE_WIDTH - 2.f * (f32)BUBBLE_INSET;
+        text_area->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = text_area_width };
+        text_area->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bubble_line_height };
+        f32 text_area_middle = 0.5f * text_area_width;
+        UI_PARENT(ui, text_area) {
+            base_ui__text_field_floating_text(ui, shown->buffer + line->start, line->content_end - line->start, bubble_text_style, text_area_middle - bubble_caret_x, 0);
+            base_ui__text_field_rectangle(ui, colors[Base_UI_Color_FOCUS_RING], text_area_middle, 0, 2.f, bubble_line_height);
+        }
+    }
     if (caret_is_shown && caret_blinks) {
         f64 seconds_into_blink = fmod(ui->seconds - field->caret_shown_since_seconds, 2.0 * caret_blink_seconds);
         ui_request_frame(ui, seconds_into_blink < caret_blink_seconds ? caret_blink_seconds - seconds_into_blink : 2.0 * caret_blink_seconds - seconds_into_blink);
@@ -8180,8 +10800,110 @@ static Base_UI_Text_Field_Result base_ui_text_field(ui_State *ui, Base_UI_Text_F
     return result;
 }
 
+static Base_UI_Text_Field_Result base_ui_search_field(ui_State *ui, Base_UI_Text_Field *field, Base_UI_Toolbar *toolbar, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_as_high_as_button = toolbar != 0 || frame->main_pointer_is_finger;
+    field->flags &= ~(Base_UI_Text_Field_Flags)Base_UI_Text_Field_Flag_BUTTON_HEIGHT;
+    field->flags |= Base_UI_Text_Field_Flag_SEARCH;
+    if (is_as_high_as_button) field->flags |= Base_UI_Text_Field_Flag_BUTTON_HEIGHT;
+    if (field->placeholder == 0) field->placeholder = "Search";
+
+    ui_Box *magnifier = 0;
+    ui_Box *magnifier_icon = 0;
+    bool opens = false;
+    if (toolbar != 0) {
+        magnifier = base_ui_button(ui, Base_UI_Button_Role_NONE, "###search magnifier %s", key);
+        (void)base_ui__button_icon_box(ui, magnifier, 0);
+        magnifier_icon = base_ui__button_icon_large(ui, magnifier, base_ui_icons.magnifier);
+        magnifier->shown_from = base_ui__label_leaves_at;
+        base_ui_help_tag(ui, magnifier, "Search");
+        opens = !!(magnifier->flags & ui_Flag_CLICKED);
+    }
+
+    App_Modifiers modifiers = app_modifiers_down(frame);
+    bool command_is_down = modifiers == App_Modifier_CONTROL || modifiers == App_Modifier_SUPER;
+    bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
+    bool find_is_pressed = frame->key_pressed[App_Key_F] && command_is_down && !menu_was_shown_last_frame;
+    if (find_is_pressed && base_ui__parent_is_in_front(ui)) {
+        frame->key_pressed[App_Key_F] = false;
+        field->takes_focus = true;
+        bool is_magnifier = magnifier != 0 && field->count == 0 && ui_is_shown(magnifier);
+        opens = opens || is_magnifier;
+    }
+    if (opens) {
+        field->takes_focus = true;
+        field->search_covers_toolbar = true;
+    }
+
+    bool had_text = field->count > 0;
+    Base_UI_Text_Field_Result result = base_ui_text_field(ui, field, "%s", key);
+
+    if (toolbar != 0) {
+        magnifier->shared_hash = result.box->shared_hash = result.box->key_hash;
+        magnifier_icon->shared_hash = result.box->key_hash + 1;
+        ui_Box *cancel = 0;
+        if (field->search_covers_toolbar) {
+            cancel = base_ui_button(ui, Base_UI_Button_Role_NONE, "Cancel###search cancel %s", key);
+            bool escape_closes = frame->key_pressed[App_Key_ESCAPE] && result.is_focused && !had_text && !menu_was_shown_last_frame;
+            bool is_cancelled = escape_closes || (cancel->flags & ui_Flag_CLICKED);
+            if (is_cancelled) {
+                field->buffer[0] = 0;
+                field->count = 0;
+                field->state = (text_input_State){0};
+                result.changed = result.changed || had_text;
+                result.is_focused = false;
+                base_ui__text_focus_box = 0;
+                ui->focused_box = 0;
+                ui_request_frame(ui, 0);
+            }
+            bool cancel_is_in_use = ui->pressed_box == cancel || ui->held_box == cancel || ui->focused_box == cancel;
+            bool cancel_may_be_clicked = cancel_is_in_use && !is_cancelled;
+            field->search_covers_toolbar = result.is_focused || cancel_may_be_clicked;
+            cancel->shown_from = field->search_covers_toolbar ? 0 : UI_NEVER;
+        }
+
+        if (field->search_covers_toolbar) {
+            toolbar->covering_search_field = result.box;
+            toolbar->covering_search_cancel = cancel;
+        } else {
+            static const f32 width_max_in_font_sizes = 18.f;
+            result.box->size[ui_X].max = width_max_in_font_sizes * base_ui_theme->metrics.font_size;
+            bool may_become_magnifier = field->count == 0 && !result.is_focused;
+            if (may_become_magnifier) result.box->shown_until = base_ui__label_leaves_at;
+            else magnifier->shown_from = UI_NEVER;
+        }
+    }
+    return result;
+}
+
 static bool base_ui__is_token_separator(char c) {
     return c == ' ' || c == ',';
+}
+
+static bool base_ui_text_field_matches(const Base_UI_Text_Field *field, const char *value) {
+    bool matches = field->count == 0;
+    u32 value_count = (u32)cstring_length(value);
+    for (u32 start = 0; !matches && start < value_count && value_count - start >= field->count; start += 1) {
+        u32 same_count = 0;
+        for (u32 i = 0; i < field->count; i += 1) {
+            char pair[2] = { value[start + i], field->buffer[i] };
+            for (u32 j = 0; j < 2; j += 1) {
+                enum { CASE_BIT = 'a' - 'A' };
+                bool is_upper = 'A' <= pair[j] && pair[j] <= 'Z';
+                if (is_upper) pair[j] |= CASE_BIT;
+            }
+            same_count += pair[0] == pair[1];
+        }
+        matches = same_count == field->count;
+    }
+    return matches;
 }
 
 static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token_Field *field, const char *format, ...) {
@@ -8321,19 +11043,226 @@ static Base_UI_Text_Field_Result base_ui_token_field(ui_State *ui, Base_UI_Token
     return result;
 }
 
-static ui_Box *base_ui_progress_bar(ui_State *ui, f32 fraction, const char *format, ...) {
+static void base_ui_progress(ui_State *ui, Base_UI_Progress *progress, const char *format, ...) {
+    bool has_just_started = progress->frame_id_of_last_build + 1 != ui->frame_id;
+    if (has_just_started) progress->seconds_at_start = ui->seconds;
+    progress->frame_id_of_last_build = ui->frame_id;
+
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    const ui_Style *button_style = &base_ui_theme->push_button_style;
+    ui_Text_Measurement line = base_ui_measure_text(ui, "Mg", *button_style, 0);
+    f32 height = MAX(line.size[ui_Y], metrics->spinner_size);
+    if (progress->can_be_cancelled) {
+        f32 button_height = line.size[ui_Y] + ui__padding_on_both_sides(*button_style, ui_Y);
+        height = MAX(height, button_height);
+    }
+
     va_list arguments;
     va_start(arguments, format);
-    ui_Box *box = ui_pushv(ui, 0, 0, format, arguments);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X, 0, format, arguments);
     va_end(arguments);
+    box->style.child_gap = metrics->form_label_gap;
+    box->style.child_alignment[ui_Y] = ui_Align_CENTER;
     box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
-    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.progress_bar_height };
-    bool is_indeterminate = fraction < 0;
+    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIT, .min = height };
+
+    static const f64 seconds_before_shown = 0.5;
+    f64 seconds_left = seconds_before_shown - (ui->seconds - progress->seconds_at_start);
+    progress->is_cancelled = false;
+    if (seconds_left > 0) {
+        ui_request_frame(ui, seconds_left);
+    } else UI_PARENT(ui, box) {
+        static const f32 bar_leaves_at = 0.5f;
+        if (!progress->fraction_is_unknown) {
+            enum { BAR_WIDTH = 200, BAR_WIDTH_MIN = 80 };
+            ui_Box *bar = base_ui_progress_bar(ui, MAX(progress->fraction, 0), ui_X, "##progress bar %x", box->key_hash);
+            bar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_SHRINK, .value = BAR_WIDTH, .min = BAR_WIDTH_MIN };
+            bar->shown_until = bar_leaves_at;
+            bar->shared_hash = box->key_hash;
+        }
+        ui_Box *spinner = base_ui_spinner(ui, "##progress spinner %x", box->key_hash);
+        spinner->shared_hash = box->key_hash;
+        if (!progress->fraction_is_unknown) spinner->shown_from = bar_leaves_at;
+
+        if (progress->text != 0) {
+            static const f32 text_leaves_at = 0.6f;
+            ui_Style text_style = { .font_size = metrics->font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
+            ui_push_styled(ui, ui_Flag_DRAW_TEXT, &text_style, "%s###", progress->text)->shown_until = text_leaves_at;
+        }
+        if (progress->can_be_cancelled) {
+            ui_Box *cancel = base_ui_button(ui, Base_UI_Button_Role_NONE, "Cancel###progress cancel %x", box->key_hash);
+            progress->is_cancelled = !!(cancel->flags & ui_Flag_CLICKED);
+        }
+    }
+}
+
+static ui_Box *base_ui_progress_bar(ui_State *ui, f32 fraction, ui_Axis axis, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = ui_pushv(ui, axis == ui_Y ? ui_Flag_CHILD_AXIS_Y : ui_Flag_CHILD_AXIS_X, 0, format, arguments);
+    va_end(arguments);
+    box->size[axis] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+    box->size[cross_axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = base_ui_theme->metrics.progress_bar_height };
+    if (axis == ui_X) box->baseline_from_top = 0.5f * base_ui_theme->metrics.progress_bar_height + base_ui_theme->text_baseline_below_middle;
     u64 fraction_bits = (u64)(CLAMP(fraction, 0, 1.f) * 65535.f + 0.5f);
-    u64 stripe_phase_bits = (u64)(base_ui__progress_stripe_phase * 4294967296.0) & 0xffffffffull;
+    bool is_indeterminate = fraction < 0;
+    u64 stripe_phase_bits = is_indeterminate ? (u64)(base_ui__progress_stripe_phase * 4294967296.0) & 0xffffffffull : 0;
     box->user_data = (u64)Base_UI_Draw_PROGRESS_BAR | ((u64)is_indeterminate << 8) | (fraction_bits << 16) | (stripe_phase_bits << 32);
-    ui_request_frame(ui, 0);
     return box;
+}
+
+static f32 base_ui__image_zoom_to_fit(ui_State *ui, ui_Rectangle view, u32 width, u32 height) {
+    f32 zoom_x = view.size[ui_X] * ui->scale / (f32)MAX(width, 1);
+    f32 zoom_y = view.size[ui_Y] * ui->scale / (f32)MAX(height, 1);
+    return MIN(MIN(zoom_x, zoom_y), 1.f);
+}
+
+static ui_Box *base_ui_image_view(ui_State *ui, Base_UI_Image_View *image, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char key[UI_MAX_HASH_STRING_SIZE] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    Base_UI_Scroll_View scroll_view = base_ui_scroll_view(ui, ui_Flag_SCROLL_X | ui_Flag_SCROLL_Y, "%s", key);
+    ui_Box *view = scroll_view.content;
+    view->flags |= ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE | ui_Flag_FOCUSABLE;
+    view->style.child_alignment[ui_X] = view->style.child_alignment[ui_Y] = ui_Align_CENTER;
+    bool has_picture = image->texture != 0 && image->width > 0 && image->height > 0 && !image->is_loading;
+    if (has_picture) {
+        ui_Box *picture = 0;
+        UI_PARENT(ui, view) picture = ui_push(ui, 0, "##image view picture %x", view->key_hash);
+        picture->user_data = (u64)Base_UI_Draw_TEXTURE | ((u64)image->texture << 8);
+        picture->flags |= ui_Flag_CLIP_TO_PARENT;
+
+        f32 zoom_to_fit = base_ui__image_zoom_to_fit(ui, view->rectangle, image->width, image->height);
+        f32 point_kept[ui_Axis_COUNT] = {0};
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) point_kept[axis] = view->rectangle.position[axis] + 0.5f * view->rectangle.size[axis];
+        bool was_laid_out = view->rectangle.size[ui_X] > 0 && picture->rectangle.size[ui_X] > 0;
+
+        if (view->flags & ui_Flag_PRESSED_LEFT) {
+            ui->focused_box = view;
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) image->scroll_offset_at_press[axis] = view->scroll_offset[axis];
+        }
+        bool mouse_drags = (view->flags & ui_Flag_HELD_LEFT) && ui->hover_is_supported;
+        if (mouse_drags) {
+            const f32 *mouse = ui_mouse_position(ui);
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) view->scroll_offset[axis] = image->scroll_offset_at_press[axis] + ui->mouse_position_at_press[axis] - mouse[axis];
+        }
+
+        Platform *platform = ui->user_data;
+        App_Frame_Info *frame = &platform->frame;
+        bool mouse_is_over_view = ui->box_under_mouse == view;
+        bool zooms_at_mouse = frame->zoom_doublings != 0.f && mouse_is_over_view;
+        f32 zoom_before = image->is_zoomed ? image->zoom : zoom_to_fit;
+        f32 zoom = zoom_before;
+        if (zooms_at_mouse) {
+            static const f32 natural_log_of_2 = 0.693147f;
+            zoom *= expf(natural_log_of_2 * frame->zoom_doublings);
+        }
+        bool is_double_clicked = !!(view->flags & ui_Flag_DOUBLE_CLICKED);
+        if (is_double_clicked) zoom = image->is_zoomed ? zoom_to_fit : 1.f;
+        if (zooms_at_mouse || is_double_clicked) for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) point_kept[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
+
+        bool takes_keys = !!(view->flags & ui_Flag_FOCUSED);
+        view->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
+        if (takes_keys) {
+            if (!frame->main_pointer_is_finger) {
+                scroll_view.frame->flags |= ui_Flag_FOCUSED;
+                scroll_view.frame->style.border_width = base_ui_theme->metrics.focus_ring_width;
+            }
+            const bool *key_pressed = frame->key_pressed;
+            static const f32 zoom_per_key = 1.25f;
+            if (key_pressed[App_Key_EQUALS]) zoom *= zoom_per_key;
+            if (key_pressed[App_Key_MINUS]) zoom /= zoom_per_key;
+            if (key_pressed[App_Key_0]) zoom = zoom_to_fit;
+            if (key_pressed[App_Key_1]) zoom = 1.f;
+            enum { KEY_MOVES_BY = 60 };
+            view->scroll_offset[ui_X] += (f32)KEY_MOVES_BY * (f32)((i32)key_pressed[App_Key_RIGHT] - (i32)key_pressed[App_Key_LEFT]);
+            view->scroll_offset[ui_Y] += (f32)KEY_MOVES_BY * (f32)((i32)key_pressed[App_Key_DOWN] - (i32)key_pressed[App_Key_UP]);
+        }
+
+        f32 point_in_picture[ui_Axis_COUNT] = {0};
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) point_in_picture[axis] = CLAMP((point_kept[axis] - picture->rectangle.position[axis]) / MAX(picture->rectangle.size[axis], 1.f), 0, 1.f);
+
+        bool two_fingers_are_down = frame->second_finger_is_down && ui->mouse_down[ui_Mouse_Button_LEFT] && !ui->hover_is_supported;
+        bool pinch_starts = two_fingers_are_down && !image->is_pinched && mouse_is_over_view && was_laid_out;
+        if (pinch_starts || image->is_pinched) {
+            f32 second_finger[ui_Axis_COUNT] = { frame->second_finger_position.x / ui->scale, frame->second_finger_position.y / ui->scale };
+            f32 between[ui_Axis_COUNT] = {0};
+            f32 middle[ui_Axis_COUNT] = {0};
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+                f32 first_finger = ui->mouse_position_read_without_redraw_on_move[axis];
+                between[axis] = second_finger[axis] - first_finger;
+                middle[axis] = 0.5f * (second_finger[axis] + first_finger);
+            }
+            f32 distance = sqrtf(between[ui_X] * between[ui_X] + between[ui_Y] * between[ui_Y]);
+            distance = MAX(distance, 1.f);
+            if (pinch_starts) {
+                image->pinch_zoom_at_start = zoom_before;
+                image->pinch_distance_at_start = distance;
+                for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) view->scroll_pull[axis] = 0;
+                for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) image->pinch_point_in_picture[axis] = CLAMP((middle[axis] - picture->rectangle.position[axis]) / picture->rectangle.size[axis], 0, 1.f);
+            }
+            if (two_fingers_are_down) {
+                zoom = image->pinch_zoom_at_start * distance / image->pinch_distance_at_start;
+                memcpy(point_kept, middle, sizeof point_kept);
+                memcpy(point_in_picture, image->pinch_point_in_picture, sizeof point_in_picture);
+            }
+            ui->held_box = 0;
+            ui->long_press_box_under_finger = 0;
+            ui->last_clicked_box = 0;
+            bool pinch_ends = image->is_pinched && !two_fingers_are_down;
+            bool one_finger_moves_on = pinch_ends && image->is_zoomed && ui->mouse_down[ui_Mouse_Button_LEFT];
+            ui->finger_scroll_glides = false;
+            ui->finger_press_waits = ui->finger_scrolls = one_finger_moves_on;
+            if (one_finger_moves_on) {
+                ui->finger_scroll_box = view;
+                ui->finger_scrolled_since_landing = true;
+                for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+                    ui->finger_position[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
+                    ui->finger_scroll_velocity[axis] = 0;
+                }
+            }
+            image->is_pinched = two_fingers_are_down;
+        }
+
+        f32 zoom_min = image->zoom_min_per_fit > 0 ? zoom_to_fit * MIN(image->zoom_min_per_fit, 1.f) : zoom_to_fit;
+        static const f32 zoom_max_default = 8.f;
+        f32 zoom_max = MAX(image->zoom_max > 0 ? image->zoom_max : zoom_max_default, zoom_to_fit);
+        zoom = CLAMP(zoom, zoom_min, zoom_max);
+        if (was_laid_out) {
+            static const f32 zoom_tolerance = 0.005f;
+            image->is_zoomed = fabsf(zoom / zoom_to_fit - 1.f) > zoom_tolerance;
+        }
+        image->zoom = image->is_zoomed ? zoom : zoom_to_fit;
+
+        bool places_picture = image->is_pinched || fabsf(image->zoom - zoom_before) > 0;
+        f32 size_in_pixels[ui_Axis_COUNT] = { (f32)image->width, (f32)image->height };
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            f32 size = image->is_zoomed ? size_in_pixels[axis] * image->zoom / ui->scale : 0;
+            picture->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = size };
+            if (places_picture) {
+                f32 room = MAX(view->rectangle.size[axis] - size, 0);
+                view->scroll_offset[axis] = view->rectangle.position[axis] + 0.5f * room + point_in_picture[axis] * size - point_kept[axis];
+            }
+        }
+        if (places_picture) ui_request_frame(ui, 0);
+        if (!image->is_zoomed) {
+            assert(base_ui__picture_to_fit_count < BASE_UI_MAX_PICTURES_TO_FIT);
+            base_ui__pictures_to_fit[base_ui__picture_to_fit_count] = (Base_UI_Picture_To_Fit){ .picture = picture, .view = view, .width = image->width, .height = image->height };
+            base_ui__picture_to_fit_count += 1;
+        }
+    } else UI_PARENT(ui, view) {
+        image->is_zoomed = image->is_pinched = false;
+        if (image->is_loading) (void)base_ui_spinner(ui, "##image view spinner %x", view->key_hash);
+        else if (image->message != 0) {
+            ui_Style message_style = { .font_size = base_ui_theme->metrics.font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY] };
+            ui_push_styled(ui, ui_Flag_DRAW_TEXT, &message_style, "%s###", image->message);
+        }
+    }
+    return view;
 }
 
 static Base_UI_Scroll_View base_ui_scroll_view(ui_State *ui, ui_Flags scroll_axes, const char *format, ...) {
@@ -8366,6 +11295,1164 @@ static Base_UI_Scroll_View base_ui_scroll_view(ui_State *ui, ui_Flags scroll_axe
     return view;
 }
 
+static ui_Style base_ui__window_style(void) {
+    ui_Style style = {
+        .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
+        .bg_color = base_ui_theme->colors[Base_UI_Color_WINDOW],
+        .border_color = base_ui_theme->colors[Base_UI_Color_WINDOW_BORDER],
+        .shadow_color = base_ui_theme->colors[Base_UI_Color_WINDOW_SHADOW],
+        .border_width = 1.f,
+        .border_radius = base_ui_theme->metrics.window_radius,
+        .shadow_offset = { [ui_X] = 0, [ui_Y] = base_ui_theme->metrics.window_shadow_offset },
+        .shadow_blur_radius = base_ui_theme->metrics.window_shadow_blur,
+        .shadow_spread = base_ui_theme->metrics.window_shadow_spread,
+    };
+    return style;
+}
+
+static Base_UI_Dialog base_ui__dialog(ui_State *ui, bool *is_open, f32 width, const char *title, const char *cancel_label, const char *confirm_label, Base_UI_Button_Role confirm_role, bool is_alert) {
+    typedef struct {
+        const bool *is_open;
+        u64 frame_id;
+        Base_UI_Click_Source source;
+        f32 offset[ui_Axis_COUNT];
+        f32 offset_at_press[ui_Axis_COUNT];
+        ui_Box *focus_before;
+        u32 focus_before_key_hash;
+    } Dialog_State;
+    static Dialog_State states[BASE_UI_DIALOG_COUNT_MAX];
+
+    u32 state_index = BASE_UI_DIALOG_COUNT_MAX;
+    u32 state_index_free = BASE_UI_DIALOG_COUNT_MAX;
+    for (u32 i = 0; i < BASE_UI_DIALOG_COUNT_MAX; i += 1) {
+        bool is_in_use = states[i].is_open != 0 && states[i].frame_id + 1 >= ui->frame_id;
+        if (is_in_use && states[i].is_open == is_open) state_index = i;
+        if (!is_in_use) state_index_free = i;
+    }
+    bool is_new = state_index == BASE_UI_DIALOG_COUNT_MAX;
+    if (is_new && *is_open) {
+        assert(state_index_free < BASE_UI_DIALOG_COUNT_MAX);
+        state_index = state_index_free;
+        states[state_index] = (Dialog_State){ .is_open = is_open };
+    }
+
+    Base_UI_Dialog dialog = { .is_shown = *is_open };
+    bool opens = is_new && *is_open;
+    if (opens) {
+        Dialog_State *state = &states[state_index];
+        state->focus_before = ui->focused_box;
+        state->focus_before_key_hash = ui->focused_box != 0 ? ui->focused_box->key_hash : 0;
+        ui->focused_box = 0;
+        base_ui__text_focus_box = 0;
+        static const f64 seconds_from_click_max = 0.25;
+        bool click_opens = ui->seconds - base_ui__click_source.seconds < seconds_from_click_max;
+        if (click_opens) state->source = base_ui__click_source;
+    }
+    bool closes = !is_new && !*is_open;
+    if (closes) {
+        Dialog_State *state = &states[state_index];
+        bool focus_before_exists = state->focus_before != 0 && state->focus_before->key_hash == state->focus_before_key_hash && state->focus_before->frame_id + 1 >= ui->frame_id;
+        ui->focused_box = focus_before_exists ? state->focus_before : 0;
+        base_ui__text_focus_box = 0;
+        *state = (Dialog_State){0};
+    }
+
+    if (dialog.is_shown) {
+        states[state_index].frame_id = ui->frame_id;
+        enum { MARGIN = 16, DIM_OPACITY = 64 };
+        ui_Flags layer_flags = ui_Flag_CHILD_AXIS_X | ui_Flag_FLOATING | ui_Flag_DRAW_BACKGROUND;
+        bool click_outside_cancels = !is_alert && cancel_label != 0;
+        ui_Flags outside_flags = click_outside_cancels ? ui_Flag_HOVERABLE | ui_Flag_CLICKABLE : ui_Flag_DISABLED_BUT_SWALLOWS_INPUT;
+        layer_flags |= outside_flags | ui_Flag_KEEPS_TAB_INSIDE;
+        bool is_at_bottom = ui->window_size[ui_X] < width + 2.f * (f32)MARGIN;
+        f32 margin = is_at_bottom ? 0 : (f32)MARGIN;
+        const f32 *insets = ui->room_around_root;
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        bool has_title_bar = base_ui__title_bar.bar != 0 && base_ui__title_bar.bar->frame_id == ui->frame_id;
+        f32 room_above = insets[ui_Side_TOP] + (has_title_bar ? metrics->title_bar_height : 0) + margin;
+        ui_Style layer_style = {
+            .bg_color = (u32)DIM_OPACITY,
+            .padding = {
+                [ui_Side_LEFT] = is_at_bottom ? 0 : insets[ui_Side_LEFT],
+                [ui_Side_TOP] = room_above,
+                [ui_Side_RIGHT] = is_at_bottom ? 0 : insets[ui_Side_RIGHT],
+                [ui_Side_BOTTOM] = is_at_bottom ? 0 : insets[ui_Side_BOTTOM] + margin,
+            },
+            .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = is_at_bottom ? ui_Align_END : ui_Align_CENTER },
+        };
+        ui_Box *layer = 0;
+        UI_PARENT(ui, ui->root) layer = ui_push_styled(ui, layer_flags, &layer_style, "##dialog layer %u", state_index);
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            f32 room_before = insets[ui_side_start(axis)];
+            f32 room_after = insets[ui_side_end(axis)];
+            layer->float_offset_from_parent_top_left[axis] = -room_before;
+            layer->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = room_before + ui->window_size[axis] + room_after };
+        }
+        base_ui__dialog_in_front_next_frame = layer;
+
+        ui_Style frame_style = base_ui__window_style();
+        frame_style.child_gap = 0.5f * metrics->window_content_gap;
+        frame_style.padding[ui_Side_TOP] = metrics->window_content_padding_top;
+        frame_style.padding[ui_Side_BOTTOM] = metrics->window_content_padding_bottom + (is_at_bottom ? insets[ui_Side_BOTTOM] : 0);
+        if (is_at_bottom) frame_style.square_corners = ui_Corner_Flag_BOTTOM_LEFT | ui_Corner_Flag_BOTTOM_RIGHT;
+        UI_PARENT(ui, layer) dialog.frame = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &frame_style, "##dialog %u", state_index);
+        ui_Box *frame = dialog.frame;
+        frame->size[ui_X] = is_at_bottom ? (ui_Size){ .kind = ui_Size_Kind_GROW } : (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = width };
+
+        Dialog_State *state = &states[state_index];
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            if (frame->flags & ui_Flag_PRESSED_LEFT) state->offset_at_press[axis] = state->offset[axis];
+            if (frame->flags & ui_Flag_HELD_LEFT) state->offset[axis] = state->offset_at_press[axis] + ui_mouse_position(ui)[axis] - ui->mouse_position_at_press[axis];
+            f32 room = layer->size[axis].value - layer_style.padding[ui_side_start(axis)] - layer_style.padding[ui_side_end(axis)];
+            f32 offset_max = MAX(0.5f * (room - frame->rectangle.size[axis]), 0);
+            if (is_at_bottom) state->offset[axis] = 0;
+            state->offset[axis] = CLAMP(state->offset[axis], -offset_max, offset_max);
+            frame->offset_from_layout[axis] = roundf(state->offset[axis]);
+        }
+        base_ui__panel_add(layer, frame, state->source, is_at_bottom ? Base_UI_Panel_Kind_SHEET : Base_UI_Panel_Kind_DIALOG);
+
+        f32 padding_left = metrics->window_content_padding_horizontal + (is_at_bottom ? insets[ui_Side_LEFT] : 0);
+        f32 padding_right = metrics->window_content_padding_horizontal + (is_at_bottom ? insets[ui_Side_RIGHT] : 0);
+        UI_PARENT(ui, frame) {
+            ui_Style title_style = {
+                .font_size = metrics->font_size,
+                .font_weight = 700.f,
+                .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
+                .padding = META(partial) { [ui_Side_LEFT] = padding_left, [ui_Side_RIGHT] = padding_right },
+                .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER },
+            };
+            ui_Box *title_box = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &title_style, "%s###dialog title %u", title, state_index);
+            title_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            if (is_alert) {
+                title_box->flags ^= ui_Flag_TRUNCATE_TEXT | ui_Flag_WRAP_TEXT;
+                title_box->style.child_alignment[ui_X] = ui_Align_START;
+            }
+
+            Base_UI_Scroll_View view = base_ui_scroll_view(ui, ui_Flag_SCROLL_Y, "##dialog content %u", state_index);
+            view.frame->flags &= ~(ui_Flags)(ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER);
+            dialog.content = view.content;
+            ui_Style content_style = {
+                .child_gap = metrics->window_content_gap,
+                .padding = {
+                    [ui_Side_LEFT] = padding_left,
+                    [ui_Side_TOP] = 0.5f * metrics->window_content_gap,
+                    [ui_Side_RIGHT] = padding_right,
+                    [ui_Side_BOTTOM] = 0.5f * metrics->window_content_gap,
+                },
+            };
+            dialog.content->style = content_style;
+
+            ui_Style buttons_style = { .child_gap = metrics->toolbar_gap, .padding = META(partial) { [ui_Side_LEFT] = padding_left, [ui_Side_RIGHT] = padding_right } };
+            ui_Box *buttons = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &buttons_style, 0);
+            buttons->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            static const f32 buttons_stack_from = 0.8f;
+            buttons->stacks_from = buttons_stack_from;
+            enum { FIRST_COMPACTNESS_GROUP = BASE_UI_FIRST_MENU_KEY_SIZE_GROUP };
+            _Static_assert(FIRST_COMPACTNESS_GROUP + BASE_UI_DIALOG_COUNT_MAX <= UI_MAX_COMPACTNESS_GROUPS, "forms use the compactness groups below the dialogs'");
+            u32 compactness_group = (u32)FIRST_COMPACTNESS_GROUP + state_index;
+            buttons->compactness_group = compactness_group;
+            buttons->stretches_children_when_stacked = true;
+            UI_PARENT(ui, buttons) {
+                bool cancel_is_first = !is_alert && cancel_label != 0;
+                if (cancel_is_first) dialog.cancel = base_ui_button(ui, Base_UI_Button_Role_CANCEL, "%s###dialog cancel %u", cancel_label, state_index);
+                ui_Style buttons_extra_style = { .child_gap = metrics->toolbar_gap, .child_alignment = META(partial) { [ui_X] = is_alert ? ui_Align_START : ui_Align_END } };
+                dialog.buttons_extra = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &buttons_extra_style, 0);
+                dialog.buttons_extra->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                dialog.buttons_extra->stacks_from = buttons_stack_from;
+                dialog.buttons_extra->compactness_group = compactness_group;
+                dialog.buttons_extra->stretches_children_when_stacked = true;
+                bool cancel_is_beside_confirm = is_alert && cancel_label != 0;
+                if (cancel_is_beside_confirm) dialog.cancel = base_ui_button(ui, Base_UI_Button_Role_CANCEL, "%s###dialog cancel %u", cancel_label, state_index);
+                dialog.confirm = base_ui_button(ui, confirm_role, "%s###dialog confirm %u", confirm_label, state_index);
+            }
+        }
+        dialog.is_confirmed = *is_open && !!(dialog.confirm->flags & ui_Flag_CLICKED);
+        const Platform *platform = ui->user_data;
+        bool main_pointer_is_mouse = !platform->frame.main_pointer_is_finger;
+        if (opens && main_pointer_is_mouse) base_ui__dialog_awaiting_focus = dialog.content;
+        bool cancel_is_clicked = dialog.cancel != 0 && !!(dialog.cancel->flags & ui_Flag_CLICKED);
+        bool outside_is_clicked = click_outside_cancels && !!(layer->flags & ui_Flag_CLICKED);
+        bool is_cancelled = cancel_is_clicked || outside_is_clicked;
+        if (is_cancelled) *is_open = false;
+    }
+    return dialog;
+}
+
+static Base_UI_Dialog base_ui_alert(ui_State *ui, bool *is_open, Base_UI_Alert_Flags flags, const char *title, const char *message, const char *cancel_label, const char *confirm_label) {
+    Base_UI_Button_Role confirm_role = cancel_label != 0 ? Base_UI_Button_Role_DEFAULT : Base_UI_Button_Role_DEFAULT_AND_CANCEL;
+    if (flags & Base_UI_Alert_Flag_DESTROYS) confirm_role = Base_UI_Button_Role_DESTROYS;
+    static const f32 width = 360.f;
+    Base_UI_Dialog alert = base_ui__dialog(ui, is_open, width, title, cancel_label, confirm_label, confirm_role, true);
+    if (alert.is_shown) {
+        base_ui__alert_buttons_extra = alert.buttons_extra;
+        base_ui__alert_is_open = is_open;
+        if (message != 0) UI_PARENT(ui, alert.content) {
+            ui_Style message_style = { .font_size = base_ui_theme->metrics.font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT] };
+            ui_Box *message_box = base_ui_label(ui, &message_style, "%s###alert message %p", message, (void *)is_open);
+            message_box->flags |= ui_Flag_WRAP_TEXT;
+            message_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        }
+    }
+    if (alert.is_confirmed) *is_open = false;
+    return alert;
+}
+
+static Base_UI_Dialog base_ui_dialog(ui_State *ui, bool *is_open, f32 width, const char *title, const char *cancel_label, const char *confirm_label) {
+    return base_ui__dialog(ui, is_open, width, title, cancel_label, confirm_label, Base_UI_Button_Role_DEFAULT, false);
+}
+
+static void base_ui_inspector(ui_State *ui, Base_UI_Inspector *inspector, ui_Box *button, const char *format, ...) {
+    assert(inspector->main_width_min > 0);
+    assert(inspector->width_min > 0);
+
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *box = ui_pushv(ui, ui_Flag_CHILD_AXIS_X, 0, format, arguments);
+    va_end(arguments);
+    box->size[ui_X] = box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+    enum { DIVIDER_WIDTH = 1 };
+    f32 room_for_panel = box->rectangle.size[ui_X] - inspector->main_width_min - (f32)DIVIDER_WIDTH;
+    bool panel_fits = room_for_panel >= inspector->width_min;
+    if (panel_fits) {
+        inspector->popover_is_open = false;
+        if (button->flags & ui_Flag_CLICKED) inspector->is_hidden = !inspector->is_hidden;
+    }
+
+    UI_PARENT(ui, box) {
+        ui_Box *main_area = ui_push(ui, ui_Flag_CHILD_AXIS_Y, "##inspector main area %x", box->key_hash);
+        main_area->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW_FROM_MINIMUM };
+        main_area->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        static const f32 panel_leaves_at = 0.75f;
+        UI_PARENT(ui, main_area) {
+            ui_Box *width_box = ui_push(ui, 0, 0);
+            width_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = inspector->main_width_min };
+            width_box->shown_until = panel_leaves_at;
+            inspector->main = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_CLIP_TO_PARENT | ui_Flag_MIN_SIZE_IGNORES_CHILDREN, "##inspector main %x", box->key_hash);
+            inspector->main->size[ui_X] = inspector->main->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        }
+
+        inspector->content = 0;
+        inspector->width = MAX(inspector->width, inspector->width_min);
+        if (!inspector->is_hidden) {
+            f32 main_width_before = main_area->rectangle.size[ui_X];
+            f32 main_width = main_width_before;
+            f32 main_width_max = MAX(inspector->main_width_min + room_for_panel - inspector->width_min, inspector->main_width_min);
+            ui_Box *divider = base_ui_split_divider(ui, &main_width, inspector->main_width_min, main_width_max, ui_X, "##inspector divider %x", box->key_hash);
+            divider->shown_until = panel_leaves_at;
+            bool is_resized = fabsf(main_width - main_width_before) > 0;
+            if (is_resized) inspector->width = inspector->main_width_min + room_for_panel - main_width;
+
+            ui_Box *panel = ui_push(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_CLIP_TO_PARENT, "##inspector panel %x", box->key_hash);
+            panel->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT, .max = inspector->width };
+            panel->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            panel->shown_until = panel_leaves_at;
+            UI_PARENT(ui, panel) {
+                ui_Box *width_box = ui_push(ui, 0, 0);
+                width_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_SHRINK, .value = inspector->width, .min = inspector->width_min };
+                Base_UI_Scroll_View view = base_ui_scroll_view(ui, ui_Flag_SCROLL_Y, "##inspector content %x", box->key_hash);
+                view.frame->flags &= ~(ui_Flags)(ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER);
+                view.frame->flags |= ui_Flag_MIN_SIZE_IGNORES_CHILDREN;
+                const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+                ui_Style content_style = {
+                    .child_gap = metrics->window_content_gap,
+                    .padding = {
+                        [ui_Side_LEFT] = metrics->window_content_padding_horizontal,
+                        [ui_Side_TOP] = metrics->window_content_padding_top,
+                        [ui_Side_RIGHT] = metrics->window_content_padding_horizontal,
+                        [ui_Side_BOTTOM] = metrics->window_content_padding_bottom,
+                    },
+                };
+                view.content->style = content_style;
+                inspector->content = view.content;
+            }
+        }
+    }
+
+    if (!panel_fits) {
+        enum { POPOVER_WIDTH_FOR_FINGER = 480, POPOVER_WIDTH_MIN_FOR_MOUSE = 280 };
+        Platform *platform = ui->user_data;
+        f32 popover_width = platform->frame.main_pointer_is_finger ? (f32)POPOVER_WIDTH_FOR_FINGER : MAX(inspector->width, (f32)POPOVER_WIDTH_MIN_FOR_MOUSE);
+        Base_UI_Popover popover = base_ui_popover(ui, button, &inspector->popover_is_open, popover_width, inspector->title);
+        if (popover.is_shown) inspector->content = popover.content;
+    }
+
+    bool shows_message = inspector->message != 0 && inspector->content != 0;
+    if (shows_message) {
+        inspector->content->style.child_alignment[ui_X] = ui_Align_CENTER;
+        ui_Style message_style = { .font_size = base_ui_theme->metrics.font_size, .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT_SECONDARY] };
+        UI_PARENT(ui, inspector->content) ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_WRAP_TEXT, &message_style, "%s###", inspector->message);
+        inspector->content = 0;
+    }
+}
+
+static Base_UI_Popover base_ui_popover(ui_State *ui, ui_Box *button, bool *is_open, f32 width, const char *title) {
+    typedef u8 Popover_Place;
+    enum { Popover_Place_BELOW_BUTTON, Popover_Place_ABOVE_BUTTON, Popover_Place_WINDOW_BOTTOM };
+    typedef struct {
+        bool *is_open;
+        u64 frame_id;
+        ui_Box *focus_before;
+        u32 focus_before_key_hash;
+        ui_Box *frame;
+        ui_Box *content;
+        f32 height_beside_button;
+        Popover_Place place;
+    } Popover_State;
+
+    if (button->flags & ui_Flag_CLICKED) *is_open = true;
+    static Popover_State state;
+    bool a_popover_was_shown = state.is_open != 0 && state.frame_id + 1 >= ui->frame_id;
+    bool was_shown = a_popover_was_shown && state.is_open == is_open;
+    bool opens = *is_open && !was_shown;
+    bool has_closed = was_shown && !*is_open;
+    if (opens) {
+        if (a_popover_was_shown) *state.is_open = false;
+        state = (Popover_State){ .is_open = is_open, .focus_before = ui->focused_box, .focus_before_key_hash = ui->focused_box != 0 ? ui->focused_box->key_hash : 0 };
+        ui->focused_box = 0;
+        base_ui__text_focus_box = 0;
+    }
+    if (has_closed) {
+        bool focus_before_exists = state.focus_before != 0 && state.focus_before->key_hash == state.focus_before_key_hash && state.focus_before->frame_id + 1 >= ui->frame_id;
+        ui->focused_box = focus_before_exists ? state.focus_before : 0;
+        base_ui__text_focus_box = 0;
+        state = (Popover_State){0};
+    }
+
+    Base_UI_Popover popover = { .is_shown = *is_open };
+    if (popover.is_shown) {
+        state.frame_id = ui->frame_id;
+        enum { DISTANCE_FROM_WINDOW_EDGE = 8, ARROW_WIDTH = 18, ARROW_HEIGHT = 9, DISTANCE_FROM_BUTTON = ARROW_HEIGHT + 2 };
+        bool was_beside_button = was_shown && state.place != Popover_Place_WINDOW_BOTTOM;
+        if (was_beside_button) {
+            f32 content_height = state.content->content_size[ui_Y] + ui__padding_on_both_sides(state.content->style, ui_Y);
+            state.height_beside_button = state.frame->rectangle.size[ui_Y] - state.content->rectangle.size[ui_Y] + content_height;
+        }
+
+        f32 window_width = ui->window_size[ui_X];
+        ui_Rectangle button_visible = ui__rectangle_intersection(button->rectangle, button->clip_rectangle);
+        bool button_is_visible = button_visible.size[ui_X] > 0 && button_visible.size[ui_Y] > 0;
+        bool fits_across = button_is_visible && width + 2.f * (f32)DISTANCE_FROM_WINDOW_EDGE <= window_width;
+        f32 button_top = button->rectangle.position[ui_Y] - ui->root->rectangle.position[ui_Y];
+        f32 top_below_button = button_top + button->rectangle.size[ui_Y] + (f32)DISTANCE_FROM_BUTTON;
+        f32 window_height = ui->window_size[ui_Y];
+        bool fits_below = fits_across && top_below_button + state.height_beside_button <= window_height - (f32)DISTANCE_FROM_WINDOW_EDGE;
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        bool has_title_bar = base_ui__title_bar.bar != 0 && base_ui__title_bar.bar->frame_id == ui->frame_id;
+        f32 area_top = (has_title_bar ? metrics->title_bar_height : 0) + (f32)DISTANCE_FROM_WINDOW_EDGE;
+        f32 bottom_above_button = button_top - (f32)DISTANCE_FROM_BUTTON;
+        bool fits_above = fits_across && bottom_above_button - state.height_beside_button >= area_top;
+        bool stays_above = state.place == Popover_Place_ABOVE_BUTTON && fits_above;
+        if (stays_above) state.place = Popover_Place_ABOVE_BUTTON;
+        else if (fits_below) state.place = Popover_Place_BELOW_BUTTON;
+        else if (fits_above) state.place = Popover_Place_ABOVE_BUTTON;
+        else state.place = Popover_Place_WINDOW_BOTTOM;
+
+        bool is_at_bottom = state.place == Popover_Place_WINDOW_BOTTOM;
+        popover.is_at_window_bottom = is_at_bottom;
+        bool height_is_unknown = opens && !is_at_bottom;
+        if (height_is_unknown) ui_request_frame(ui, 0);
+
+        f32 button_middle = button->rectangle.position[ui_X] - ui->root->rectangle.position[ui_X] + 0.5f * button->rectangle.size[ui_X];
+        f32 left_max = MAX(window_width - (f32)DISTANCE_FROM_WINDOW_EDGE - width, (f32)DISTANCE_FROM_WINDOW_EDGE);
+        f32 left = CLAMP(button_middle - 0.5f * width, (f32)DISTANCE_FROM_WINDOW_EDGE, left_max);
+        const f32 *insets = ui->room_around_root;
+        ui_Style layer_style = {
+            .padding = META(partial) { [ui_Side_LEFT] = insets[ui_Side_LEFT] + left, [ui_Side_TOP] = insets[ui_Side_TOP] + top_below_button, [ui_Side_BOTTOM] = insets[ui_Side_BOTTOM] + (f32)DISTANCE_FROM_WINDOW_EDGE },
+        };
+        bool is_above_button = state.place == Popover_Place_ABOVE_BUTTON;
+        if (is_above_button) {
+            layer_style.padding[ui_Side_TOP] = insets[ui_Side_TOP] + area_top;
+            layer_style.padding[ui_Side_BOTTOM] = insets[ui_Side_BOTTOM] + window_height - bottom_above_button;
+            layer_style.child_alignment[ui_Y] = ui_Align_END;
+        }
+        if (is_at_bottom) {
+            layer_style.padding[ui_Side_LEFT] = layer_style.padding[ui_Side_BOTTOM] = 0;
+            layer_style.padding[ui_Side_TOP] = insets[ui_Side_TOP] + area_top;
+            layer_style.child_alignment[ui_X] = ui_Align_CENTER;
+            layer_style.child_alignment[ui_Y] = ui_Align_END;
+        }
+        ui_Box *layer = 0;
+        UI_PARENT(ui, ui->root) layer = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_FLOATING | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_KEEPS_TAB_INSIDE, &layer_style, "##popover layer");
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            f32 room_before = insets[ui_side_start(axis)];
+            f32 room_after = insets[ui_side_end(axis)];
+            layer->float_offset_from_parent_top_left[axis] = -room_before;
+            layer->size[axis] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = room_before + ui->window_size[axis] + room_after };
+        }
+
+        const u32 *colors = base_ui_theme->colors;
+        ui_Style frame_style = {
+            .child_gap = 0.5f * metrics->window_content_gap,
+            .padding = META(partial) { [ui_Side_TOP] = 0.5f * metrics->window_content_padding_top, [ui_Side_BOTTOM] = 0.5f * metrics->window_content_padding_bottom + (is_at_bottom ? insets[ui_Side_BOTTOM] : 0) },
+            .bg_color = colors[Base_UI_Color_MENU],
+            .fg_color = colors[Base_UI_Color_TEXT],
+            .border_color = colors[Base_UI_Color_MENU_BORDER],
+            .shadow_color = colors[Base_UI_Color_MENU_SHADOW],
+            .border_width = 1.f,
+            .border_radius = metrics->menu_radius,
+            .square_corners = is_at_bottom ? ui_Corner_Flag_BOTTOM_LEFT | ui_Corner_Flag_BOTTOM_RIGHT : 0,
+            .shadow_offset = { [ui_X] = 0, [ui_Y] = metrics->menu_shadow_offset },
+            .shadow_blur_radius = metrics->menu_shadow_blur,
+            .transparency = height_is_unknown ? 1.f : 0,
+        };
+        ui_Box *frame = 0;
+        UI_PARENT(ui, layer) frame = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER | ui_Flag_DRAW_SHADOW | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &frame_style, "##popover");
+        frame->user_data = (u64)Base_UI_Material_Part_MENU << 48;
+        bool fills_window_width = is_at_bottom && window_width < width + 2.f * (f32)DISTANCE_FROM_WINDOW_EDGE;
+        frame->size[ui_X] = fills_window_width ? (ui_Size){ .kind = ui_Size_Kind_GROW } : (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = width };
+
+        f32 padding_left = metrics->window_content_padding_horizontal + (fills_window_width ? insets[ui_Side_LEFT] : 0);
+        f32 padding_right = metrics->window_content_padding_horizontal + (fills_window_width ? insets[ui_Side_RIGHT] : 0);
+        UI_PARENT(ui, frame) {
+            if (is_at_bottom) {
+                ui_Style header_style = {
+                    .child_gap = metrics->toolbar_gap,
+                    .padding = META(partial) { [ui_Side_LEFT] = padding_left, [ui_Side_RIGHT] = padding_right },
+                    .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER },
+                };
+                ui_Box *header = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &header_style, 0);
+                header->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                UI_PARENT(ui, header) {
+                    ui_Style title_style = { .font_size = metrics->font_size, .font_weight = 700.f, .fg_color = colors[Base_UI_Color_TEXT] };
+                    ui_Box *title_box = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &title_style, "%s###popover title", title);
+                    title_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                    ui_Box *done = base_ui_button(ui, Base_UI_Button_Role_NONE, "Done###popover done");
+                    if (done->flags & ui_Flag_CLICKED) *is_open = false;
+                }
+            }
+
+            Base_UI_Scroll_View view = base_ui_scroll_view(ui, ui_Flag_SCROLL_Y, "##popover content");
+            view.frame->flags &= ~(ui_Flags)(ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER);
+            popover.content = view.content;
+            f32 padding_vertical = 0.5f * metrics->window_content_gap;
+            ui_Style content_style = {
+                .child_gap = metrics->window_content_gap,
+                .padding = { [ui_Side_LEFT] = padding_left, [ui_Side_TOP] = padding_vertical, [ui_Side_RIGHT] = padding_right, [ui_Side_BOTTOM] = padding_vertical },
+            };
+            popover.content->style = content_style;
+            state.frame = popover.frame = frame;
+            state.content = view.content;
+        }
+
+        Base_UI_Click_Source source = { .box = button, .key_hash = button->key_hash, .rectangle = button->rectangle, .radius = button->style.border_radius };
+        base_ui__panel_add(layer, frame, source, is_at_bottom ? Base_UI_Panel_Kind_SHEET : Base_UI_Panel_Kind_MENU);
+
+        if (!is_at_bottom) UI_PARENT(ui, layer) {
+            f32 arrow_room = metrics->menu_radius + 0.5f * (f32)ARROW_WIDTH;
+            f32 arrow_middle = CLAMP(button_middle, left + arrow_room, left + width - arrow_room);
+            for (u32 i = 0; i < 2; i += 1) {
+                ui_Box *arrow = base_ui_icon(ui, base_ui_icons.triangle, is_above_button ? 0.5f : 0, (f32)ARROW_WIDTH, (f32)ARROW_HEIGHT, false);
+                arrow->flags = ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE;
+                bool is_outline = i == 0;
+                arrow->style.fg_color = is_outline ? frame_style.border_color : frame_style.bg_color;
+                arrow->style.transparency = frame_style.transparency;
+                arrow->float_offset_from_parent_top_left[ui_X] = insets[ui_Side_LEFT] + arrow_middle - 0.5f * (f32)ARROW_WIDTH;
+                f32 moved_into_frame = is_outline ? 1.f : 2.f;
+                f32 arrow_top = is_above_button ? bottom_above_button - moved_into_frame : top_below_button - (f32)ARROW_HEIGHT + moved_into_frame;
+                arrow->float_offset_from_parent_top_left[ui_Y] = insets[ui_Side_TOP] + arrow_top;
+            }
+        }
+
+        bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
+        bool takes_input = !menu_was_shown_last_frame && base_ui__dialog_in_front == layer;
+        Platform *platform = ui->user_data;
+        bool escape_is_pressed = platform->frame.key_pressed[App_Key_ESCAPE];
+        bool is_pressed_outside = !!(layer->flags & (ui_Flag_PRESSED_LEFT | ui_Flag_PRESSED_RIGHT));
+        bool is_dismissed = escape_is_pressed || is_pressed_outside;
+        if (takes_input && is_dismissed) *is_open = false;
+        if (*is_open) base_ui__dialog_in_front_next_frame = layer;
+        else ui_request_frame(ui, 0);
+    }
+    return popover;
+}
+
+enum { BASE_UI__DOCUMENT_TABS_FADE_WIDTH = 32 };
+
+static Base_UI_Document_Tab base_ui_document_tab(ui_State *ui, Base_UI_Document_Tabs *tabs, u32 item, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    char key[128] = {0};
+    (void)small_vsnprintf(key, sizeof key, format, arguments);
+    va_end(arguments);
+
+    u32 index = tabs->tab_count;
+    tabs->tab_count += 1;
+    if (tabs->closed_index >= 0 && (i32)index == tabs->closed_index + 1) tabs->closed_neighbour_item = item;
+    bool is_selected = tabs->index_to_select >= 0 ? (i32)index == tabs->index_to_select : item == tabs->selected_item;
+
+    const u32 *colors = base_ui_theme->colors;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    f32 close_size = metrics->document_tab_close_size;
+    f32 cross_size = metrics->document_tab_cross_size;
+    bool is_closed = false;
+    const char *name_text = 0;
+    Base_UI_Document_Tab tab = {0};
+    if (tabs->list_is_shown) UI_PARENT(ui, tabs->list.box) {
+        Base_UI_List_Row row = base_ui_list_row(ui, &tabs->list, is_selected ? Base_UI_List_Row_Flag_SELECTED : 0, BASE_UI_INDEX_NONE, "%s", key);
+        tab.box = row.box;
+        tab.box->flags &= ~(ui_Flags)ui_Flag_DRAW_TEXT;
+        name_text = tab.box->display_string;
+        if (tab.box->flags & ui_Flag_PRESSED_LEFT) {
+            tabs->selected_item = item;
+            ui_request_frame(ui, 0);
+        }
+        if (tab.box->flags & ui_Flag_CLICKED) {
+            tabs->list_is_open = false;
+            ui_request_frame(ui, 0);
+        }
+        UI_PARENT(ui, tab.box) {
+            ui_Style name_style = { .font_size = metrics->font_size, .fg_color = tab.box->style.fg_color, .text_double_color = tab.box->style.text_double_color };
+            ui_Style content_style = { .child_gap = tab.box->style.child_gap, .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER } };
+            tab.content = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &content_style, 0);
+            tab.content->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            UI_PARENT(ui, tab.content) ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &name_style, "%s###", name_text)->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            ui_Box *close = ui_push(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "##document row close %x", tab.box->key_hash);
+            close->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = close_size };
+            close->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            close->style.child_alignment[ui_X] = close->style.child_alignment[ui_Y] = ui_Align_CENTER;
+            enum { CROSS_ALPHA = 160 };
+            bool is_strong = !!(close->flags & (ui_Flag_HOVERED | ui_Flag_HELD_OVER));
+            u32 cross_color = is_strong ? name_style.fg_color : (name_style.fg_color & 0xffffff00u) | (u32)CROSS_ALPHA;
+            UI_PARENT(ui, close) base_ui_icon(ui, base_ui_icons.cross, 0, cross_size, cross_size, false)->style.fg_color = cross_color;
+            is_closed = !!(close->flags & ui_Flag_CLICKED);
+        }
+    }
+
+    if (!tabs->list_is_shown) UI_PARENT(ui, tabs->row) {
+        ui_Box tab_last_frame = {0};
+        tab.box = base_ui__push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_CLIP_TO_PARENT, &tab_last_frame, "%s", key);
+        name_text = tab.box->display_string;
+        static const f32 tab_width_min = 100.f;
+        tab.box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW, .min = tab_width_min };
+        tab.box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        tab.box->takes_long_press = true;
+        bool is_pressed = !!(tab.box->flags & ui_Flag_PRESSED_LEFT);
+        if (is_pressed) tabs->selected_item = item;
+        is_selected = is_pressed || is_selected;
+        bool another_tab_is_pressed = ui->pressed_box != 0 && ui->pressed_box != tab.box && ui->pressed_box->parent == tabs->row && (ui->pressed_box->flags & ui_Flag_PRESSED_LEFT);
+        is_selected = is_selected && !another_tab_is_pressed;
+        bool must_be_revealed = is_selected && ui->pressed_box == 0 && tabs->revealed_key_hash != tab.box->key_hash;
+        if (must_be_revealed) {
+            tabs->revealed_key_hash = tab.box->key_hash;
+            tab.box->reveal_margin[ui_X] = (f32)BASE_UI__DOCUMENT_TABS_FADE_WIDTH;
+            ui_reveal(ui, tab.box);
+        }
+        tab.box->style.bg_color = colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP];
+        if (is_selected) {
+            tab.box->flags |= ui_Flag_DRAW_BACKGROUND;
+            tab.box->user_data = base_ui_gradient_user_data(ui_Y, colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM]);
+        }
+
+        UI_PARENT(ui, tab.box) {
+            ui_Style name_style = {
+                .font_size = metrics->small_font_size,
+                .child_gap = metrics->toolbar_gap,
+                .padding = META(partial) { [ui_Side_LEFT] = metrics->document_tab_padding, [ui_Side_RIGHT] = metrics->document_tab_padding },
+                .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
+                .fg_color = colors[is_selected ? Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT : Base_UI_Color_DOCUMENT_TAB_TEXT],
+                .text_double_color = colors[Base_UI_Color_EMBOSS_HIGHLIGHT],
+            };
+            tab.content = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &name_style, 0);
+            tab.content->size[ui_X] = tab.content->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            name_style.padding[ui_Side_LEFT] = name_style.padding[ui_Side_RIGHT] = 0;
+            enum { NAME_WIDTH_MAX = 200 };
+            ui_Box *name = 0;
+            UI_PARENT(ui, tab.content) name = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &name_style, "%s###", name_text);
+            name->size[ui_X].max = (f32)NAME_WIDTH_MAX;
+            name->shared_hash = tab.box->key_hash;
+            ui_Box *separator = ui_push(ui, ui_Flag_DRAW_BACKGROUND, 0);
+            separator->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = 1.f };
+            separator->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            separator->style.bg_color = colors[Base_UI_Color_DOCUMENT_TAB_SEPARATOR];
+
+            ui_Box close_last_frame = {0};
+            ui_Box *close = base_ui__push(ui, ui_Flag_FLOATING | ui_Flag_HOVERABLE, &close_last_frame, "##document tab close %x", tab.box->key_hash);
+            bool mouse_is_on_tab = (tab.box->flags & ui_Flag_HOVERED) || (close->flags & ui_Flag_HOVERED);
+            Platform *platform = ui->user_data;
+            bool is_for_finger = platform->frame.main_pointer_is_finger;
+            bool shows_close = is_for_finger ? is_selected : mouse_is_on_tab;
+            if (shows_close) {
+                close->flags |= ui_Flag_CLICKABLE | ui_Flag_DRAW_BACKGROUND;
+                close->user_data = base_ui_icon_user_data(base_ui_icons.cross, 0, false);
+            } else close->flags |= ui_Flag_IGNORES_MOUSE;
+            close->float_offset_from_parent_top_left[ui_X] = is_for_finger ? 0 : metrics->document_tab_close_offset;
+            close->float_offset_from_parent_top_left[ui_Y] = 0.5f * (metrics->document_tabs_height - close_size);
+            close->size[ui_X] = close->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = close_size };
+            close->style.border_radius = 0.5f * close_size;
+            close->style.bg_color = (close->flags & ui_Flag_HOVERED) ? colors[Base_UI_Color_DOCUMENT_TAB_CLOSE_HOVERED] : 0;
+            for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) close->style.padding[side] = 0.5f * (close_size - cross_size);
+            close->style.fg_color = colors[Base_UI_Color_DOCUMENT_TAB_CLOSE_TEXT];
+            base_ui__look_fade_if_changed(ui, close, &close_last_frame);
+            is_closed = shows_close && (close->flags & ui_Flag_CLICKED);
+        }
+        base_ui__reorder_item(ui, tabs->row, ui_X, index, 0, tab.box);
+        base_ui__look_fade_if_changed(ui, tab.box, &tab_last_frame);
+    }
+
+    if (is_selected) {
+        tabs->selected_index = index;
+        if (tabs->index_to_select >= 0) tabs->selected_item = item;
+        ui_Style button_text_style = { .font_size = metrics->small_font_size, .fg_color = colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT], .text_double_color = colors[Base_UI_Color_EMBOSS_HIGHLIGHT] };
+        UI_PARENT(ui, tabs->list_button) ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &button_text_style, "%s###", name_text)->shared_hash = tab.box->key_hash;
+    }
+    if (is_closed) {
+        tabs->closed_index = (i32)index;
+        tabs->closed_item = item;
+        tabs->closed_neighbour_item = tabs->previous_item;
+        ui_request_frame(ui, 0);
+    }
+    tabs->previous_item = item;
+    return tab;
+}
+
+static void base_ui_document_tabs_begin(ui_State *ui, Base_UI_Document_Tabs *tabs, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *bar = ui_pushv(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0, format, arguments);
+    va_end(arguments);
+    const u32 *colors = base_ui_theme->colors;
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    f32 bar_height = metrics->document_tabs_height;
+    bar->style.bg_color = colors[Base_UI_Color_DOCUMENT_TABS_TOP];
+    bar->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    bar->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
+    bar->user_data = base_ui_gradient_user_data(ui_Y, colors[Base_UI_Color_DOCUMENT_TABS_BOTTOM]);
+
+    u32 count = tabs->tab_count;
+    tabs->tab_count = 0;
+    tabs->previous_item = tabs->closed_item = tabs->closed_neighbour_item = 0;
+    tabs->index_to_select = tabs->closed_index = BASE_UI_INDEX_NONE;
+
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool menu_was_shown_last_frame = base_ui__popup_menu.frame_id_of_last_draw + 1 == ui->frame_id;
+    bool control_tab_is_pressed = frame->key_pressed[App_Key_TAB] && frame->key_down[App_Key_CONTROL] && !menu_was_shown_last_frame;
+    bool switches_with_control_tab = control_tab_is_pressed && count > 0 && base_ui__parent_is_in_front(ui);
+    if (switches_with_control_tab) {
+        frame->key_pressed[App_Key_TAB] = false;
+        u32 step = frame->key_down[App_Key_SHIFT] ? count - 1 : 1;
+        tabs->index_to_select = (i32)((tabs->selected_index + step) % count);
+    }
+
+    ui_Box *area = 0;
+    UI_PARENT(ui, bar) {
+        area = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_CLIP_TO_PARENT, 0);
+        static const f32 area_width_min = 240.f;
+        area->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW, .min = area_width_min };
+        area->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        UI_PARENT(ui, area) {
+            tabs->row = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_SCROLL_X | ui_Flag_CLIP_TO_PARENT, "##document tabs row %x", bar->key_hash);
+            tabs->row->size[ui_X] = tabs->row->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            ui_Box *fades = ui_push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_FLOATING | ui_Flag_IGNORES_MOUSE, 0);
+            fades->size[ui_X] = fades->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            UI_PARENT(ui, fades) for (u32 is_at_end = 0; is_at_end < 2; is_at_end += 1) {
+                if (is_at_end) ui_spacer(ui)->flags |= ui_Flag_IGNORES_MOUSE;
+                ui_Box *fade = ui_push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_IGNORES_MOUSE, 0);
+                fade->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)BASE_UI__DOCUMENT_TABS_FADE_WIDTH };
+                fade->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                fade->style.bg_color = colors[Base_UI_Color_DOCUMENT_TABS_TOP];
+                fade->user_data = (u64)Base_UI_Draw_SCROLL_FADE | ((u64)is_at_end << 8) | ((u64)colors[Base_UI_Color_DOCUMENT_TABS_BOTTOM] << 32);
+            }
+        }
+
+        ui_Box *button = base_ui__push(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE | ui_Flag_CLIP_TO_PARENT, 0, "##document tabs list button %x", bar->key_hash);
+        button->size[ui_X] = button->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        tabs->list_button = button;
+
+        ui_Box add_last_frame = {0};
+        ui_Box *add = base_ui__push(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, &add_last_frame, "##document tabs add %x", bar->key_hash);
+        add->user_data = base_ui_icon_user_data(base_ui_icons.plus, 0, false);
+        f32 add_width = metrics->document_tabs_add_width;
+        add->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = add_width };
+        add->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = bar_height };
+        f32 plus_size = metrics->document_tabs_plus_size;
+        add->style.padding[ui_Side_LEFT] = add->style.padding[ui_Side_RIGHT] = 0.5f * (add_width - plus_size);
+        add->style.padding[ui_Side_TOP] = add->style.padding[ui_Side_BOTTOM] = 0.5f * (bar_height - plus_size);
+        add->style.fg_color = colors[(add->flags & ui_Flag_HELD_OVER) ? Base_UI_Color_DOCUMENT_TABS_ADD_TEXT_PRESSED : Base_UI_Color_DOCUMENT_TABS_ADD_TEXT];
+        base_ui__look_fade_if_changed(ui, add, &add_last_frame);
+        tabs->add_is_clicked = !!(add->flags & ui_Flag_CLICKED);
+    }
+
+    bool list_may_open = count > 0 && ui_is_shown(tabs->list_button);
+    if (!list_may_open) tabs->list_is_open = false;
+    enum { LIST_WIDTH_FOR_MOUSE = 300, LIST_WIDTH_FOR_FINGER = 480 };
+    Base_UI_Popover popover = base_ui_popover(ui, tabs->list_button, &tabs->list_is_open, frame->main_pointer_is_finger ? (f32)LIST_WIDTH_FOR_FINGER : (f32)LIST_WIDTH_FOR_MOUSE, "Tabs");
+    tabs->list_is_shown = popover.is_shown;
+    area->shared_hash = tabs->list_button->shared_hash = bar->key_hash;
+    static const f32 never = 2.f;
+    area->shown_from = popover.is_shown ? never : 0;
+    static const f32 tabs_leave_at = 0.7f;
+    area->shown_until = popover.is_shown ? 0 : tabs_leave_at;
+    tabs->list_button->shown_from = popover.is_shown ? 0 : tabs_leave_at;
+    if (popover.is_shown) UI_PARENT(ui, popover.content) {
+        u32 selected_index_before = tabs->selected_index;
+        tabs->list = base_ui_list_begin(ui, Base_UI_List_Flag_ROWS_REORDERABLE, &tabs->selected_index, 0, BASE_UI_INDEX_NONE, "##document list %x", bar->key_hash);
+        if (tabs->selected_index != selected_index_before) tabs->index_to_select = (i32)tabs->selected_index;
+        tabs->moved_from = tabs->list.row_moved_from;
+        tabs->moved_to = tabs->list.row_moved_to;
+        tabs->revealed_key_hash = 0;
+    } else {
+        Base_UI_Reorder_Move move = base_ui__reorder_container(ui, tabs->row, ui_X, true);
+        tabs->moved_from = move.moved_from;
+        tabs->moved_to = move.moved_to;
+    }
+    if (tabs->moved_from >= 0) ui_request_frame(ui, 0);
+}
+
+static void base_ui_document_tabs_end(ui_State *ui, Base_UI_Document_Tabs *tabs) {
+    const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+    if (tabs->tab_count > 0) UI_PARENT(ui, tabs->list_button) {
+        bool is_held = !!(tabs->list_button->flags & ui_Flag_HELD_OVER);
+        const u32 *colors = base_ui_theme->colors;
+        u32 top_color = colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TOP];
+        u32 bottom_color = colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_BOTTOM];
+        ui_Style button_style = {
+            .child_gap = metrics->toolbar_gap,
+            .padding = META(partial) { [ui_Side_LEFT] = metrics->toolbar_padding_horizontal, [ui_Side_RIGHT] = metrics->toolbar_padding_horizontal },
+            .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
+            .bg_color = is_held ? bottom_color : top_color,
+        };
+        tabs->list_button->style = button_style;
+        tabs->list_button->flags |= ui_Flag_DRAW_BACKGROUND;
+        tabs->list_button->user_data = base_ui_gradient_user_data(ui_Y, is_held ? top_color : bottom_color);
+        ui_Style text_style = { .font_size = metrics->small_font_size, .fg_color = colors[Base_UI_Color_DOCUMENT_TAB_SELECTED_TEXT], .text_double_color = colors[Base_UI_Color_EMBOSS_HIGHLIGHT] };
+        ui_push_styled(ui, ui_Flag_DRAW_TEXT, &text_style, "(%u)###", tabs->tab_count);
+        f32 arrow_size = metrics->menu_submenu_arrow_size;
+        base_ui_icon(ui, base_ui_icons.triangle, 0.5f, arrow_size, arrow_size, false)->style.fg_color = text_style.fg_color;
+    }
+
+    if (tabs->list_is_shown) {
+        ui_Style line_style = { .font_size = metrics->font_size };
+        ui_Text_Measurement line = base_ui_measure_text(ui, "Mg", line_style, 0);
+        enum { ROWS_IN_VIEW_MAX = 8 };
+        ui_Box *frame = tabs->list.frame;
+        frame->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+        f32 rows_in_view = (f32)MIN(tabs->tab_count, (u32)ROWS_IN_VIEW_MAX);
+        f32 row_height = line.size[ui_Y] + 2.f * metrics->list_row_padding_vertical;
+        f32 borders = 2.f;
+        frame->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = rows_in_view * row_height + borders };
+    }
+}
+
+// TODO(felix): Design our own colour picker. Do not copy the ones from the OS.
+
+static i32 base_ui__days_in_month(i32 year, i32 month) {
+    bool is_normal_leap_year = year % 4 == 0 && year % 100 != 0;
+    bool is_leap_year = is_normal_leap_year || year % 400 == 0;
+    static const u8 day_counts[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    i32 day_count = day_counts[month - 1];
+    if (month == 2 && is_leap_year) day_count += 1;
+    return day_count;
+}
+
+static i64 base_ui__date_time_order(Time_Calendar time) {
+    return ((((i64)time.year * 100 + time.month) * 100 + time.day) * 100 + time.hour) * 100 + time.minute;
+}
+
+static void base_ui__date_time_part_set(Base_UI_Date_Time *field, Base_UI_Date_Time_Part part, i32 number) {
+    Time_Calendar *value = &field->value;
+    i32 *numbers[Base_UI_Date_Time_Part_COUNT] = {
+        [Base_UI_Date_Time_Part_YEAR] = &value->year,
+        [Base_UI_Date_Time_Part_MONTH] = &value->month,
+        [Base_UI_Date_Time_Part_DAY] = &value->day,
+        [Base_UI_Date_Time_Part_HOUR] = &value->hour,
+        [Base_UI_Date_Time_Part_MINUTE] = &value->minute,
+    };
+    *numbers[part] = number;
+    value->year = CLAMP(value->year, 1, 9999);
+    value->month = CLAMP(value->month, 1, 12);
+    i32 day_count = base_ui__days_in_month(value->year, value->month);
+    value->day = CLAMP(value->day, 1, day_count);
+    value->hour = CLAMP(value->hour, 0, 23);
+    value->minute = CLAMP(value->minute, 0, 59);
+    for (u32 limit_index = 0; limit_index < 2; limit_index += 1) {
+        bool is_max = limit_index == 1;
+        Time_Calendar limit = is_max ? field->max : field->min;
+        Time_Calendar limit_with_same_time = limit;
+        limit_with_same_time.hour = value->hour;
+        limit_with_same_time.minute = value->minute;
+        i64 direction = is_max ? 1 : -1;
+        bool date_is_outside = limit.year != 0 && direction * (base_ui__date_time_order(*value) - base_ui__date_time_order(limit_with_same_time)) > 0;
+        if (date_is_outside) *value = limit_with_same_time;
+        bool time_is_outside = limit.year != 0 && direction * (base_ui__date_time_order(*value) - base_ui__date_time_order(limit)) > 0;
+        if (time_is_outside) *value = limit;
+    }
+}
+
+static void base_ui__date_time_typing_finish(Base_UI_Date_Time *field) {
+    if (field->typed_digit_count > 0) {
+        bool is_short_year = field->typed_part == Base_UI_Date_Time_Part_YEAR && field->typed_digit_count <= 2;
+        i32 number = is_short_year ? 2000 + field->typed_number : field->typed_number;
+        base_ui__date_time_part_set(field, field->typed_part, number);
+        field->typed_digit_count = 0;
+        field->typed_number = 0;
+    }
+}
+
+static ui_Box *base_ui_date_time(ui_State *ui, Base_UI_Date_Time *field, const char *format, ...) {
+    bool has_date = !!(field->flags & Base_UI_Date_Time_Flag_DATE);
+    bool has_time = !!(field->flags & Base_UI_Date_Time_Flag_TIME);
+    assert(has_date || has_time);
+    if (field->value.year == 0) field->value = time_calendar_local();
+
+    va_list arguments;
+    va_start(arguments, format);
+    ui_Box *row = ui_pushv(ui, ui_Flag_CHILD_AXIS_X, 0, format, arguments);
+    va_end(arguments);
+    row->style.child_gap = base_ui_theme->metrics.form_label_gap;
+    row->style.child_alignment[ui_Y] = ui_Align_BASELINE;
+
+    Platform *platform = ui->user_data;
+    App_Frame_Info *frame = &platform->frame;
+    bool is_for_finger = frame->main_pointer_is_finger;
+    ui_Box *button = 0;
+    if (is_for_finger) {
+        const Time_Calendar *value = &field->value;
+        char date[16] = {0};
+        if (has_date) (void)small_snprintf(date, sizeof date, "%04d-%02d-%02d", value->year, value->month, value->day);
+        char time[16] = {0};
+        if (has_time) (void)small_snprintf(time, sizeof time, "%02d:%02d", value->hour, value->minute);
+        UI_PARENT(ui, row) button = base_ui_button(ui, Base_UI_Button_Role_NONE, "%s%s%s###date time button %x", date, has_date && has_time ? "   " : "", time, row->key_hash);
+    } else {
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        const u32 *colors = base_ui_theme->colors;
+        ui_Style text_style = { .font_size = metrics->font_size, .text_flags = (u32)Text_Flag_TABULAR_FIGURES, .fg_color = colors[Base_UI_Color_TEXT] };
+        ui_Text_Measurement line_measurement = base_ui_measure_text(ui, "Mg", text_style, 0);
+        ui_Style area_style = {
+            .padding = { [ui_Side_LEFT] = metrics->text_field_padding_horizontal, [ui_Side_TOP] = metrics->text_field_padding_vertical, [ui_Side_RIGHT] = metrics->text_field_padding_horizontal, [ui_Side_BOTTOM] = metrics->text_field_padding_vertical },
+            .bg_color = colors[Base_UI_Color_COMBO_BOX_FIELD],
+            .border_color = colors[Base_UI_Color_CONTROL_BORDER],
+            .border_width = 1.f,
+        };
+        ui_Box *area = 0;
+        UI_PARENT(ui, row) area = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X | ui_Flag_CLICKABLE | ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER, &area_style, "##date time area %x", row->key_hash);
+        area->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = line_measurement.size[ui_Y] + 2.f * (metrics->text_field_padding_vertical + 1.f) };
+        area->style.child_alignment[ui_Y] = ui_Align_CENTER;
+        area->baseline_from_top = 1.f + metrics->text_field_padding_vertical + line_measurement.ascent;
+
+        Base_UI_Date_Time_Part part_first = has_date ? Base_UI_Date_Time_Part_YEAR : Base_UI_Date_Time_Part_HOUR;
+        Base_UI_Date_Time_Part part_last = has_time ? Base_UI_Date_Time_Part_MINUTE : Base_UI_Date_Time_Part_DAY;
+        ui_Box *part_boxes[Base_UI_Date_Time_Part_COUNT] = {0};
+        Base_UI_Date_Time_Part focused_part = Base_UI_Date_Time_Part_COUNT;
+        UI_PARENT(ui, area) for (Base_UI_Date_Time_Part part = part_first; part <= part_last; part += 1) {
+            if (part > part_first) {
+                static const char *separators[Base_UI_Date_Time_Part_COUNT] = {
+                    [Base_UI_Date_Time_Part_YEAR] = "",
+                    [Base_UI_Date_Time_Part_MONTH] = "-",
+                    [Base_UI_Date_Time_Part_DAY] = "-",
+                    [Base_UI_Date_Time_Part_HOUR] = "  ",
+                    [Base_UI_Date_Time_Part_MINUTE] = ":",
+                };
+                ui_push_styled(ui, ui_Flag_DRAW_TEXT, &text_style, "%s###", separators[part])->style.text_flags |= (u32)Text_Flag_MEASURE_TRAILING_SPACES;
+            }
+            ui_Box *part_box = ui_push(ui, ui_Flag_HOVERABLE | ui_Flag_CLICKABLE | ui_Flag_FOCUSABLE, "##date time part %x %u", row->key_hash, part);
+            ui_Text_Measurement widest = base_ui_measure_text(ui, part == Base_UI_Date_Time_Part_YEAR ? "0000" : "00", text_style, 0);
+            part_box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = ceilf(widest.size[ui_X]) + 2.f };
+            part_box->style.child_alignment[ui_X] = ui_Align_CENTER;
+            part_box->style.border_radius = 2.f;
+            part_boxes[part] = part_box;
+            bool is_pressed = !!(part_box->flags & ui_Flag_PRESSED_LEFT);
+            bool gets_focus_from_area = part == part_first && (area->flags & ui_Flag_PRESSED_LEFT);
+            if (is_pressed || gets_focus_from_area) ui->focused_box = part_box;
+            if (ui->focused_box == part_box) focused_part = part;
+        }
+
+        if (field->typed_part != focused_part) base_ui__date_time_typing_finish(field);
+        u32 input_event_count = frame->input_event_count;
+        for (u32 i = 0; focused_part < Base_UI_Date_Time_Part_COUNT && i < input_event_count; i += 1) {
+            App_Input_Event event = frame->input_events[i];
+            i32 step = 0;
+            if (event.key == App_Key_UP) step = 1;
+            if (event.key == App_Key_DOWN) step = -1;
+            i32 parts_to_move = 0;
+            if (event.key == App_Key_LEFT) parts_to_move = -1;
+            if (event.key == App_Key_RIGHT) parts_to_move = 1;
+            if (event.key == App_Key_BACKSPACE) {
+                field->typed_digit_count = 0;
+                field->typed_number = 0;
+            }
+
+            const Time_Calendar *value = &field->value;
+            i32 number_max[Base_UI_Date_Time_Part_COUNT] = {
+                [Base_UI_Date_Time_Part_YEAR] = 9999,
+                [Base_UI_Date_Time_Part_MONTH] = 12,
+                [Base_UI_Date_Time_Part_DAY] = base_ui__days_in_month(value->year, value->month),
+                [Base_UI_Date_Time_Part_HOUR] = 23,
+                [Base_UI_Date_Time_Part_MINUTE] = 59,
+            };
+            char character = event.key == App_Key_NIL && event.text_count == 1 ? frame->input_text[event.text_offset] : 0;
+            bool is_digit = character >= '0' && character <= '9';
+            if (is_digit) {
+                field->typed_part = focused_part;
+                field->typed_number = field->typed_number * 10 + (character - '0');
+                field->typed_digit_count += 1;
+                bool is_year = focused_part == Base_UI_Date_Time_Part_YEAR;
+                u8 digit_count_max = is_year ? 4 : 2;
+                bool no_digit_can_follow = !is_year && field->typed_number * 10 > number_max[focused_part];
+                bool is_complete = field->typed_digit_count == digit_count_max || no_digit_can_follow;
+                if (is_complete) parts_to_move = 1;
+            }
+            bool is_separator = character == '-' || character == '/' || character == '.' || character == ':' || character == ' ';
+            if (is_separator && field->typed_digit_count > 0) parts_to_move = 1;
+
+            if (step != 0 || parts_to_move != 0) base_ui__date_time_typing_finish(field);
+            if (step != 0) {
+                i32 numbers[Base_UI_Date_Time_Part_COUNT] = {
+                    [Base_UI_Date_Time_Part_YEAR] = value->year,
+                    [Base_UI_Date_Time_Part_MONTH] = value->month,
+                    [Base_UI_Date_Time_Part_DAY] = value->day,
+                    [Base_UI_Date_Time_Part_HOUR] = value->hour,
+                    [Base_UI_Date_Time_Part_MINUTE] = value->minute,
+                };
+                i32 number = numbers[focused_part] + step;
+                i32 number_min = focused_part <= Base_UI_Date_Time_Part_DAY ? 1 : 0;
+                if (number > number_max[focused_part]) number = number_min;
+                if (number < number_min) number = number_max[focused_part];
+                base_ui__date_time_part_set(field, focused_part, number);
+            }
+            focused_part = (Base_UI_Date_Time_Part)CLAMP((i32)focused_part + parts_to_move, (i32)part_first, (i32)part_last);
+            ui->focused_box = part_boxes[focused_part];
+        }
+        if (focused_part < Base_UI_Date_Time_Part_COUNT) {
+            memset(&frame->key_pressed['0'], 0, 10);
+            area->flags |= ui_Flag_FOCUSED;
+        }
+
+        for (Base_UI_Date_Time_Part part = part_first; part <= part_last; part += 1) {
+            const Time_Calendar *value = &field->value;
+            i32 numbers[Base_UI_Date_Time_Part_COUNT] = {
+                [Base_UI_Date_Time_Part_YEAR] = value->year,
+                [Base_UI_Date_Time_Part_MONTH] = value->month,
+                [Base_UI_Date_Time_Part_DAY] = value->day,
+                [Base_UI_Date_Time_Part_HOUR] = value->hour,
+                [Base_UI_Date_Time_Part_MINUTE] = value->minute,
+            };
+            ui_Box *part_box = part_boxes[part];
+            part_box->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
+            ui_Style number_style = text_style;
+            if (part == focused_part) {
+                part_box->flags |= ui_Flag_DRAW_BACKGROUND;
+                part_box->style.bg_color = colors[Base_UI_Color_MENU_HIGHLIGHT];
+                number_style.fg_color = colors[Base_UI_Color_SELECTION_TEXT];
+            }
+            bool is_typed = field->typed_digit_count > 0 && field->typed_part == part;
+            i32 digit_count = part == Base_UI_Date_Time_Part_YEAR ? 4 : 2;
+            if (is_typed) digit_count = field->typed_digit_count;
+            UI_PARENT(ui, part_box) ui_push_styled(ui, ui_Flag_DRAW_TEXT, &number_style, "%0*d###", digit_count, is_typed ? field->typed_number : numbers[part]);
+        }
+
+        if (has_date) {
+            UI_PARENT(ui, row) button = base_ui_button(ui, Base_UI_Button_Role_NONE, "###date time button %x", row->key_hash);
+            (void)base_ui__button_icon_box(ui, button, base_ui_icons.calendar);
+            base_ui_help_tag(ui, button, "Calendar");
+        }
+    }
+
+    if (button != 0) {
+        enum { DAYS_PER_WEEK = 7, WEEK_COUNT = 6, CELL_WIDTH_FOR_MOUSE = 40, CELL_HEIGHT_FOR_MOUSE = 26, CELL_WIDTH_FOR_FINGER = 44, CELL_HEIGHT_FOR_FINGER = 40 };
+        const char *title = has_date ? "Date" : "Time";
+        if (has_date && has_time) title = "Date and Time";
+        const Base_UI_Metrics *metrics = &base_ui_theme->metrics;
+        f32 cell_width = is_for_finger ? (f32)CELL_WIDTH_FOR_FINGER : (f32)CELL_WIDTH_FOR_MOUSE;
+        Base_UI_Popover popover = base_ui_popover(ui, button, &field->popover_is_open, (f32)DAYS_PER_WEEK * cell_width + 2.f * metrics->window_content_padding_horizontal, title);
+        bool opens = popover.is_shown && field->shown_month == 0;
+        if (opens) {
+            field->shown_year = field->value.year;
+            field->shown_month = field->value.month;
+        }
+        if (!popover.is_shown) field->shown_month = 0;
+
+        bool shows_time = has_time && is_for_finger;
+        const u32 *colors = base_ui_theme->colors;
+        i64 order_before = base_ui__date_time_order(field->value);
+        if (popover.is_shown && has_date) UI_PARENT(ui, popover.content) {
+            ui_Style column_style = { .child_gap = metrics->toolbar_gap };
+            ui_Box *column = ui_push_styled(ui, ui_Flag_CHILD_AXIS_Y | ui_Flag_FOCUSABLE, &column_style, "##calendar %x", row->key_hash);
+            column->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            if (opens && !is_for_finger) ui->focused_box = column;
+            column->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
+
+            i32 days_to_move = 0;
+            i32 months_to_move = 0;
+            bool has_keyboard = ui->focused_box == column;
+            u32 input_event_count = frame->input_event_count;
+            for (u32 i = 0; has_keyboard && i < input_event_count; i += 1) {
+                App_Key key = frame->input_events[i].key;
+                if (key == App_Key_LEFT) days_to_move -= 1;
+                if (key == App_Key_RIGHT) days_to_move += 1;
+                if (key == App_Key_UP) days_to_move -= DAYS_PER_WEEK;
+                if (key == App_Key_DOWN) days_to_move += DAYS_PER_WEEK;
+                if (key == App_Key_PAGE_UP) months_to_move -= 1;
+                if (key == App_Key_PAGE_DOWN) months_to_move += 1;
+                if (key == App_Key_RETURN) field->popover_is_open = false;
+            }
+            if (days_to_move != 0) {
+                enum { DAYS_TO_MOVE_MAX = 28 };
+                Time_Calendar *value = &field->value;
+                value->day += CLAMP(days_to_move, -DAYS_TO_MOVE_MAX, DAYS_TO_MOVE_MAX);
+                i32 day_count = base_ui__days_in_month(value->year, value->month);
+                if (value->day > day_count) {
+                    value->day -= day_count;
+                    value->month += 1;
+                }
+                if (value->day < 1) {
+                    value->month -= 1;
+                    value->day += base_ui__days_in_month(value->year, value->month >= 1 ? value->month : 12);
+                }
+            }
+            field->value.month += months_to_move;
+            if (days_to_move != 0 || months_to_move != 0) {
+                Time_Calendar *value = &field->value;
+                i32 months = value->year * 12 + value->month - 1;
+                value->month = months % 12 + 1;
+                base_ui__date_time_part_set(field, Base_UI_Date_Time_Part_YEAR, months / 12);
+                field->shown_year = value->year;
+                field->shown_month = value->month;
+            }
+
+            Time_Calendar now = time_calendar_local();
+            enum { DAY_FIRST = 10101, DAY_LAST = 99991231 };
+            i32 today = (now.year * 100 + now.month) * 100 + now.day;
+            i32 day_min = field->min.year != 0 ? (field->min.year * 100 + field->min.month) * 100 + field->min.day : DAY_FIRST;
+            i32 day_max = field->max.year != 0 ? (field->max.year * 100 + field->max.month) * 100 + field->max.day : DAY_LAST;
+            UI_PARENT(ui, column) {
+                ui_Style header_style = { .child_gap = metrics->toolbar_gap, .child_alignment = META(partial) { [ui_Y] = ui_Align_CENTER } };
+                ui_Box *header = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &header_style, 0);
+                header->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                UI_PARENT(ui, header) {
+                    static const char *month_names[12] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
+                    ui_Style month_style = { .font_size = metrics->font_size, .font_weight = 700.f, .fg_color = colors[Base_UI_Color_TEXT] };
+                    ui_Box *month_name = ui_push_styled(ui, ui_Flag_DRAW_TEXT | ui_Flag_TRUNCATE_TEXT, &month_style, "%s %d###", month_names[field->shown_month - 1], field->shown_year);
+                    month_name->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+
+                    bool today_is_allowed = today >= day_min && today <= day_max;
+                    ui_Box *today_button = 0;
+                    UI_DISABLED_IF(ui, !today_is_allowed) today_button = base_ui_button(ui, Base_UI_Button_Role_NONE, "Today###calendar today %x", row->key_hash);
+                    today_button->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIT };
+                    if (today_button->flags & ui_Flag_CLICKED) {
+                        field->value.year = now.year;
+                        field->value.month = now.month;
+                        base_ui__date_time_part_set(field, Base_UI_Date_Time_Part_DAY, now.day);
+                        field->shown_year = field->value.year;
+                        field->shown_month = field->value.month;
+                    }
+
+                    i32 shown = field->shown_year * 100 + field->shown_month;
+                    i32 months_to_show_later = 0;
+                    for (i32 direction = -1; direction <= 1; direction += 2) {
+                        bool is_at_limit = direction < 0 ? shown <= day_min / 100 : shown >= day_max / 100;
+                        ui_Box *arrow = 0;
+                        UI_DISABLED_IF(ui, is_at_limit) arrow = base_ui_button(ui, Base_UI_Button_Role_NONE, "###calendar month %x %d", row->key_hash, direction);
+                        ui_Box *icon = base_ui__button_icon_box(ui, arrow, base_ui_icons.chevron_left);
+                        if (direction > 0) icon->user_data = base_ui_icon_user_data(base_ui_icons.chevron_left, 0.5f, false);
+                        months_to_show_later += direction * (i32)base_ui_held_steps(ui, arrow);
+                    }
+                    i32 months_shown = field->shown_year * 12 + field->shown_month - 1 + months_to_show_later;
+                    field->shown_year = months_shown / 12;
+                    field->shown_month = months_shown % 12 + 1;
+                }
+                ui_Box *weekdays = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+                weekdays->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+                UI_PARENT(ui, weekdays) for (u32 i = 0; i < DAYS_PER_WEEK; i += 1) {
+                    static const char *weekday_names[DAYS_PER_WEEK] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
+                    ui_Style weekday_style = { .font_size = metrics->small_font_size, .child_alignment = META(partial) { [ui_X] = ui_Align_CENTER }, .fg_color = colors[Base_UI_Color_TEXT_SECONDARY] };
+                    ui_push_styled(ui, ui_Flag_DRAW_TEXT, &weekday_style, "%s###", weekday_names[i])->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = cell_width };
+                }
+
+                static const u8 month_offsets[12] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+                i32 year_from_march = field->shown_year - (field->shown_month < 3 ? 1 : 0);
+                i32 weekday_from_sunday = (year_from_march + year_from_march / 4 - year_from_march / 100 + year_from_march / 400 + month_offsets[field->shown_month - 1] + 1) % DAYS_PER_WEEK;
+                ui_Box *weeks = ui_push(ui, ui_Flag_CHILD_AXIS_Y, 0);
+                weeks->finger_slides_inside = true;
+                bool has_marker = base_ui_theme->motion.selection_front_edge.spring_duration_seconds > 0;
+                i32 day_marked = 0;
+                i32 day_held = 0;
+                i32 shown_day_count = base_ui__days_in_month(field->shown_year, field->shown_month);
+                f32 cell_height = is_for_finger ? (f32)CELL_HEIGHT_FOR_FINGER : (f32)CELL_HEIGHT_FOR_MOUSE;
+                i32 weekday_of_first_day = (weekday_from_sunday + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK;
+                UI_PARENT(ui, weeks) for (i32 week = 0; week < WEEK_COUNT; week += 1) {
+                    ui_Box *week_row = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
+                    UI_PARENT(ui, week_row) for (i32 weekday = 0; weekday < DAYS_PER_WEEK; weekday += 1) {
+                        i32 day = week * DAYS_PER_WEEK + weekday - weekday_of_first_day + 1;
+                        bool is_in_month = day >= 1 && day <= shown_day_count;
+                        ui_Box *cell = 0;
+                        if (is_in_month) {
+                            i32 date = (field->shown_year * 100 + field->shown_month) * 100 + day;
+                            bool is_allowed = date >= day_min && date <= day_max;
+                            UI_DISABLED_IF(ui, !is_allowed) cell = ui_push(ui, ui_Flag_DRAW_TEXT | ui_Flag_HOVERABLE | ui_Flag_CLICKABLE, "%d###calendar day %x %d", day, row->key_hash, day);
+                            bool is_clicked = !!(cell->flags & ui_Flag_CLICKED);
+                            if (is_clicked) {
+                                field->value.year = field->shown_year;
+                                field->value.month = field->shown_month;
+                                base_ui__date_time_part_set(field, Base_UI_Date_Time_Part_DAY, day);
+                                if (!shows_time) field->popover_is_open = false;
+                            }
+                            bool is_under_mouse = !!(cell->flags & (ui_Flag_HOVERED | ui_Flag_HELD_OVER)) && is_allowed;
+                            const Time_Calendar *value = &field->value;
+                            bool is_selected = date == (value->year * 100 + value->month) * 100 + value->day;
+                            if (has_marker) {
+                                bool is_held = !!(cell->flags & ui_Flag_HELD_OVER) && is_allowed;
+                                if (is_held) day_held = day;
+                                if (is_selected) day_marked = day;
+                                is_selected = false;
+                                is_under_mouse = false;
+                            }
+                            bool is_today = date == today;
+                            cell->style = (ui_Style){
+                                .font_size = metrics->font_size,
+                                .font_weight = is_today ? 700.f : 0,
+                                .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
+                                .fg_color = is_selected ? colors[Base_UI_Color_SELECTION_TEXT] : colors[Base_UI_Color_TEXT],
+                                .bg_color = is_selected ? colors[Base_UI_Color_MENU_HIGHLIGHT] : colors[Base_UI_Color_CONTROL_PRESSED],
+                                .border_color = colors[Base_UI_Color_TEXT_SECONDARY],
+                                .border_width = 1.f,
+                                .border_radius = 0.5f * cell_height,
+                            };
+                            if (is_selected || is_under_mouse) cell->flags |= ui_Flag_DRAW_BACKGROUND;
+                            if (is_today) cell->flags |= ui_Flag_DRAW_BORDER;
+                        } else {
+                            cell = ui_push(ui, 0, 0);
+                        }
+                        cell->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = cell_width };
+                        cell->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = cell_height };
+                    }
+                }
+                if (day_held != 0) day_marked = day_held;
+                if (day_marked != 0) {
+                    i32 cell_index = day_marked - 1 + weekday_of_first_day;
+                    ui_Rectangle place = {
+                        .position = { (f32)(cell_index % DAYS_PER_WEEK) * cell_width, (f32)(cell_index / DAYS_PER_WEEK) * cell_height },
+                        .size = { cell_width, cell_height },
+                    };
+                    ui_Style marker_style = {
+                        .font_size = metrics->font_size,
+                        .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER },
+                        .fg_color = colors[Base_UI_Color_SELECTION_TEXT],
+                        .bg_color = colors[Base_UI_Color_MENU_HIGHLIGHT],
+                        .border_radius = 0.5f * cell_height,
+                    };
+                    (void)base_ui_marker(ui, weeks, place, day_held != 0, &marker_style, "%d###calendar marker %x %d", day_marked, row->key_hash, field->shown_year * 100 + field->shown_month);
+                }
+            }
+        }
+        if (popover.is_shown && shows_time) UI_PARENT(ui, popover.content) {
+            ui_Style time_style = { .child_gap = metrics->form_label_gap, .child_alignment = { [ui_X] = ui_Align_CENTER, [ui_Y] = ui_Align_CENTER } };
+            ui_Box *time_row = ui_push_styled(ui, ui_Flag_CHILD_AXIS_X, &time_style, 0);
+            time_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+            UI_PARENT(ui, time_row) {
+                (void)base_ui_stepper(ui, &field->value.hour, 0, 23, 1, "##time hour %x", row->key_hash);
+                ui_Style colon_style = { .font_size = metrics->font_size, .fg_color = colors[Base_UI_Color_TEXT] };
+                ui_push_styled(ui, ui_Flag_DRAW_TEXT, &colon_style, ":###");
+                (void)base_ui_stepper(ui, &field->value.minute, 0, 59, 1, "##time minute %x", row->key_hash);
+            }
+            base_ui__date_time_part_set(field, Base_UI_Date_Time_Part_MINUTE, field->value.minute);
+        }
+        if (base_ui__date_time_order(field->value) != order_before) ui_request_frame(ui, 0);
+    }
+    return row;
+}
+
 static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Window_Flags flags, const char *title, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
@@ -8381,19 +12468,9 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
         input_blocker->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = ui->window_size[ui_Y] };
     }
 
+    ui_Style frame_style = base_ui__window_style();
     enum { RESIZE_GRIP_COUNT = 5 };
     ui_Box *resize_grips[RESIZE_GRIP_COUNT] = {0};
-    ui_Style frame_style = {
-        .fg_color = base_ui_theme->colors[Base_UI_Color_TEXT],
-        .bg_color = base_ui_theme->colors[Base_UI_Color_WINDOW],
-        .border_color = base_ui_theme->colors[Base_UI_Color_WINDOW_BORDER],
-        .shadow_color = base_ui_theme->colors[Base_UI_Color_WINDOW_SHADOW],
-        .border_width = 1.f,
-        .border_radius = base_ui_theme->metrics.window_radius,
-        .shadow_offset = { [ui_X] = 0, [ui_Y] = base_ui_theme->metrics.window_shadow_offset },
-        .shadow_blur_radius = base_ui_theme->metrics.window_shadow_blur,
-        .shadow_spread = base_ui_theme->metrics.window_shadow_spread,
-    };
     bool is_resizable = window->size[ui_X] > 0 && window->size[ui_Y] > 0;
     if (is_resizable) {
         f32 grab_outside = base_ui_theme->metrics.window_resize_grab_outside;
@@ -8525,20 +12602,19 @@ static ui_Box *base_ui_window(ui_State *ui, Base_UI_Window *window, Base_UI_Wind
 }
 
 static ui_Box *base_ui_separator(ui_State *ui) {
-    ui_Axis along_parent = (ui_Axis)(ui->current_parent->flags & ui_Flag_CHILD_AXIS_Y);
     ui_Box *box = base_ui_separator_line(ui, base_ui_theme->colors[Base_UI_Color_SEPARATOR_DARK]);
-    box->size[along_parent].value *= 2.f;
+    box->size[ui_X].value *= 2.f;
     box->user_data = (u64)Base_UI_Draw_SEPARATOR_ETCHED | ((u64)base_ui_theme->colors[Base_UI_Color_SEPARATOR_LIGHT] << 32);
     return box;
 }
 
 static ui_Box *base_ui_separator_line(ui_State *ui, u32 color) {
-    ui_Axis along_parent = (ui_Axis)(ui->current_parent->flags & ui_Flag_CHILD_AXIS_Y);
     ui_Box *box = ui_push(ui, ui_Flag_DRAW_BACKGROUND | ui_Flag_CLIP_TO_PARENT, 0);
+    box->size_starts_along_parent = true;
     box->style.bg_color = color;
     f32 scale_rounded = roundf(ui->scale);
-    box->size[along_parent] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
-    box->size[(ui_Axis)!along_parent] = (ui_Size){ .kind = ui_Size_Kind_GROW };
+    box->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = MAX(1.f, scale_rounded) / ui->scale };
+    box->size[ui_Y] = (ui_Size){ .kind = ui_Size_Kind_GROW };
     return box;
 }
 
@@ -8924,6 +13000,20 @@ static bool base_ui__box_is_drawn(const ui_Box *box) {
     return draws_something && !is_clipped_away;
 }
 
+static V4 base_ui__segment_side_before(const ui_Box *segment, V4 rectangle, f32 line, f32 inset) {
+    V4 side = rectangle;
+    if (ui__child_axis(segment->parent) == ui_Y) {
+        side.x += inset;
+        side.z -= inset;
+        side.w = side.y + line;
+    } else {
+        side.y += inset;
+        side.w -= inset;
+        side.z = side.x + line;
+    }
+    return side;
+}
+
 static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Box_Blur blur, f32 scale) {
     base_ui__box_being_drawn.box_key = blur.box_key;
     base_ui__box_being_drawn.blur_count = 0;
@@ -9027,8 +13117,9 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
 
             // TODO(felix): Background blur.
             if (draw == Base_UI_Draw_SEGMENT) {
-                if (box->previous_sibling != 0) background.corner_radii[Corner_TOP_LEFT] = background.corner_radii[Corner_BOTTOM_LEFT] = 0;
-                if (box->next_sibling != 0) background.corner_radii[Corner_TOP_RIGHT] = background.corner_radii[Corner_BOTTOM_RIGHT] = 0;
+                bool is_in_column = ui__child_axis(box->parent) == ui_Y;
+                if (box->previous_sibling != 0) background.corner_radii[Corner_TOP_LEFT] = background.corner_radii[is_in_column ? Corner_TOP_RIGHT : Corner_BOTTOM_LEFT] = 0;
+                if (box->next_sibling != 0) background.corner_radii[Corner_BOTTOM_RIGHT] = background.corner_radii[is_in_column ? Corner_BOTTOM_LEFT : Corner_TOP_RIGHT] = 0;
             }
 
             bool background_is_visible = (background_color & 0xff) != 0;
@@ -9079,6 +13170,20 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 bool is_vertical = (ui_Axis)((box->user_data >> 8) & 1) == ui_Y;
                 background.background_colors[is_vertical ? Corner_BOTTOM_LEFT : Corner_TOP_RIGHT] = end_color;
                 background.background_colors[Corner_BOTTOM_RIGHT] = end_color;
+            }
+
+            if (draw == Base_UI_Draw_SCROLL_FADE) {
+                bool is_at_end = !!((box->user_data >> 8) & 1);
+                ui_Box *scroll_box = box->parent->parent->first_child;
+                f32 offset = scroll_box->scroll_offset[ui_X];
+                f32 distance_hidden = is_at_end ? ui__scroll_offset_max(scroll_box, ui_X) - offset : offset;
+                u32 top_color = box->style.bg_color;
+                background.background_colors[Corner_TOP_LEFT] = background.background_colors[Corner_TOP_RIGHT] = top_color & 0xffffff00u;
+                u32 bottom_color = (u32)(box->user_data >> 32);
+                background.background_colors[Corner_BOTTOM_LEFT] = background.background_colors[Corner_BOTTOM_RIGHT] = bottom_color & 0xffffff00u;
+                f32 strength = CLAMP(distance_hidden / box->rectangle.size[ui_X], 0, 1.f);
+                background.background_colors[is_at_end ? Corner_TOP_RIGHT : Corner_TOP_LEFT] |= (u32)((f32)(top_color & 0xff) * strength);
+                background.background_colors[is_at_end ? Corner_BOTTOM_RIGHT : Corner_BOTTOM_LEFT] |= (u32)((f32)(bottom_color & 0xff) * strength);
             }
 
             if (draw == Base_UI_Draw_SEPARATOR_ETCHED) {
@@ -9137,6 +13242,19 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     glow_oklch.z = box_oklch.z;
                     glow_color = colour_packed_from_oklch(&glow_oklch.x);
                 }
+                bool is_red = material_part == Base_UI_Material_Part_DESTROYS;
+                if (is_red) {
+                    base_color = base_ui_theme->colors[Base_UI_Color_BUTTON_DESTROYS];
+                    V4 red_oklch = {0};
+                    colour_oklch_from_packed(base_color, &red_oklch.x);
+                    u32 *tinted_colors[] = { &border_top_color, &border_bottom_color, &glow_color };
+                    for (u32 i = 0; i < COUNT_OF(tinted_colors); i += 1) {
+                        V4 oklch = {0};
+                        colour_oklch_from_packed(*tinted_colors[i], &oklch.x);
+                        oklch.z = red_oklch.z;
+                        *tinted_colors[i] = colour_packed_from_oklch(&oklch.x);
+                    }
+                }
                 if (material_part == Base_UI_Material_Part_MENU) {
                     base_color = box->style.bg_color;
                     border_top_color = border_bottom_color = box->style.border_color;
@@ -9149,7 +13267,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 bool has_textured_popup_radius = draw == Base_UI_Draw_POPUP_BUTTON && control_plain_material->corner_radius <= 0 && has_textured_colors;
                 if (has_textured_popup_radius) material_radius = 4.f * scale;
                 bool is_pull_down_shape = draw == Base_UI_Draw_POPUP_BUTTON && ((box->user_data >> 8) & 1);
-                bool has_strong_style = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING || material_part == Base_UI_Material_Part_SELECTION;
+                bool has_strong_style = material_part == Base_UI_Material_Part_STRONG || material_part == Base_UI_Material_Part_STRONG_PULSING || material_part == Base_UI_Material_Part_SELECTION || is_red;
                 bool is_strong_without_selection = has_strong_style && material_part != Base_UI_Material_Part_SELECTION;
                 bool is_pushed_in_part = material_part == Base_UI_Material_Part_INSET || material_part == Base_UI_Material_Part_INSET_TEXTURED;
                 bool part_has_material_radius = material_part == Base_UI_Material_Part_PLAIN || is_pushed_in_part || is_strong_without_selection;
@@ -9185,8 +13303,16 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 frame_line = roundf(MAX(material->border_width * scale, 1.f));
                 if (keeps_frame) {
                     Rectangle_Clip frame_clip = clip;
-                    if (box->previous_sibling != 0) frame_clip.rectangle.x = MAX(frame_clip.rectangle.x, box_rectangle.x + frame_line);
-                    if (box->next_sibling != 0) frame_clip.rectangle.z = MIN(frame_clip.rectangle.z, box_rectangle.z - frame_line);
+                    bool is_in_column = ui__child_axis(box->parent) == ui_Y;
+                    f32 line_before = box->previous_sibling != 0 ? frame_line : 0;
+                    f32 line_after = box->next_sibling != 0 ? frame_line : 0;
+                    if (is_in_column) {
+                        frame_clip.rectangle.y = MAX(frame_clip.rectangle.y, box_rectangle.y + line_before);
+                        frame_clip.rectangle.w = MIN(frame_clip.rectangle.w, box_rectangle.w - line_after);
+                    } else {
+                        frame_clip.rectangle.x = MAX(frame_clip.rectangle.x, box_rectangle.x + line_before);
+                        frame_clip.rectangle.z = MIN(frame_clip.rectangle.z, box_rectangle.z - line_after);
+                    }
                     const u32 *frame_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
                     Rectangle_Draw frame = {
                         .rectangle = material_draw.rectangle,
@@ -9241,7 +13367,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 line = roundf(MAX(base_ui_theme->materials[Base_UI_Material_Kind_INSET].border_width * scale, 1.f));
                 u32 previous_body_color = base_ui_theme->material_colors[Base_UI_Material_Kind_INSET][Base_UI_Material_Color_BASE];
                 Rectangle_Draw covered_side = {
-                    .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y + line, .z = box_rectangle.x + line, .w = box_rectangle.w - line },
+                    .rectangle = base_ui__segment_side_before(box, box_rectangle, line, line),
                     .clip = clip,
                     .background_colors = { previous_body_color, previous_body_color, previous_body_color, previous_body_color },
                 };
@@ -9252,7 +13378,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 const Base_UI_Material *previous_material = &base_ui_theme->materials[previous_kind];
                 f32 line = roundf(MAX(previous_material->border_width * scale, 1.f));
                 Rectangle_Draw shared_border = {
-                    .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y, .z = box_rectangle.x + line, .w = box_rectangle.w },
+                    .rectangle = base_ui__segment_side_before(box, box_rectangle, line, 0),
                     .clip = clip,
                     .background_colors = { previous_material_colors[Base_UI_Material_Color_BORDER_TOP], previous_material_colors[Base_UI_Material_Color_BORDER_TOP], previous_material_colors[Base_UI_Material_Color_BORDER_BOTTOM], previous_material_colors[Base_UI_Material_Color_BORDER_BOTTOM] },
                 };
@@ -9261,14 +13387,14 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 inset = roundf(base_ui_theme->controls.textured_divider_inset * scale);
                 f32 line = roundf(MAX(1.f, scale));
                 Rectangle_Draw covered_border = {
-                    .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y + line, .z = box_rectangle.x + line, .w = box_rectangle.w - line },
+                    .rectangle = base_ui__segment_side_before(box, box_rectangle, line, line),
                     .clip = clip,
                     .background_colors = { background.background_colors[Corner_TOP_LEFT], background.background_colors[Corner_TOP_LEFT], background.background_colors[Corner_BOTTOM_LEFT], background.background_colors[Corner_BOTTOM_LEFT] },
                 };
                 base_gpu_draw_rectangle(platform, &covered_border);
                 u32 divider_color = base_ui_theme->colors[Base_UI_Color_SEGMENT_DIVIDER];
                 Rectangle_Draw divider = {
-                    .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y + inset, .z = box_rectangle.x + line, .w = box_rectangle.w - inset },
+                    .rectangle = base_ui__segment_side_before(box, box_rectangle, line, inset),
                     .clip = clip,
                     .background_colors = { divider_color, divider_color, divider_color, divider_color },
                 };
@@ -9277,7 +13403,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 u32 shared_border_color = previous_border_color;
                 f32 shared_border_width = roundf(previous->style.border_width * scale);
                 Rectangle_Draw shared_border = {
-                    .rectangle = { .x = box_rectangle.x, .y = box_rectangle.y, .z = box_rectangle.x + shared_border_width, .w = box_rectangle.w },
+                    .rectangle = base_ui__segment_side_before(box, box_rectangle, shared_border_width, 0),
                     .clip = clip,
                     .background_colors = { shared_border_color, shared_border_color, shared_border_color, shared_border_color },
                 };
@@ -9307,6 +13433,29 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             base_gpu_draw_icon(platform, icon, turns, inside, text_color, clip, 0);
         }
 
+        if (draw == Base_UI_Draw_LINES_BETWEEN_ROWS) {
+            ui_Box *row_above = 0;
+            u32 child_number = 0;
+            for (ui_Box *row = box->first_child; row != 0 && child_number < UI_MAX_BOX_SLOTS; row = row->next_sibling) {
+                child_number += 1;
+                bool is_visible = ui_is_shown(row) && row->rectangle.size[ui_Y] > 0;
+                if (is_visible && row_above != 0) {
+                    enum { LINE_ALPHA = 48 };
+                    u32 color = (base_ui_theme->colors[Base_UI_Color_TEXT] & 0xffffff00) | (u32)LINE_ALPHA;
+                    f32 bottom_above = row_above->rectangle.position[ui_Y] + row_above->rectangle.size[ui_Y];
+                    f32 top = roundf(0.5f * (bottom_above + row->rectangle.position[ui_Y]) * scale);
+                    f32 line_width = roundf(scale);
+                    Rectangle_Draw line = {
+                        .rectangle = { .x = box_rectangle.x, .y = top, .z = box_rectangle.z, .w = top + MAX(1.f, line_width) },
+                        .clip = clip,
+                        .background_colors = { color, color, color, color },
+                    };
+                    base_gpu_draw_rectangle(platform, &line);
+                }
+                if (is_visible) row_above = row;
+            }
+        }
+
         if (draw == Base_UI_Draw_TEXTURE) {
             Rectangle_Draw textured = { .rectangle = box_rectangle, .clip = clip, .texture = (GPU_Texture_Id)(box->user_data >> 8) };
             base_gpu_draw_rectangle(platform, &textured);
@@ -9314,6 +13463,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
 
         if (draw == Base_UI_Draw_PROGRESS_BAR) {
             bool is_indeterminate = !!((box->user_data >> 8) & 1);
+            bool is_vertical = ui__child_axis(box) == ui_Y;
             f32 fraction = (f32)((box->user_data >> 16) & 0xffff) / 65535.f;
             f32 bar_radius = roundf(base_ui_theme->metrics.progress_bar_radius * scale);
             f32 scale_rounded = roundf(scale);
@@ -9344,7 +13494,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                         V2 pixel = gpu.uv * arguments.size;
                         V2 nearest_inside = clamp(pixel, (V2)arguments.radius, arguments.size - (V2)arguments.radius);
                         f32 coverage = clamp(0.5 - (length(pixel - nearest_inside) - arguments.radius), 0.0, 1.0);
-                        f32 period = 1.6 * arguments.size.y;
+                        f32 period = 1.6 * min(arguments.size.x, arguments.size.y);
                         f32 phase = fract((pixel.x + pixel.y) / period - arguments.phase);
                         f32 edge = 1.0 / period;
                         f32 darkness = smoothstep(0.0, edge, phase) * (1.0 - smoothstep(0.5, 0.5 + edge, phase));
@@ -9359,7 +13509,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 stripe_phase = (f32)((f64)(u32)(box->user_data >> 32) / 4294967296.0);
                 Stripe_Arguments stripe_arguments = {
                     .size = { .x = inside.z - inside.x, .y = inside.w - inside.y },
-                    .phase = stripe_phase,
+                    .phase = is_vertical ? 1.f - stripe_phase : stripe_phase,
                     .radius = inside_radius,
                 };
                 colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_LIGHT], &stripe_arguments.light_color.x);
@@ -9376,11 +13526,13 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             }
             bool draws_fill = !is_indeterminate && fraction > 0;
             if (draws_fill) {
-                f32 fill_right = inside.x + roundf(fraction * (inside.z - inside.x));
+                V4 filled = inside;
+                if (is_vertical) filled.y = inside.w - roundf(fraction * (inside.w - inside.y));
+                else filled.z = inside.x + roundf(fraction * (inside.z - inside.x));
                 const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_STRONG];
                 const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_STRONG];
                 Base_UI_Material_Draw fill = {
-                    .rectangle = { .x = inside.x, .y = inside.y, .z = fill_right, .w = inside.w },
+                    .rectangle = filled,
                     .clip = clip,
                     .corner_radii = { inside_radius, inside_radius, inside_radius, inside_radius },
                     .base_color = material_colors[Base_UI_Material_Color_BASE],
@@ -9451,24 +13603,38 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
         }
 
         if (draw == Base_UI_Draw_STEPPER) {
+            bool is_for_finger = !!((box->user_data >> 12) & 1);
             f32 middle = roundf(0.5f * (box_rectangle.y + box_rectangle.w));
-            bool up_is_pressed = !!((box->user_data >> 8) & 1);
-            bool down_is_pressed = !!((box->user_data >> 9) & 1);
-            for (int half = 0; half < 2; half += 1) {
-                bool is_up = half == 0;
-                bool is_pressed = is_up ? up_is_pressed : down_is_pressed;
-                if (is_pressed) {
-                    Rectangle_Clip half_clip = clip;
-                    if (is_up) half_clip.rectangle.w = MIN(half_clip.rectangle.w, middle);
-                    else half_clip.rectangle.y = MAX(half_clip.rectangle.y, middle);
+            V4 up_rectangle = box_rectangle;
+            V4 down_rectangle = box_rectangle;
+            if (is_for_finger) {
+                f32 side_width = roundf(box->style.padding[ui_Side_LEFT] * scale);
+                down_rectangle.z = box_rectangle.x + side_width;
+                up_rectangle.x = box_rectangle.z - side_width;
+            } else {
+                up_rectangle.w = middle;
+                down_rectangle.y = middle;
+            }
+            struct { V4 rectangle; bool is_pressed; bool is_off; } sides[] = {
+                { .rectangle = up_rectangle, .is_pressed = !!((box->user_data >> 8) & 1), .is_off = !!((box->user_data >> 10) & 1) },
+                { .rectangle = down_rectangle, .is_pressed = !!((box->user_data >> 9) & 1), .is_off = !!((box->user_data >> 11) & 1) },
+            };
+            for (u32 i = 0; i < COUNT_OF(sides); i += 1) {
+                if (sides[i].is_pressed) {
+                    V4 side_rectangle = sides[i].rectangle;
+                    Rectangle_Clip side_clip = clip;
+                    side_clip.rectangle.x = MAX(side_clip.rectangle.x, side_rectangle.x);
+                    side_clip.rectangle.y = MAX(side_clip.rectangle.y, side_rectangle.y);
+                    side_clip.rectangle.z = MIN(side_clip.rectangle.z, side_rectangle.z);
+                    side_clip.rectangle.w = MIN(side_clip.rectangle.w, side_rectangle.w);
                     const Base_UI_Material *material = &base_ui_theme->materials[Base_UI_Material_Kind_CONTROL_PLAIN];
                     f32 border_radius_rounded = roundf(box->style.border_radius * scale);
-                    f32 half_radius = MAX(border_radius_rounded, material->corner_radius > 0 ? material->corner_radius * scale : 0.5f * (box_rectangle.z - box_rectangle.x));
+                    f32 side_radius = MAX(border_radius_rounded, material->corner_radius > 0 ? material->corner_radius * scale : 0.5f * MIN(box_rectangle.z - box_rectangle.x, box_rectangle.w - box_rectangle.y));
                     const u32 *material_colors = base_ui_theme->material_colors[Base_UI_Material_Kind_CONTROL_PLAIN];
-                    Base_UI_Material_Draw pressed_half = {
+                    Base_UI_Material_Draw pressed_side = {
                         .rectangle = box_rectangle,
-                        .clip = half_clip,
-                        .corner_radii = { half_radius, half_radius, half_radius, half_radius },
+                        .clip = side_clip,
+                        .corner_radii = { side_radius, side_radius, side_radius, side_radius },
                         .base_color = material_colors[Base_UI_Material_Color_BASE],
                         .border_top_color = material_colors[Base_UI_Material_Color_BORDER_TOP],
                         .border_bottom_color = material_colors[Base_UI_Material_Color_BORDER_BOTTOM],
@@ -9477,38 +13643,60 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                         .is_pressed = true,
                         .material = material,
                     };
-                    base_ui__draw_material(platform, &pressed_half, scale);
+                    base_ui__draw_material(platform, &pressed_side, scale);
                 }
             }
             u32 divider_color = box->style.border_color;
             f32 line = roundf(MAX(1.f, scale));
-            Rectangle_Draw divider = {
-                .rectangle = { .x = box_rectangle.x, .y = middle, .z = box_rectangle.z, .w = middle + line },
-                .clip = clip,
-                .background_colors = { divider_color, divider_color, divider_color, divider_color },
+            V4 divider_rectangles[] = {
+                { .x = box_rectangle.x, .y = middle, .z = box_rectangle.z, .w = middle + line },
+                { .x = up_rectangle.x, .y = box_rectangle.y, .z = up_rectangle.x + line, .w = box_rectangle.w },
+                { .x = down_rectangle.z - line, .y = box_rectangle.y, .z = down_rectangle.z, .w = box_rectangle.w },
             };
-            base_gpu_draw_rectangle(platform, &divider);
-            for (int half = 0; half < 2; half += 1) {
-                f32 turns = half == 0 ? 0 : 0.5f;
+            u32 divider_start = is_for_finger ? 1 : 0;
+            u32 divider_end = is_for_finger ? 3 : 1;
+            for (u32 i = divider_start; i < divider_end; i += 1) {
+                Rectangle_Draw divider = {
+                    .rectangle = divider_rectangles[i],
+                    .clip = clip,
+                    .background_colors = { divider_color, divider_color, divider_color, divider_color },
+                };
+                base_gpu_draw_rectangle(platform, &divider);
+            }
+            for (u32 i = 0; i < COUNT_OF(sides); i += 1) {
+                Icon_Id icon = base_ui_icons.triangle;
                 f32 width = roundf(base_ui_theme->metrics.stepper_arrow_width * scale);
-                f32 left = roundf(0.5f * (box_rectangle.x + box_rectangle.z - width));
                 f32 height = roundf(base_ui_theme->metrics.stepper_arrow_height * scale);
-                f32 half_top = half == 0 ? box_rectangle.y : middle;
-                f32 half_bottom = half == 0 ? middle : box_rectangle.w;
-                f32 top = roundf(0.5f * (half_top + half_bottom - height));
-                base_gpu_draw_icon(platform, base_ui_icons.triangle, turns, (V4){ .x = left, .y = top, .z = left + width, .w = top + height }, text_color, clip, 0);
+                bool is_up = i == 0;
+                f32 turns = is_up ? 0 : 0.5f;
+                if (is_for_finger) {
+                    icon = is_up ? base_ui_icons.plus : base_ui_icons.minus;
+                    static const f32 finger_icon_size = 13.f;
+                    width = roundf(finger_icon_size * scale);
+                    V2 icon_size = base_icon_size(icon);
+                    height = roundf(width * icon_size.y / icon_size.x);
+                    turns = 0;
+                }
+                V4 side_rectangle = sides[i].rectangle;
+                f32 left = roundf(0.5f * (side_rectangle.x + side_rectangle.z - width));
+                f32 top = roundf(0.5f * (side_rectangle.y + side_rectangle.w - height));
+                u32 icon_color = sides[i].is_off ? base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED] : text_color;
+                base_gpu_draw_icon(platform, icon, turns, (V4){ .x = left, .y = top, .z = left + width, .w = top + height }, icon_color, clip, 0);
             }
         }
 
         if (draw == Base_UI_Draw_SLIDER) {
-            f32 knob_size = roundf(base_ui_theme->metrics.slider_knob_size * scale);
+            bool is_vertical = ui__child_axis(box) == ui_Y;
             f32 track_height = roundf(base_ui_theme->metrics.slider_track_height * scale);
-            f32 track_top = box_rectangle.y + roundf(0.5f * (knob_size - track_height));
+            f32 knob_size = roundf(base_ui_theme->metrics.slider_knob_size * scale);
+            f32 track_inset = roundf(0.5f * (knob_size - track_height));
+            f32 track_left = box_rectangle.x + track_inset;
             u32 track_top_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_DISABLED_TOP] : base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_TOP];
             u32 track_bottom_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_DISABLED_BOTTOM] : base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_BOTTOM];
             u32 track_border = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_BORDER_DISABLED] : base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_BORDER];
             f32 track_border_width_rounded = roundf(base_ui_theme->metrics.slider_track_border_width * scale);
             f32 track_border_width = MAX(1.f, track_border_width_rounded);
+            f32 track_top = box_rectangle.y + track_inset;
             Rectangle_Draw track = {
                 .rectangle = { .x = box_rectangle.x, .y = track_top, .z = box_rectangle.z, .w = track_top + track_height },
                 .clip = clip,
@@ -9517,6 +13705,11 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 .border_width = track_border_width,
                 .corner_radii = { 0.5f * track_height, 0.5f * track_height, 0.5f * track_height, 0.5f * track_height },
             };
+            if (is_vertical) {
+                track.rectangle = (V4){ .x = track_left, .y = box_rectangle.y, .z = track_left + track_height, .w = box_rectangle.w };
+                track.background_colors[Corner_TOP_RIGHT] = track_bottom_color;
+                track.background_colors[Corner_BOTTOM_LEFT] = track_top_color;
+            }
             f32 knob_fraction = (f32)((box->user_data >> 8) & 0xffff) / 65535.f;
             u32 tick_count = (u32)((box->user_data >> 24) & 0xff);
             bool is_pressed = !!(box->flags & ui_Flag_HELD_LEFT);
@@ -9525,30 +13718,36 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 Rectangle_Draw track_shadow = track;
                 for (Corner corner = 0; corner < Corner_COUNT; corner += 1) track_shadow.background_colors[corner] = 0;
                 track_shadow.border_color = base_ui_theme->colors[Base_UI_Color_SLIDER_TRACK_SHADOW];
-                track_shadow.clip.rectangle.w = MIN(track_shadow.clip.rectangle.w, track_top + 0.5f * track_height);
+                if (is_vertical) track_shadow.clip.rectangle.z = MIN(track_shadow.clip.rectangle.z, track_left + 0.5f * track_height);
+                else track_shadow.clip.rectangle.w = MIN(track_shadow.clip.rectangle.w, track_top + 0.5f * track_height);
                 base_gpu_draw_rectangle(platform, &track_shadow);
             }
 
-            f32 travel = box_rectangle.z - box_rectangle.x - knob_size;
+            f32 travel = (is_vertical ? box_rectangle.w - box_rectangle.y : box_rectangle.z - box_rectangle.x) - knob_size;
             f32 line = roundf(MAX(1.f, scale));
             if (tick_count >= 2) {
                 u32 tick_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_SLIDER_TICK_DISABLED] : base_ui_theme->colors[Base_UI_Color_SLIDER_TICK];
-                f32 tick_top = box_rectangle.y + knob_size + roundf(base_ui_theme->metrics.slider_tick_gap * scale);
-                f32 tick_bottom = tick_top + roundf(base_ui_theme->metrics.slider_tick_length * scale);
+                f32 tick_start = (is_vertical ? box_rectangle.x : box_rectangle.y) + knob_size + roundf(base_ui_theme->metrics.slider_tick_gap * scale);
+                f32 tick_end = tick_start + roundf(base_ui_theme->metrics.slider_tick_length * scale);
                 for (u32 tick = 0; tick < tick_count; tick += 1) {
-                    f32 tick_x = roundf(box_rectangle.x + 0.5f * knob_size + travel * (f32)tick / (f32)(tick_count - 1) - 0.5f * line);
+                    f32 tick_middle = 0.5f * knob_size + travel * (f32)tick / (f32)(tick_count - 1);
+                    f32 tick_x = roundf(box_rectangle.x + tick_middle - 0.5f * line);
                     Rectangle_Draw tick_mark = {
-                        .rectangle = { .x = tick_x, .y = tick_top, .z = tick_x + line, .w = tick_bottom },
+                        .rectangle = { .x = tick_x, .y = tick_start, .z = tick_x + line, .w = tick_end },
                         .clip = clip,
                         .background_colors = { tick_color, tick_color, tick_color, tick_color },
                     };
+                    if (is_vertical) {
+                        f32 tick_y = roundf(box_rectangle.w - tick_middle - 0.5f * line);
+                        tick_mark.rectangle = (V4){ .x = tick_start, .y = tick_y, .z = tick_end, .w = tick_y + line };
+                    }
                     base_gpu_draw_rectangle(platform, &tick_mark);
                 }
             }
 
-            f32 knob_left = roundf(box_rectangle.x + knob_fraction * travel);
             u32 knob_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED] : is_pressed ? base_ui_theme->colors[Base_UI_Color_CONTROL_PRESSED] : base_ui_theme->colors[Base_UI_Color_CONTROL];
-            bool has_pointed_knob = tick_count >= 2;
+            bool has_pointed_knob = tick_count >= 2 && !is_vertical;
+            f32 knob_left = is_vertical ? box_rectangle.x : roundf(box_rectangle.x + knob_fraction * travel);
             if (has_pointed_knob) {
                 f32 height = roundf(base_ui_theme->metrics.slider_pointed_knob_height * scale);
                 f32 width = roundf(base_ui_theme->metrics.slider_pointed_knob_width * scale);
@@ -9586,8 +13785,9 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 }
             }
             f32 knob_radius = 0.5f * knob_size;
+            f32 knob_top = is_vertical ? roundf(box_rectangle.w - knob_size - knob_fraction * travel) : box_rectangle.y;
             Rectangle_Draw knob = {
-                .rectangle = { .x = knob_left, .y = box_rectangle.y, .z = knob_left + knob_size, .w = box_rectangle.y + knob_size },
+                .rectangle = { .x = knob_left, .y = knob_top, .z = knob_left + knob_size, .w = knob_top + knob_size },
                 .clip = clip,
                 .background_colors = { knob_color, knob_color, knob_color, knob_color },
                 .border_color = is_focused ? base_ui_theme->colors[Base_UI_Color_FOCUS_RING] : (is_disabled ? base_ui_theme->colors[Base_UI_Color_CONTROL_DISABLED_BORDER] : base_ui_theme->colors[Base_UI_Color_CONTROL_BORDER]),
@@ -9687,7 +13887,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 };
                 base_gpu_draw_rectangle(platform, &flat_knob);
             } else {
-                bool is_pressed = !!(box->flags & ui_Flag_HELD_LEFT);
+                bool is_pressed = !!((box->user_data >> 9) & 1);
                 f32 dark_knob_lightening = 0.55f;
                 u32 knob_color = base_ui_theme->is_dark ? colour_mixed(material_colors[Base_UI_Material_Color_BASE], base_ui_theme->colors[Base_UI_Color_TEXT], dark_knob_lightening) : material_colors[Base_UI_Material_Color_BASE];
                 Base_UI_Material_Draw knob_draw = {
@@ -9721,13 +13921,11 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
 
         if (draw == Base_UI_Draw_CHECKBOX || draw == Base_UI_Draw_RADIO_BUTTON) {
             bool is_radio_button = draw == Base_UI_Draw_RADIO_BUTTON;
-            f32 left = box_rectangle.x + roundf((is_radio_button ? base_ui_theme->metrics.radio_button_inset : base_ui_theme->metrics.focus_ring_width) * scale);
             f32 size = roundf((is_radio_button ? base_ui_theme->metrics.radio_button_size : base_ui_theme->metrics.checkbox_size) * scale);
             f32 top = roundf(0.5f * (box_rectangle.y + box_rectangle.w - size));
-            bool label_is_below = is_radio_button && ((box->user_data >> 9) & 1);
-            if (label_is_below) {
-                left = roundf(0.5f * (box_rectangle.x + box_rectangle.z - size));
-                top = box_rectangle.y + roundf(1.f * scale);
+            if (is_radio_button) {
+                f32 first_line_middle = box->baseline_from_top - base_ui_theme->text_baseline_below_middle;
+                top = roundf(box_rectangle.y + first_line_middle * scale - 0.5f * size);
             }
             bool is_selected = !!((box->user_data >> 8) & 1);
             u32 fill_top_color = is_selected ? base_ui_theme->colors[Base_UI_Color_INDICATOR_CHECKED_TOP] : base_ui_theme->colors[Base_UI_Color_CONTROL];
@@ -9744,6 +13942,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             }
             f32 indicator_radius = is_radio_button ? 0.5f * size : base_ui_theme->metrics.checkbox_radius * scale;
             f32 line = roundf(MAX(1.f, scale));
+            f32 left = box_rectangle.x + roundf((is_radio_button ? base_ui_theme->metrics.radio_button_inset : base_ui_theme->metrics.focus_ring_width) * scale);
             Rectangle_Draw indicator = {
                 .rectangle = { .x = left, .y = top, .z = left + size, .w = top + size },
                 .clip = clip,
@@ -10003,6 +14202,20 @@ static void base_ui_render(ui_State *ui) {
     }
     assert(row_number < UI_MAX_BOX_SLOTS);
 
+    u32 picture_count = base_ui__picture_to_fit_count;
+    for (u32 i = 0; i < picture_count; i += 1) {
+        Base_UI_Picture_To_Fit *to_fit = &base_ui__pictures_to_fit[i];
+        ui_Rectangle view = to_fit->view->rectangle;
+        f32 zoom = base_ui__image_zoom_to_fit(ui, view, to_fit->width, to_fit->height);
+        f32 size_in_pixels[ui_Axis_COUNT] = { (f32)to_fit->width, (f32)to_fit->height };
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            f32 size = size_in_pixels[axis] * zoom / ui->scale;
+            to_fit->picture->rectangle.size[axis] = size;
+            to_fit->picture->rectangle.position[axis] = view.position[axis] + 0.5f * (view.size[axis] - size);
+        }
+    }
+    base_ui__picture_to_fit_count = 0;
+
     u32 thumb_count = base_ui__thumb_to_place_count;
     for (u32 i = 0; i < thumb_count; i += 1) {
         Base_UI_Thumb_To_Place *to_place = &base_ui__thumbs_to_place[i];
@@ -10029,6 +14242,15 @@ static void base_ui_render(ui_State *ui) {
             offset = (f32)to_place->source.list_state->first_row * average_row_length + view->scroll_offset[axis];
         }
         ui_Rectangle track = to_place->track->rectangle;
+        if (to_place->is_thin) {
+            enum { THIN_BAR_DISTANCE_FROM_EDGE = 3 };
+            f32 distance = (f32)THIN_BAR_DISTANCE_FROM_EDGE;
+            ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+            f32 track_end_across = track.position[cross_axis] + track.size[cross_axis];
+            to_place->thumb->rectangle.position[cross_axis] = track_end_across - distance - to_place->thumb->rectangle.size[cross_axis];
+            track.position[axis] += distance;
+            track.size[axis] = MAX(track.size[axis] - 2.f * distance, 0);
+        }
         Base_UI_Scroll_Thumb geometry = base_ui__scroll_thumb(track.position[axis], track.size[axis], view->rectangle.size[axis], content_length, offset);
         to_place->thumb->rectangle.position[axis] = geometry.start;
         to_place->thumb->rectangle.size[axis] = geometry.length;
@@ -10043,6 +14265,1061 @@ static void base_ui_render(ui_State *ui) {
     } Render_Group;
     V4 whole_window = { .z = platform->frame.window_size.x, .w = platform->frame.window_size.y };
     platform->gpu_draw_target = 0;
+
+    enum { GHOST_COUNT_MAX = 12, GHOST_BOX_COUNT_MAX = 512, GHOST_STRING_BYTES = 8192, ID_SLOT_COUNT = 2 * UI_MAX_BOX_SLOTS };
+    enum { FADE_ID_BITS = 0x66616465, GLIDE_ID_BITS = 0x676c6964, GROWTH_ID_BITS = 0x67726f77, LEAN_ID_BITS = 0x6c65616e, CONTENT_ID_BITS = 0x636f6e74 };
+
+    static struct {
+        ui_Box boxes[UI_MAX_BOX_SLOTS];
+        u64 ids[UI_MAX_BOX_SLOTS];
+        i32 parents[UI_MAX_BOX_SLOTS];
+        i32 index_from_box_slot[UI_MAX_BOX_SLOTS];
+        u16 index_from_id_slot[ID_SLOT_COUNT];
+        char strings[2 * UI_DISPLAY_STRING_BUFFER_SIZE];
+        int box_count;
+        f32 scale;
+        f32 window_size[ui_Axis_COUNT];
+        Base_UI_Panel panels[BASE_UI_PANEL_COUNT_MAX];
+        u32 panel_count;
+        u64 frame_id_of_click;
+    } before;
+
+    const Base_UI_Motion *motion = &base_ui_theme->motion;
+    int live_count = ui->draw_order_count;
+    u64 *ids = arena_make(platform->frame_arena, (size_t)live_count + 1, u64);
+    i32 *parents = arena_make(platform->frame_arena, (size_t)live_count + 1, i32);
+    i32 *before_from_live = arena_make(platform->frame_arena, (size_t)live_count + 1, i32);
+    i32 *live_from_before = arena_make(platform->frame_arena, (size_t)before.box_count + 1, i32);
+    u32 *child_numbers = arena_make(platform->frame_arena, UI_MAX_BOX_SLOTS, u32);
+    i32 *live_from_box_slot = arena_make(platform->frame_arena, UI_MAX_BOX_SLOTS, i32);
+    int before_count = before.box_count;
+    for (int i = 0; i < before_count; i += 1) live_from_before[i] = -1;
+    for (int i = 0; i < live_count; i += 1) {
+        ui_Box *box = ui->draw_order[i];
+        live_from_box_slot[box - ui->boxes] = i;
+        parents[i] = box->parent != 0 ? live_from_box_slot[box->parent - ui->boxes] : -1;
+        u32 child_number = 0;
+        for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
+            child_number += 1;
+            child_numbers[child - ui->boxes] = child_number;
+        }
+        bool is_keyed = box->hash_string[0] != 0;
+        static const u64 id_multiplier = 0x9e3779b97f4a7c15ull;
+        u64 id = ((u64)box->key_hash + 1) * id_multiplier;
+        if (!is_keyed) {
+            id = parents[i] >= 0 ? ids[parents[i]] : 0;
+            id = (id ^ child_numbers[box - ui->boxes]) * id_multiplier;
+            id = (id ^ (id >> 29) ^ (box->user_data & 0xff)) * id_multiplier;
+        }
+        ids[i] = id;
+
+        i32 found = -1;
+        bool is_searching = before_count > 0;
+        u32 id_slot = (u32)(id >> 40) & (ID_SLOT_COUNT - 1);
+        for (u32 probe = 0; is_searching && probe < ID_SLOT_COUNT; probe += 1) {
+            u32 index = before.index_from_id_slot[id_slot];
+            is_searching = index != 0 && before.ids[index - 1] != id;
+            if (index != 0 && !is_searching) found = (i32)index - 1;
+            id_slot = (id_slot + 1) & (ID_SLOT_COUNT - 1);
+        }
+        before_from_live[i] = found;
+        if (found >= 0) live_from_before[found] = i;
+    }
+
+    bool layout_steps = false;
+    for (int i = 0; i < live_count; i += 1) {
+        i32 index_before = before_from_live[i];
+        if (index_before >= 0) {
+            const ui_Box *box_before = &before.boxes[index_before];
+            bool steps = fabsf(box_before->compactness - ui->draw_order[i]->compactness) > 0;
+            bool turns = ui__child_axis(box_before) != ui__child_axis(ui->draw_order[i]);
+            layout_steps = layout_steps || steps || turns;
+        }
+    }
+
+    if (ui->clicked_box != 0) before.frame_id_of_click = ui->frame_id;
+    bool click_is_recent = before.frame_id_of_click + 1 >= ui->frame_id && before.frame_id_of_click != 0;
+    bool layout_may_jump = layout_steps || click_is_recent;
+    bool scale_is_same = fabsf(before.scale - ui->scale) <= 0;
+    bool can_glide = before_count > 0 && scale_is_same && motion->glide.spring_duration_seconds > 0;
+    int live_box_to_check_count = can_glide && layout_may_jump ? live_count : 0;
+    for (int i = 0; i < live_box_to_check_count; i += 1) {
+        const ui_Box *box = ui->draw_order[i];
+        i32 index_before = before_from_live[i];
+        i32 parent = parents[i];
+        bool may_glide = index_before >= 0 && parent >= 0 && !(box->flags & ui_Flag_FLOATING) && (Base_UI_Draw)(box->user_data & 0xff) != Base_UI_Draw_CUSTOM;
+        may_glide = may_glide && fabsf(box->offset_from_layout[ui_X]) + fabsf(box->offset_from_layout[ui_Y]) <= 0;
+        i32 parent_before = may_glide ? before.parents[index_before] : -1;
+        may_glide = may_glide && parent_before >= 0 && before_from_live[parent] == parent_before;
+        if (may_glide) {
+            const ui_Box *box_before = &before.boxes[index_before];
+            f32 deltas[ui_Side_COUNT] = {0};
+            bool jumps = false;
+            bool click_scrolls_parent = click_is_recent && ui->held_box == 0;
+            const ui_Box *box_parent = ui->draw_order[parent];
+            const ui_Box *box_parent_before = &before.boxes[parent_before];
+            bool parent_steps = fabsf(box_parent_before->compactness - box_parent->compactness) > 0;
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+                f32 scrolled = click_scrolls_parent ? 0 : box_parent->scroll_offset[axis] - box_parent_before->scroll_offset[axis];
+                f32 start = box->rectangle.position[axis] - box_parent->rectangle.position[axis] + scrolled;
+                f32 start_before = box_before->rectangle.position[axis] - box_parent_before->rectangle.position[axis];
+                deltas[ui_side_start(axis)] = start_before - start;
+                deltas[ui_side_end(axis)] = start_before + box_before->rectangle.size[axis] - start - box->rectangle.size[axis];
+                f32 change_from_window = (parent_steps ? 0 : fabsf(before.window_size[axis] - ui->window_size[axis])) + 0.5f;
+                jumps = jumps || fabsf(deltas[ui_side_start(axis)]) > change_from_window || fabsf(deltas[ui_side_end(axis)]) > change_from_window;
+            }
+            ui_Axis axis_of_parent = ui__child_axis(box_parent);
+            bool parent_turns = ui__child_axis(box_parent_before) != axis_of_parent;
+            f32 size = box->rectangle.size[axis_of_parent];
+            static const f32 sizes_moved_across_neighbors = 1.5f;
+            bool crosses_neighbors = parent_turns && fabsf(deltas[ui_side_start(axis_of_parent)]) > sizes_moved_across_neighbors * size;
+            if (crosses_neighbors) {
+                ui_Axis cross_axis = axis_of_parent == ui_X ? ui_Y : ui_X;
+                deltas[ui_side_start(cross_axis)] = deltas[ui_side_end(cross_axis)] = 0;
+                bool is_at_end = deltas[ui_side_start(axis_of_parent)] < 0;
+                deltas[ui_side_start(axis_of_parent)] = deltas[ui_side_end(axis_of_parent)] = is_at_end ? size : -size;
+                animate_start(&base_ui__animations, ids[i] ^ (u64)FADE_ID_BITS, 0, 1.f, motion->fade_in);
+            }
+            if (jumps) {
+                animate_Animation *glide = animate_find(&base_ui__animations, ids[i] ^ (u64)GLIDE_ID_BITS);
+                for (ui_Side side = 0; glide != 0 && side < ui_Side_COUNT; side += 1) glide->values[(int)side] += deltas[side];
+                f32 at_rest[ui_Side_COUNT] = {0};
+                animate_start_floats(&base_ui__animations, ids[i] ^ (u64)GLIDE_ID_BITS, (int)ui_Side_COUNT, deltas, at_rest, motion->glide);
+            }
+        }
+    }
+
+    u32 live_panel_count = base_ui__panel_count;
+    for (u32 i = 0; i < live_panel_count; i += 1) {
+        Base_UI_Panel *panel = &base_ui__panels[i];
+        i32 live_index = live_from_box_slot[panel->layer - ui->boxes];
+        bool is_drawn = live_index < live_count && ui->draw_order[live_index] == panel->layer;
+        panel->id = is_drawn ? ids[live_index] : 0;
+        panel->is_visible = is_drawn && panel->box->style.transparency < 1.f;
+        bool was_visible = false;
+        u32 panel_count_before = before.panel_count;
+        for (u32 j = 0; j < panel_count_before; j += 1) {
+            const Base_UI_Panel *panel_before = &before.panels[j];
+            bool is_same = panel_before->id == panel->id;
+            bool same_was_visible = is_same && panel_before->is_visible;
+            was_visible = was_visible || same_was_visible;
+            if (is_same) {
+                bool hides = same_was_visible && !panel->is_visible;
+                panel->only_fades = panel_before->only_fades || hides;
+            }
+        }
+        animate_Curve curve = panel->kind == Base_UI_Panel_Kind_MENU ? motion->menu_open : motion->dialog_open;
+        bool opens = panel->is_visible && !was_visible && before_count > 0 && curve.spring_duration_seconds > 0;
+        if (opens) animate_start(&base_ui__animations, panel->id ^ (u64)GROWTH_ID_BITS, 0, 1.f, curve);
+    }
+
+    typedef struct {
+        u64 id;
+        u64 parent_id;
+        u64 neighbor_ids[2];
+        ui_Axis axis_of_neighbors;
+        u64 partner_id;
+        f32 shell_radius;
+        bool has_outline;
+        ui_Box outline;
+        bool is_panel;
+        Base_UI_Panel panel;
+        f32 parent_position_at_rest[ui_Axis_COUNT];
+        int box_count;
+        ui_Box boxes[GHOST_BOX_COUNT_MAX];
+        i32 parents[GHOST_BOX_COUNT_MAX];
+        char strings[GHOST_STRING_BYTES];
+    } Ghost;
+    static Ghost ghosts[GHOST_COUNT_MAX];
+
+    bool can_fade = before_count > 0 && scale_is_same && motion->fade_out.spring_duration_seconds > 0;
+    bool boxes_may_leave = layout_steps || click_is_recent;
+    int before_to_check_count = boxes_may_leave && can_fade ? before_count : 0;
+    u32 panel_count_before = before.panel_count;
+    for (int number = 0; number < before_to_check_count + (int)panel_count_before; number += 1) {
+        bool is_panel = number < (int)panel_count_before;
+        Base_UI_Panel *panel_before = is_panel ? &before.panels[number] : 0;
+        int i = is_panel ? 0 : number - (int)panel_count_before;
+        i32 root = is_panel ? MAX(before.index_from_box_slot[panel_before->layer - ui->boxes], 0) : i;
+        i32 parent_before = before.parents[root];
+        bool leaves = false;
+        bool only_fades = false;
+        u64 neighbor_ids[2] = {0};
+        if (is_panel) {
+            bool is_still_visible = false;
+            for (u32 j = 0; j < live_panel_count; j += 1) {
+                bool is_same = base_ui__panels[j].id == panel_before->id;
+                bool is_same_and_visible = is_same && base_ui__panels[j].is_visible;
+                is_still_visible = is_still_visible || is_same_and_visible;
+                only_fades = only_fades || is_same;
+            }
+            animate_Curve curve = panel_before->kind == Base_UI_Panel_Kind_MENU ? motion->menu_close : motion->dialog_close;
+            leaves = panel_before->is_visible && !is_still_visible && curve.spring_duration_seconds > 0 && scale_is_same;
+            if (leaves) animate_start(&base_ui__animations, panel_before->id ^ (u64)GROWTH_ID_BITS, 1.f, 0, curve);
+        } else {
+            bool is_gone = live_from_before[i] < 0 && parent_before >= 0 && !(before.boxes[i].flags & ui_Flag_FLOATING);
+            leaves = is_gone && live_from_before[parent_before] >= 0;
+            bool neighbor_moves = leaves && animate_find(&base_ui__animations, before.ids[parent_before] ^ (u64)GLIDE_ID_BITS) != 0;
+            for (u32 side = 0; leaves && side < COUNT_OF(neighbor_ids); side += 1) {
+                int box_count_on_side = side == 0 ? i : before_count - 1 - i;
+                for (int j = 1; neighbor_ids[side] == 0 && j <= box_count_on_side; j += 1) {
+                    int index = side == 0 ? i - j : i + j;
+                    const ui_Box *neighbor = &before.boxes[index];
+                    bool is_seen = !!(neighbor->flags & UI_FLAG_ANY_VISIBLE) || neighbor->first_child != 0;
+                    bool is_sibling = before.parents[index] == parent_before && !(neighbor->flags & ui_Flag_FLOATING);
+                    if (is_seen && is_sibling && live_from_before[index] >= 0) neighbor_ids[side] = before.ids[index];
+                }
+                bool moves = neighbor_ids[side] != 0 && animate_find(&base_ui__animations, neighbor_ids[side] ^ (u64)GLIDE_ID_BITS) != 0;
+                neighbor_moves = neighbor_moves || moves;
+            }
+            bool is_seen_leaving = layout_steps || neighbor_moves;
+            leaves = leaves && is_seen_leaving;
+        }
+
+        i32 copied[GHOST_BOX_COUNT_MAX] = {0};
+        i32 *copy_from_before = leaves ? arena_make(platform->frame_arena, (size_t)before_count + 1, i32) : 0;
+        int copied_count = 0;
+        bool copy_fits = true;
+        for (int j = root; leaves && copy_fits && j < before_count; j += 1) {
+            bool parent_is_copied = before.parents[j] >= root && copy_from_before[before.parents[j]] > 0;
+            bool is_inside = j == root || parent_is_copied;
+            copy_fits = !is_inside || copied_count < GHOST_BOX_COUNT_MAX;
+            if (is_inside && copy_fits) {
+                copied[copied_count] = j;
+                copied_count += 1;
+                copy_from_before[j] = copied_count;
+            }
+        }
+        Ghost *ghost = 0;
+        for (u32 j = 0; leaves && ghost == 0 && j < GHOST_COUNT_MAX; j += 1) if (ghosts[j].box_count == 0) ghost = &ghosts[j];
+        leaves = ghost != 0 && copy_fits;
+        for (int j = 0; leaves && !is_panel && j < copied_count; j += 1) leaves = (Base_UI_Draw)(before.boxes[copied[j]].user_data & 0xff) != Base_UI_Draw_CUSTOM;
+        if (leaves) {
+            ghost->id = before.ids[root];
+            for (u32 side = 0; side < COUNT_OF(neighbor_ids); side += 1) ghost->neighbor_ids[side] = neighbor_ids[side];
+            ghost->axis_of_neighbors = parent_before >= 0 ? ui__child_axis(&before.boxes[parent_before]) : ui_X;
+            ghost->partner_id = 0;
+            ghost->shell_radius = 0;
+            ghost->has_outline = false;
+            ghost->is_panel = is_panel;
+            ghost->parent_id = is_panel ? 0 : before.ids[parent_before];
+            ghost->box_count = copied_count;
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) ghost->parent_position_at_rest[axis] = parent_before >= 0 ? before.boxes[parent_before].rectangle.position[axis] : 0;
+            if (is_panel) {
+                ghost->panel = *panel_before;
+                ghost->panel.only_fades = only_fades;
+            }
+            ghost->strings[0] = 0;
+            u32 string_bytes_used = 1;
+            for (int j = 0; j < copied_count; j += 1) {
+                ui_Box *copy = &ghost->boxes[j];
+                *copy = before.boxes[copied[j]];
+                ghost->parents[j] = j > 0 ? copy_from_before[before.parents[copied[j]]] - 1 : -1;
+                bool is_panel_box = is_panel && before.index_from_box_slot[panel_before->box - ui->boxes] == copied[j];
+                if (is_panel_box) ghost->panel.box = copy;
+                ui_Box **links[] = { &copy->parent, &copy->previous_sibling, &copy->next_sibling, &copy->first_child, &copy->last_child };
+                for (u32 k = 0; k < COUNT_OF(links); k += 1) {
+                    i32 linked = *links[k] != 0 ? before.index_from_box_slot[*links[k] - ui->boxes] : -1;
+                    bool is_copied = linked >= root && copy_from_before[linked] > 0;
+                    *links[k] = is_copied ? &ghost->boxes[copy_from_before[linked] - 1] : 0;
+                }
+                if ((Base_UI_Draw)(copy->user_data & 0xff) == Base_UI_Draw_SCROLL_FADE) copy->user_data = 0;
+                copy->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
+                u32 string_bytes = copy->display_string != 0 ? (u32)cstring_length(copy->display_string) + 1 : 0;
+                bool string_fits = string_bytes > 0 && string_bytes_used + string_bytes <= GHOST_STRING_BYTES;
+                if (string_fits) memcpy(ghost->strings + string_bytes_used, copy->display_string, string_bytes);
+                copy->display_string = string_fits ? ghost->strings + string_bytes_used : ghost->strings;
+                if (!string_fits) copy->text_cut_length = -1;
+                if (string_fits) string_bytes_used += string_bytes;
+            }
+            if (is_panel) ghost->panel.layer = &ghost->boxes[0];
+            if (!is_panel) animate_start(&base_ui__animations, ghost->id ^ (u64)FADE_ID_BITS, 1.f, 0, motion->fade_out);
+        }
+    }
+
+    for (int i = 0; i < live_count; i += 1) {
+        bool is_new = layout_steps && can_fade && before_from_live[i] < 0 && parents[i] >= 0 && !(ui->draw_order[i]->flags & ui_Flag_FLOATING);
+        bool enters = is_new && before_from_live[parents[i]] >= 0;
+        f32 opacity_before_entering = animate_get(&base_ui__animations, ids[i] ^ (u64)FADE_ID_BITS, 0);
+        if (enters) animate_start(&base_ui__animations, ids[i] ^ (u64)FADE_ID_BITS, 0, 1.f, motion->fade_in);
+
+        Ghost *partner = 0;
+        const ui_Box *box = ui->draw_order[i];
+        for (u32 j = 0; enters && can_glide && partner == 0 && j < GHOST_COUNT_MAX; j += 1) {
+            const Ghost *ghost = &ghosts[j];
+            bool may_pair = ghost->box_count > 0 && !ghost->is_panel && ghost->partner_id == 0;
+            bool shares_parent = may_pair && ghost->parent_id == ids[parents[i]];
+            bool is_same_box = ghost->id == ids[i];
+            bool shares_hash = shares_parent && !is_same_box && box->shared_hash != 0 && ghost->boxes[0].shared_hash == box->shared_hash;
+            if (shares_hash) partner = &ghosts[j];
+        }
+        bool moves_bare_text = partner != 0 && (box->flags & ui_Flag_DRAW_TEXT) && !(box->flags & ui_Flag_DRAW_BACKGROUND);
+        for (int j = parents[i] + 1; moves_bare_text && partner != 0 && j < live_count; j += 1) {
+            const ui_Box *other = ui->draw_order[j];
+            bool is_bare_text = (other->flags & ui_Flag_DRAW_TEXT) && !(other->flags & ui_Flag_DRAW_BACKGROUND) && !(other->flags & ui_Flag_FLOATING);
+            bool may_cross = is_bare_text && j != i && other->parent != 0 && base_ui__box_is_inside(ui->draw_order[j], ui->draw_order[parents[i]]);
+            bool is_on_own_background = may_cross && other->parent != box->parent && (other->parent->flags & ui_Flag_DRAW_BACKGROUND);
+            may_cross = may_cross && !is_on_own_background;
+            for (ui_Axis axis = 0; may_cross && axis < ui_Axis_COUNT; axis += 1) {
+                f32 old_position = partner->boxes[0].rectangle.position[axis] - partner->parent_position_at_rest[axis] + ui->draw_order[parents[i]]->rectangle.position[axis];
+                f32 path_start = MIN(old_position, box->rectangle.position[axis]);
+                f32 path_end = MAX(old_position + partner->boxes[0].rectangle.size[axis], box->rectangle.position[axis] + box->rectangle.size[axis]);
+                f32 other_start = other->rectangle.position[axis];
+                f32 other_end = other_start + other->rectangle.size[axis];
+                static const f32 touch_allowed = 1.f;
+                may_cross = other_start < path_end - touch_allowed && other_end > path_start + touch_allowed;
+            }
+            if (may_cross) partner = 0;
+        }
+        f32 deltas[ui_Side_COUNT] = {0};
+        for (ui_Axis axis = 0; partner != 0 && axis < ui_Axis_COUNT; axis += 1) {
+            f32 start = box->rectangle.position[axis] - ui->draw_order[parents[i]]->rectangle.position[axis];
+            f32 partner_start = partner->boxes[0].rectangle.position[axis] - partner->parent_position_at_rest[axis];
+            deltas[ui_side_start(axis)] = partner_start - start;
+            bool is_icon = (Base_UI_Draw)(box->user_data & 0xff) == Base_UI_Draw_ICON;
+            bool partner_is_icon = (Base_UI_Draw)(partner->boxes[0].user_data & 0xff) == Base_UI_Draw_ICON;
+            bool keeps_size = is_icon != partner_is_icon;
+            f32 size_change = partner->boxes[0].rectangle.size[axis] - box->rectangle.size[axis];
+            if (keeps_size && axis == ui_Y) deltas[ui_side_start(axis)] += 0.5f * size_change;
+            deltas[ui_side_end(axis)] = deltas[ui_side_start(axis)] + (keeps_size ? 0 : size_change);
+        }
+        if (partner != 0) {
+            f32 at_rest[ui_Side_COUNT] = {0};
+            animate_start_floats(&base_ui__animations, ids[i] ^ (u64)GLIDE_ID_BITS, (int)ui_Side_COUNT, deltas, at_rest, motion->glide);
+            f32 partner_targets[ui_Side_COUNT] = {0};
+            for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) partner_targets[side] = -deltas[side];
+            animate_start_floats(&base_ui__animations, partner->id ^ (u64)GLIDE_ID_BITS, (int)ui_Side_COUNT, at_rest, partner_targets, motion->glide);
+
+            f32 moved[ui_Axis_COUNT] = { -deltas[ui_Side_LEFT], -deltas[ui_Side_TOP] };
+            bool shares_text = false;
+            bool shares_content = false;
+            const ui_Box *box_parent = ui->draw_order[parents[i]];
+            for (int j = i; j < live_count && !shares_text; j += 1) {
+                const ui_Box *leaf = ui->draw_order[j];
+                bool leaf_is_seen = leaf->clip_rectangle.size[ui_X] > 0 && leaf->clip_rectangle.size[ui_Y] > 0;
+                bool may_match = leaf->shared_hash != 0 && leaf_is_seen && base_ui__box_is_inside(ui->draw_order[j], ui->draw_order[i]);
+                const ui_Box *old = 0;
+                for (int k = 0; may_match && old == 0 && k < partner->box_count; k += 1) {
+                    const ui_Box *candidate = &partner->boxes[k];
+                    bool candidate_is_seen = candidate->clip_rectangle.size[ui_X] > 0 && candidate->clip_rectangle.size[ui_Y] > 0;
+                    if (candidate_is_seen && candidate->shared_hash == leaf->shared_hash) old = candidate;
+                }
+                bool both_are_icons = old != 0 && (Base_UI_Draw)(leaf->user_data & 0xff) == Base_UI_Draw_ICON && (Base_UI_Draw)(old->user_data & 0xff) == Base_UI_Draw_ICON;
+                bool both_have_text = old != 0 && (leaf->flags & ui_Flag_DRAW_TEXT) && (old->flags & ui_Flag_DRAW_TEXT);
+                f32 text_before_shared[2] = {0};
+                if (both_have_text) {
+                    const char *strings[2] = { leaf->display_string, old->display_string };
+                    bool leaf_is_longer = cstring_length(strings[0]) > cstring_length(strings[1]);
+                    String longer = string_from_cstring(strings[leaf_is_longer ? 0 : 1]);
+                    String shorter = string_from_cstring(strings[leaf_is_longer ? 1 : 0]);
+                    for (u64 start = 0; !shares_text && shorter.count > 0 && start <= longer.count - shorter.count; start += 1) {
+                        bool starts_word = start == 0 || longer.data[start - 1] == ' ';
+                        u64 end = start + shorter.count;
+                        bool ends_word = end == longer.count || longer.data[end] == ' ';
+                        shares_text = starts_word && ends_word && memcmp(longer.data + start, shorter.data, (size_t)shorter.count) == 0;
+                        if (shares_text && start > 0) {
+                            Scratch scratch = scratch_begin(platform->frame_arena);
+                            char *words_before = arena_make(scratch.arena, (size_t)start + 1, char);
+                            memcpy(words_before, longer.data, (size_t)start);
+                            ui_Text_Measurement measurement = base_ui_measure_text(ui, words_before, leaf_is_longer ? leaf->style : old->style, 0);
+                            text_before_shared[leaf_is_longer ? 0 : 1] = measurement.size[ui_X];
+                            scratch_end(scratch);
+                        }
+                    }
+                }
+                bool is_first_icon = both_are_icons && !shares_content;
+                bool moves_with_leaf = shares_text || is_first_icon;
+                for (ui_Axis axis = 0; moves_with_leaf && axis < ui_Axis_COUNT; axis += 1) {
+                    f32 place = leaf->rectangle.position[axis] + 0.5f * leaf->rectangle.size[axis];
+                    f32 old_place = old->rectangle.position[axis] + 0.5f * old->rectangle.size[axis];
+                    if (shares_text) {
+                        place = leaf->text_position[axis] + (axis == ui_X ? text_before_shared[0] : 0);
+                        old_place = old->text_position[axis] + (axis == ui_X ? text_before_shared[1] : 0);
+                    }
+                    moved[axis] = place - box_parent->rectangle.position[axis] - old_place + partner->parent_position_at_rest[axis];
+                }
+                shares_content = shares_content || moves_with_leaf;
+            }
+
+            const ui_Box *old_root = &partner->boxes[0];
+            bool old_has_filled_child = old_root->first_child != 0 && (old_root->first_child->flags & ui_Flag_DRAW_BACKGROUND);
+            bool old_is_shell = !!(old_root->flags & ui_Flag_DRAW_BACKGROUND);
+            bool old_covers = old_is_shell || old_has_filled_child;
+            bool box_has_filled_child = box->first_child != 0 && (box->first_child->flags & ui_Flag_DRAW_BACKGROUND);
+            bool box_is_shell = !!(box->flags & ui_Flag_DRAW_BACKGROUND);
+            bool box_covers = box_is_shell || box_has_filled_child;
+            bool share_shell = old_covers && box_covers;
+            if (share_shell && !box_is_shell) {
+                const ui_Box *outlined = old_is_shell ? old_root : box->first_child;
+                partner->has_outline = !!(outlined->flags & ui_Flag_DRAW_BORDER);
+                partner->outline = (ui_Box){ .flags = ui_Flag_DRAW_BORDER, .style = outlined->style };
+                partner->outline.style.border_color = base_ui_theme->colors[Base_UI_Color_PUSH_BUTTON_BORDER];
+            }
+            if (share_shell) partner->shell_radius = box_is_shell ? box->style.border_radius : old_root->style.border_radius;
+            partner->partner_id = ids[i];
+            bool moves_together = shares_content || share_shell;
+            if (moves_together) {
+                f32 content_at_rest[ui_Axis_COUNT] = {0};
+                f32 content_from[ui_Axis_COUNT] = { -moved[ui_X], -moved[ui_Y] };
+                animate_start_floats(&base_ui__animations, ids[i] ^ (u64)CONTENT_ID_BITS, (int)ui_Axis_COUNT, content_from, content_at_rest, motion->glide);
+                animate_start_floats(&base_ui__animations, partner->id ^ (u64)CONTENT_ID_BITS, (int)ui_Axis_COUNT, content_at_rest, moved, motion->glide);
+            }
+            bool box_is_solid = share_shell || shares_text;
+            if (box_is_solid) {
+                animate_stop(&base_ui__animations, ids[i] ^ (u64)FADE_ID_BITS);
+                animate_stop(&base_ui__animations, partner->id ^ (u64)FADE_ID_BITS);
+                f32 seen_before = opacity_before_entering;
+                animate_start(&base_ui__animations, partner->id ^ (u64)FADE_ID_BITS, 1.f - seen_before, 0, motion->fade_out);
+            }
+        }
+    }
+
+    for (u32 i = 0; i < GHOST_COUNT_MAX; i += 1) {
+        bool is_live_again = false;
+        Ghost *ghost = &ghosts[i];
+        bool parent_is_live = ghost->is_panel;
+        for (int j = 0; j < live_count; j += 1) {
+            is_live_again = is_live_again || ids[j] == ghost->id;
+            parent_is_live = parent_is_live || ids[j] == ghost->parent_id;
+        }
+        if (ghost->is_panel) {
+            is_live_again = false;
+            for (u32 j = 0; j < live_panel_count; j += 1) {
+                bool is_same_and_visible = base_ui__panels[j].id == ghost->id && base_ui__panels[j].is_visible;
+                is_live_again = is_live_again || is_same_and_visible;
+            }
+        }
+        u64 animation_id = ghost->id ^ (ghost->is_panel ? (u64)GROWTH_ID_BITS : (u64)FADE_ID_BITS);
+        bool has_faded = animate_find(&base_ui__animations, animation_id) == 0;
+        bool shell_glides = ghost->shell_radius > 0 && animate_find(&base_ui__animations, ghost->id ^ (u64)GLIDE_ID_BITS) != 0;
+        has_faded = has_faded && !shell_glides;
+        bool ends = is_live_again || has_faded || !parent_is_live;
+        if (ends) ghost->box_count = 0;
+    }
+
+    before.box_count = live_count;
+    memcpy(before.ids, ids, (size_t)live_count * sizeof ids[0]);
+    memcpy(before.parents, parents, (size_t)live_count * sizeof parents[0]);
+    memcpy(before.strings, ui->display_string_buffer, (size_t)ui->display_string_used);
+    memset(before.index_from_box_slot, 0xff, sizeof before.index_from_box_slot);
+    memset(before.index_from_id_slot, 0, sizeof before.index_from_id_slot);
+    size_t string_bytes_used = (size_t)ui->display_string_used;
+    for (int i = 0; i < live_count; i += 1) {
+        const ui_Box *box = ui->draw_order[i];
+        before.boxes[i] = *box;
+        before.index_from_box_slot[box - ui->boxes] = i;
+        bool string_is_in_buffer = box->display_string >= ui->display_string_buffer && box->display_string < ui->display_string_buffer + sizeof ui->display_string_buffer;
+        if (string_is_in_buffer) before.boxes[i].display_string = before.strings + (box->display_string - ui->display_string_buffer);
+        else if (box->display_string != 0) {
+            size_t string_bytes = (size_t)cstring_length(box->display_string) + 1;
+            bool string_fits = string_bytes_used + string_bytes <= sizeof before.strings;
+            before.boxes[i].display_string = string_fits ? before.strings + string_bytes_used : "";
+            if (string_fits) {
+                memcpy(before.strings + string_bytes_used, box->display_string, string_bytes);
+                string_bytes_used += string_bytes;
+            } else before.boxes[i].text_cut_length = -1;
+        }
+        u32 id_slot = (u32)(ids[i] >> 40) & (ID_SLOT_COUNT - 1);
+        for (u32 probe = 0; before.index_from_id_slot[id_slot] != 0 && probe < ID_SLOT_COUNT; probe += 1) id_slot = (id_slot + 1) & (ID_SLOT_COUNT - 1);
+        before.index_from_id_slot[id_slot] = (u16)(i + 1);
+    }
+    before.scale = ui->scale;
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) before.window_size[axis] = ui->window_size[axis];
+    before.panel_count = live_panel_count;
+    memcpy(before.panels, base_ui__panels, sizeof before.panels);
+
+    ui_Box *held_box = ui->held_box;
+    Base_UI_Draw held_draw = held_box != 0 ? (Base_UI_Draw)(held_box->user_data & 0xff) : 0;
+    bool held_box_is_slider = held_draw == Base_UI_Draw_SLIDER;
+    bool held_box_follows_finger = held_box != 0 && (held_box->flags & ui_Flag_KEEPS_FINGER) && !held_box_is_slider;
+    bool leans = motion->lean_distance_max > 0 && held_box != 0 && !held_box_follows_finger && !ui->finger_scrolls;
+    i32 held_index = leans ? live_from_box_slot[held_box - ui->boxes] : 0;
+    leans = leans && held_index < live_count && ui->draw_order[held_index] == held_box;
+    bool held_box_is_panel = false;
+    bool held_box_is_sheet = false;
+    for (u32 i = 0; i < live_panel_count; i += 1) if (base_ui__panels[i].box == held_box) {
+        held_box_is_panel = true;
+        held_box_is_sheet = base_ui__panels[i].kind == Base_UI_Panel_Kind_SHEET;
+    }
+    bool held_box_is_control = leans && base_ui__box_material_kind(held_box) != Base_UI_Material_Kind_NONE && held_draw != Base_UI_Draw_SEGMENT;
+    bool held_box_is_pressable = leans && held_box->key_hash == base_ui__pressable_key_hash_held && !held_box->parent->finger_slides_inside;
+    bool held_box_may_lean = held_box_is_panel || held_box_is_control || held_box_is_slider || held_box_is_pressable;
+    leans = leans && held_box_may_lean;
+    u64 leaning_id = leans ? ids[held_index] : 0;
+    static struct {
+        u64 id;
+        f32 shown[ui_Side_COUNT];
+        f32 targets[ui_Side_COUNT];
+    } lean;
+    bool lean_ends = lean.id != 0 && lean.id != leaning_id;
+    if (lean_ends) {
+        if (motion->lean_release.spring_duration_seconds > 0) {
+            f32 at_rest[ui_Side_COUNT] = {0};
+            animate_start_floats(&base_ui__animations, lean.id ^ (u64)LEAN_ID_BITS, (int)ui_Side_COUNT, lean.shown, at_rest, motion->lean_release);
+        } else animate_stop(&base_ui__animations, lean.id ^ (u64)LEAN_ID_BITS);
+        lean.id = 0;
+    }
+    if (leans) {
+        if (lean.id == 0) {
+            memset(lean.shown, 0, sizeof lean.shown);
+            memset(lean.targets, 0, sizeof lean.targets);
+        }
+        lean.id = leaning_id;
+        f32 distance_max = held_box_is_panel ? motion->lean_distance_max_of_panel : motion->lean_distance_max;
+        f32 pulls[ui_Axis_COUNT] = {0};
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            f32 finger = ui_mouse_position(ui)[axis];
+            f32 pulled_from = ui->mouse_position_at_press[axis];
+            if (held_box_is_slider) {
+                f32 start = held_box->rectangle.position[axis];
+                f32 end = start + held_box->rectangle.size[axis];
+                pulled_from = axis == ui__child_axis(held_box) ? CLAMP(finger, start, end) : finger;
+            }
+            bool shows_gap_at_window_edge = held_box_is_sheet && axis == ui_X;
+            if (!shows_gap_at_window_edge) {
+                f32 pull = motion->lean_per_distance * (finger - pulled_from);
+                pulls[axis] = pull / (1.f + fabsf(pull) / distance_max);
+            }
+        }
+        f32 targets[ui_Side_COUNT] = {0};
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            f32 trailing_edge_part = held_box_is_slider ? 0 : motion->lean_trailing_edge;
+            ui_Axis cross_axis = axis == ui_X ? ui_Y : ui_X;
+            f32 squeeze = held_box_is_panel ? 0 : motion->lean_squeeze * fabsf(pulls[cross_axis]);
+            f32 pull = pulls[axis];
+            targets[ui_side_start(axis)] = (pull < 0 ? pull : trailing_edge_part * pull) + squeeze;
+            targets[ui_side_end(axis)] = (pull > 0 ? pull : trailing_edge_part * pull) - squeeze;
+            if (held_box_is_panel) targets[ui_side_start(axis)] = targets[ui_side_end(axis)] = pull;
+            if (held_box_is_sheet) targets[ui_side_end(axis)] = MAX(pull, 0);
+        }
+        bool target_is_far = false;
+        for (ui_Side side = 0; side < ui_Side_COUNT; side += 1) target_is_far = target_is_far || fabsf(lean.targets[side] - targets[side]) > motion->lean_follow.settle_distance;
+        if (target_is_far) {
+            memcpy(lean.targets, targets, sizeof lean.targets);
+            animate_start_floats(&base_ui__animations, leaning_id ^ (u64)LEAN_ID_BITS, (int)ui_Side_COUNT, lean.shown, targets, motion->lean_follow);
+        }
+        animate_get_floats(&base_ui__animations, leaning_id ^ (u64)LEAN_ID_BITS, (int)ui_Side_COUNT, lean.targets, lean.shown);
+    }
+
+    enum { FRONT_EDGE_ID_BITS = 0x66726f6e, BACK_EDGE_ID_BITS = 0x6261636b };
+    typedef struct {
+        u64 parent_id;
+        u64 selected_id;
+        f32 edges_at_rest[2];
+        f32 shown[2];
+        f32 targets[2];
+        i32 selected_index;
+        i32 unselected_index;
+        i32 last_index;
+        ui_Axis axis;
+        bool is_apart;
+        bool is_drawn_below;
+    } Selection;
+    static struct {
+        Selection selections[BASE_UI_MOVING_SELECTION_COUNT_MAX];
+        u32 count;
+    } selections_before;
+    Selection *selections = arena_make(platform->frame_arena, BASE_UI_MOVING_SELECTION_COUNT_MAX, Selection);
+    u32 selection_count = 0;
+    u32 registered_selection_count = motion->selection_front_edge.spring_duration_seconds > 0 ? base_ui__moving_selection_count : 0;
+    bool selection_is_apart = false;
+    int selection_box_count = 0;
+    for (u32 i = 0; i < registered_selection_count; i += 1) {
+        const ui_Box *selected = base_ui__moving_selections[i];
+        u32 selected_in_parent_count = 0;
+        for (u32 j = 0; j < registered_selection_count; j += 1) selected_in_parent_count += base_ui__moving_selections[j]->parent == selected->parent;
+        const ui_Box *unselected = 0;
+        i32 selected_index = live_from_box_slot[selected - ui->boxes];
+        bool is_live = selected_index < live_count && ui->draw_order[selected_index] == selected && parents[selected_index] >= 0;
+        u32 sibling_count = is_live ? UI_MAX_BOX_SLOTS : 0;
+        const ui_Box *sibling = is_live ? selected->parent->first_child : 0;
+        for (u32 j = 0; unselected == 0 && sibling != 0 && j < sibling_count; j += 1) {
+            if (base_ui__selection_may_move_over(sibling, selected)) unselected = sibling;
+            sibling = sibling->next_sibling;
+        }
+        bool may_move = is_live && selected_in_parent_count == 1 && unselected != 0;
+        i32 unselected_index = may_move ? live_from_box_slot[unselected - ui->boxes] : live_count;
+        may_move = may_move && unselected_index < live_count && ui->draw_order[unselected_index] == unselected;
+        if (may_move) {
+            Selection *selection = &selections[selection_count];
+            selection_count += 1;
+            ui_Box *parent = selected->parent;
+            ui_Axis axis = ui__child_axis(parent);
+            f32 start = selected->rectangle.position[axis] - parent->rectangle.position[axis];
+            *selection = (Selection){
+                .parent_id = ids[parents[selected_index]],
+                .selected_id = ids[selected_index],
+                .edges_at_rest = { start, start + selected->rectangle.size[axis] },
+                .selected_index = selected_index,
+                .unselected_index = unselected_index,
+                .axis = axis,
+                .is_drawn_below = !(unselected->flags & ui_Flag_DRAW_BACKGROUND) && unselected->style.fg_color == selected->style.fg_color,
+            };
+            i32 last_index = parents[selected_index];
+            while (last_index + 1 < live_count && base_ui__box_is_inside(ui->draw_order[last_index + 1], parent)) last_index += 1;
+            selection->last_index = last_index;
+
+            const Selection *selection_before = 0;
+            u32 count_before = selections_before.count;
+            for (u32 j = 0; j < count_before; j += 1) if (selections_before.selections[j].parent_id == selection->parent_id) selection_before = &selections_before.selections[j];
+            f32 pull = 0;
+            bool finger_is_down = motion->selection_pull_max > 0 && platform->frame.mouse_down[App_Mouse_Button_LEFT] && !ui->finger_scrolls;
+            bool finger_holds_child = ui->held_box != 0 && ui->held_box->parent == parent;
+            bool is_menu_row = !(selected->flags & ui_Flag_CLICKABLE);
+            bool finger_is_inside = is_menu_row ? base_ui__box_contains_point(parent, ui_mouse_position(ui)) : finger_holds_child;
+            bool is_held = finger_is_down && finger_is_inside;
+            if (is_held) {
+                f32 middle = selected->rectangle.position[axis] + 0.5f * selected->rectangle.size[axis];
+                f32 pull_asked = motion->selection_pull_per_distance * (ui_mouse_position(ui)[axis] - middle);
+                pull = pull_asked / (1.f + fabsf(pull_asked) / motion->selection_pull_max);
+            }
+            f32 parent_size = parent->rectangle.size[axis];
+            u64 edge_ids[2] = { selection->parent_id ^ (u64)FRONT_EDGE_ID_BITS, selection->parent_id ^ (u64)BACK_EDGE_ID_BITS };
+            bool selection_changes = selection_before != 0 && selection_before->selected_id != selection->selected_id;
+            bool moves_forward = selection_changes && selection_before->edges_at_rest[0] < start;
+            for (u32 edge = 0; edge < 2; edge += 1) {
+                f32 target_before = selection_before != 0 ? selection_before->targets[edge] : 0;
+                animate_Animation *animation = animate_find(&base_ui__animations, edge_ids[edge]);
+                f32 shown = animation != 0 ? animation->values[0] : target_before;
+                if (selection_changes) {
+                    f32 shift = selection_before->edges_at_rest[edge] - selection->edges_at_rest[edge];
+                    shown += shift;
+                    if (animation != 0) animation->values[0] += shift;
+                }
+                bool is_front_edge = moves_forward == (edge == 1);
+                animate_Curve curve = is_front_edge ? motion->selection_front_edge : motion->selection_back_edge;
+                bool keeps_curve = animation != 0 && !selection_changes;
+                if (keeps_curve) curve = animation->curve;
+                f32 target = is_held ? CLAMP(selection->edges_at_rest[edge] + pull, 0, parent_size) - selection->edges_at_rest[edge] : 0;
+                bool target_moves = selection_changes || fabsf(target - target_before) > curve.settle_distance;
+                if (!target_moves) target = target_before;
+                selection->targets[edge] = target;
+                if (target_moves) animate_start_floats(&base_ui__animations, edge_ids[edge], 1, &shown, &target, curve);
+                animate_get_floats(&base_ui__animations, edge_ids[edge], 1, &target, &selection->shown[edge]);
+            }
+            selection->is_apart = fabsf(selection->shown[0]) + fabsf(selection->shown[1]) > motion->selection_front_edge.settle_distance;
+            if (selection->is_apart) selection_box_count += 2 + selection->last_index - parents[selected_index];
+            selection_is_apart = selection_is_apart || selection->is_apart;
+        }
+    }
+    selections_before.count = selection_count;
+    memcpy(selections_before.selections, selections, sizeof selections_before.selections);
+
+    int render_capacity = live_count + selection_box_count;
+    bool has_ghosts = false;
+    for (u32 i = 0; i < GHOST_COUNT_MAX; i += 1) {
+        render_capacity += ghosts[i].box_count + 1;
+        has_ghosts = has_ghosts || ghosts[i].box_count > 0;
+    }
+    ui_Box **render_order = arena_make(platform->frame_arena, (size_t)render_capacity + 1, ui_Box *);
+    u64 *render_ids = arena_make(platform->frame_arena, (size_t)render_capacity + 1, u64);
+    i32 *render_parents = arena_make(platform->frame_arena, (size_t)render_capacity + 1, i32);
+    i32 *render_from_live = arena_make(platform->frame_arena, (size_t)live_count + 1, i32);
+    Ghost **render_ghosts = arena_make(platform->frame_arena, (size_t)render_capacity + 1, Ghost *);
+    i32 first_panel_index = live_count;
+    for (u32 i = 0; i < live_panel_count; i += 1) {
+        if (base_ui__panels[i].is_visible) {
+            i32 layer_index = live_from_box_slot[base_ui__panels[i].layer - ui->boxes];
+            first_panel_index = MIN(first_panel_index, layer_index);
+        }
+    }
+    i32 ghost_places[GHOST_COUNT_MAX] = {0};
+    i32 ghost_parents[GHOST_COUNT_MAX] = {0};
+    for (u32 j = 0; has_ghosts && j < GHOST_COUNT_MAX; j += 1) {
+        ghost_places[j] = ghost_parents[j] = -1;
+        const Ghost *ghost = &ghosts[j];
+        bool is_among_boxes = ghost->box_count > 0 && !ghost->is_panel;
+        for (int i = 0; is_among_boxes && i < live_count; i += 1) {
+            if (ids[i] == ghost->parent_id) ghost_places[j] = ghost_parents[j] = i;
+            if (ghost->partner_id != 0 && ids[i] == ghost->partner_id) {
+                int last = i;
+                while (last + 1 < live_count && base_ui__box_is_inside(ui->draw_order[last + 1], ui->draw_order[i])) last += 1;
+                ghost_places[j] = last;
+            }
+        }
+    }
+    int render_count = 0;
+    Selection **render_selections = arena_make(platform->frame_arena, (size_t)render_capacity + 1, Selection *);
+    Selection **selection_from_live = arena_make(platform->frame_arena, (size_t)live_count + 1, Selection *);
+    ui_Box *selection_copies = arena_make(platform->frame_arena, (size_t)selection_box_count + 1, ui_Box);
+    int selection_copy_count = 0;
+    for (int i = 0; i <= live_count; i += 1) {
+        for (u32 j = 0; selection_is_apart && j < selection_count; j += 1) {
+            Selection *selection = &selections[j];
+            const ui_Box *selected = ui->draw_order[selection->selected_index];
+            const ui_Box *unselected = ui->draw_order[selection->unselected_index];
+            i32 parent_index = parents[selection->selected_index];
+            bool is_selected_part = selection->is_apart && i < live_count && base_ui__box_is_inside(ui->draw_order[i], ui->draw_order[selection->selected_index]);
+            if (is_selected_part) selection_from_live[i] = selection;
+            bool goes_here = selection->is_apart && i == (selection->is_drawn_below ? parent_index + 1 : selection->last_index + 1);
+            if (goes_here) {
+                ui_Box *shape = &selection_copies[selection_copy_count];
+                selection_copy_count += 1;
+                *shape = *selected;
+                shape->flags &= ~(ui_Flags)(ui_Flag_DRAW_TEXT | ui_Flag_FOCUSED);
+                shape->first_child = shape->last_child = 0;
+                shape->rectangle.position[selection->axis] += selection->shown[0];
+                shape->rectangle.size[selection->axis] = MAX(shape->rectangle.size[selection->axis] + selection->shown[1] - selection->shown[0], 0);
+                bool draws_shape = !(unselected->flags & ui_Flag_DRAW_BACKGROUND);
+                if (!draws_shape) shape->flags &= ~(ui_Flags)(UI_FLAG_ANY_VISIBLE);
+                render_order[render_count] = shape;
+                render_parents[render_count] = render_from_live[parent_index];
+                render_count += 1;
+
+                int first_copied = selection->is_drawn_below ? selection->last_index + 1 : parent_index + 1;
+                i32 *copy_from_live = arena_make(platform->frame_arena, (size_t)(selection->last_index + 1 - parent_index) + 1, i32);
+                i32 *render_from_copied = arena_make(platform->frame_arena, (size_t)(selection->last_index + 1 - parent_index) + 1, i32);
+                int last_copied = selection->last_index;
+                for (int k = first_copied; k <= last_copied; k += 1) {
+                    const ui_Box *original = ui->draw_order[k];
+                    bool is_peer = k == selection->selected_index || base_ui__selection_may_move_over(original, selected);
+                    is_peer = is_peer && parents[k] == parent_index;
+                    if (is_peer) {
+                        f32 start = original->rectangle.position[selection->axis];
+                        f32 end = start + original->rectangle.size[selection->axis];
+                        is_peer = start < shape->rectangle.position[selection->axis] + shape->rectangle.size[selection->axis] && end > shape->rectangle.position[selection->axis];
+                    }
+                    bool parent_is_copied = parents[k] > parent_index && copy_from_live[parents[k] - parent_index] > 0;
+                    if (is_peer || parent_is_copied) {
+                        ui_Box *copy = &selection_copies[selection_copy_count];
+                        selection_copy_count += 1;
+                        *copy = *original;
+                        copy->flags &= ~(ui_Flags)ui_Flag_FOCUSED;
+                        copy_from_live[k - parent_index] = selection_copy_count;
+                        render_from_copied[k - parent_index] = render_count;
+                        if (is_peer) {
+                            copy->user_data = selected->user_data;
+                            ui_Flags look_flags = ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER;
+                            copy->flags = (copy->flags & ~look_flags) | (draws_shape ? 0 : selected->flags & look_flags);
+                            copy->style.bg_color = selected->style.bg_color;
+                            copy->style.border_color = selected->style.border_color;
+                            copy->style.border_width = selected->style.border_width;
+                            copy->style.text_double_color = selected->style.text_double_color;
+                        } else copy->parent = &selection_copies[copy_from_live[parents[k] - parent_index] - 1];
+                        if (copy->style.fg_color == unselected->style.fg_color) copy->style.fg_color = selected->style.fg_color;
+                        render_order[render_count] = copy;
+                        render_parents[render_count] = is_peer ? render_from_live[parent_index] : render_from_copied[parents[k] - parent_index];
+                        render_selections[render_count] = selection;
+                        render_count += 1;
+                    }
+                }
+            }
+        }
+        if (i < live_count) {
+            render_order[render_count] = ui->draw_order[i];
+            render_ids[render_count] = ids[i];
+            render_parents[render_count] = parents[i] >= 0 ? render_from_live[parents[i]] : -1;
+            render_from_live[i] = render_count;
+            render_count += 1;
+        }
+        for (u32 j = 0; has_ghosts && j < GHOST_COUNT_MAX; j += 1) {
+            int first_of_ghost = render_count;
+            Ghost *ghost = &ghosts[j];
+            int panel_index = ghost->panel.only_fades ? first_panel_index - 1 : live_count;
+            bool goes_here = ghost->is_panel ? i == panel_index : i < live_count && ghost_places[j] == i;
+            int added_count = goes_here ? ghost->box_count : 0;
+            for (int k = 0; k < added_count; k += 1) {
+                render_order[render_count] = &ghost->boxes[k];
+                render_ids[render_count] = k == 0 ? ghost->id : 0;
+                i32 parent_of_root = ghost->is_panel ? -1 : render_from_live[ghost_parents[j]];
+                render_parents[render_count] = k == 0 ? parent_of_root : first_of_ghost + ghost->parents[k];
+                render_ghosts[render_count] = ghost;
+                render_count += 1;
+            }
+            if (added_count > 0) ghost->boxes[0].parent = ghost->is_panel ? ui->root : ui->draw_order[ghost_parents[j]];
+            if (added_count > 0 && ghost->has_outline) {
+                ghost->outline.parent = ghost->boxes[0].parent;
+                render_order[render_count] = &ghost->outline;
+                render_parents[render_count] = render_from_live[ghost_parents[j]];
+                render_ghosts[render_count] = ghost;
+                render_count += 1;
+            }
+        }
+    }
+
+    f32 window_light_kept = 1.f;
+    for (u32 i = 0; i < live_panel_count; i += 1) {
+        const Base_UI_Panel *panel = &base_ui__panels[i];
+        bool dims_window = panel->is_visible && panel->layer != panel->box && (panel->layer->flags & ui_Flag_DRAW_BACKGROUND);
+        if (dims_window) {
+            f32 growth = animate_get(&base_ui__animations, panel->id ^ (u64)GROWTH_ID_BITS, 1.f);
+            window_light_kept *= 1.f - (f32)(panel->layer->style.bg_color & 0xff) / 255.f * CLAMP(growth, 0, 1.f);
+        }
+    }
+    bool moves = base_ui__animations.animation_count > 0 || has_ghosts || selection_is_apart || lean.id != 0;
+    ui_Box *boxes_at_rest = 0;
+    if (moves) {
+        boxes_at_rest = arena_make(platform->frame_arena, (size_t)render_count + 1, ui_Box);
+        ui_Box *selections_look = arena_make(platform->frame_arena, 2 * (size_t)selection_count + 1, ui_Box);
+        for (u32 i = 0; i < selection_count; i += 1) {
+            selections_look[2 * i] = *ui->draw_order[selections[i].selected_index];
+            selections_look[2 * i + 1] = *ui->draw_order[selections[i].unselected_index];
+        }
+        V2 *content_offsets = arena_make(platform->frame_arena, (size_t)render_count + 1, V2);
+        bool *is_in_moving_panel = arena_make(platform->frame_arena, (size_t)render_count + 1, bool);
+        bool *is_in_overlay = arena_make(platform->frame_arena, (size_t)render_count + 1, bool);
+        bool *is_covered = arena_make(platform->frame_arena, (size_t)render_count + 1, bool);
+        bool *is_shell = arena_make(platform->frame_arena, (size_t)render_count + 1, bool);
+        f32 *opacities = arena_make(platform->frame_arena, (size_t)render_count + 1, f32);
+        typedef struct {
+            f32 positions[2];
+            bool is_set[2];
+        } Bounds;
+        Bounds *bounds = arena_make(platform->frame_arena, (size_t)live_count + 1, Bounds);
+        for (int i = 0; i < live_count; i += 1) {
+            const ui_Box *box = ui->draw_order[i];
+            const animate_Animation *glide = box->parent != 0 ? animate_find(&base_ui__animations, ids[i] ^ (u64)GLIDE_ID_BITS) : 0;
+            for (u32 side = 0; glide != 0 && side < COUNT_OF(bounds[0].positions); side += 1) {
+                ui_Axis axis = ui__child_axis(box->parent);
+                f32 moved = glide->values[side == 0 ? (int)ui_side_end(axis) : (int)ui_side_start(axis)];
+                bool covers_neighbor = side == 0 ? moved > 0 : moved < 0;
+                f32 edge = box->rectangle.position[axis] + moved + (side == 0 ? box->rectangle.size[axis] : 0);
+                const ui_Box *neighbor = side == 0 ? box->next_sibling : box->previous_sibling;
+                for (int j = 0; covers_neighbor && neighbor != 0 && j < UI_MAX_BOX_SLOTS; j += 1) {
+                    i32 index = live_from_box_slot[neighbor - ui->boxes];
+                    bool is_live = index < live_count && ui->draw_order[index] == neighbor && !(neighbor->flags & ui_Flag_FLOATING);
+                    bool neighbor_glides = is_live && animate_find(&base_ui__animations, ids[index] ^ (u64)GLIDE_ID_BITS) != 0;
+                    if (is_live && !neighbor_glides) {
+                        bounds[index].positions[side] = edge;
+                        bounds[index].is_set[side] = true;
+                    }
+                    if (neighbor_glides) neighbor = 0;
+                    else neighbor = side == 0 ? neighbor->next_sibling : neighbor->previous_sibling;
+                }
+            }
+        }
+        for (int i = 0; i < render_count; i += 1) {
+            ui_Box *box = render_order[i];
+            boxes_at_rest[i] = *box;
+            i32 parent = render_parents[i];
+            i32 live_index = box >= ui->boxes && box < ui->boxes + UI_MAX_BOX_SLOTS ? live_from_box_slot[box - ui->boxes] : -1;
+            const Selection *selection_left = live_index >= 0 ? selection_from_live[live_index] : 0;
+            if (selection_left != 0) {
+                const ui_Box *unselected = &selections_look[(selection_left - selections) * 2 + 1];
+                bool is_root = live_index == selection_left->selected_index;
+                if (is_root) {
+                    box->user_data = unselected->user_data;
+                    ui_Flags look_flags = ui_Flag_DRAW_BACKGROUND | ui_Flag_DRAW_BORDER;
+                    box->flags = (box->flags & ~look_flags) | (unselected->flags & look_flags);
+                    box->style.bg_color = unselected->style.bg_color;
+                    box->style.border_color = unselected->style.border_color;
+                    box->style.border_width = unselected->style.border_width;
+                    box->style.text_double_color = unselected->style.text_double_color;
+                }
+                const ui_Box *selected = &selections_look[(selection_left - selections) * 2];
+                if (box->style.fg_color == selected->style.fg_color) box->style.fg_color = unselected->style.fg_color;
+            }
+            V2 offset = parent >= 0 ? content_offsets[parent] : (V2){0};
+            const Ghost *ghost = render_ghosts[i];
+            bool is_ghost_root = ghost != 0 && box == &ghost->boxes[0];
+            if (is_ghost_root && parent >= 0) {
+                offset.x += boxes_at_rest[parent].rectangle.position[ui_X] - ghost->parent_position_at_rest[ui_X];
+                offset.y += boxes_at_rest[parent].rectangle.position[ui_Y] - ghost->parent_position_at_rest[ui_Y];
+            }
+            f32 content_offset[ui_Axis_COUNT] = { offset.x, offset.y };
+            f32 edges[ui_Side_COUNT] = { [ui_Side_LEFT] = offset.x, [ui_Side_TOP] = offset.y, [ui_Side_RIGHT] = offset.x, [ui_Side_BOTTOM] = offset.y };
+
+            u64 id = render_ids[i];
+            const animate_Animation *glide = id != 0 ? animate_find(&base_ui__animations, id ^ (u64)GLIDE_ID_BITS) : 0;
+            for (ui_Axis axis = 0; glide != 0 && axis < ui_Axis_COUNT; axis += 1) {
+                edges[ui_side_start(axis)] += glide->values[(int)ui_side_start(axis)];
+                edges[ui_side_end(axis)] += glide->values[(int)ui_side_end(axis)];
+                content_offset[axis] += glide->values[(int)ui_side_start(axis)];
+            }
+            const animate_Animation *content = id != 0 ? animate_find(&base_ui__animations, id ^ (u64)CONTENT_ID_BITS) : 0;
+            if (content != 0) {
+                content_offset[ui_X] = offset.x + content->values[(int)ui_X];
+                content_offset[ui_Y] = offset.y + content->values[(int)ui_Y];
+            }
+            const animate_Animation *leaning = id != 0 ? animate_find(&base_ui__animations, id ^ (u64)LEAN_ID_BITS) : 0;
+            const f32 *lean_edges = leaning != 0 ? leaning->values : 0;
+            if (id != 0 && id == lean.id) lean_edges = lean.shown;
+            for (ui_Axis axis = 0; lean_edges != 0 && axis < ui_Axis_COUNT; axis += 1) {
+                edges[ui_side_start(axis)] += lean_edges[ui_side_start(axis)];
+                edges[ui_side_end(axis)] += lean_edges[ui_side_end(axis)];
+                content_offset[axis] += 0.5f * (lean_edges[ui_side_start(axis)] + lean_edges[ui_side_end(axis)]);
+            }
+            f32 opacity = id != 0 ? animate_get(&base_ui__animations, id ^ (u64)FADE_ID_BITS, ghost != 0 ? 0 : 1.f) : 1.f;
+
+            const Base_UI_Panel *panel = ghost != 0 && ghost->is_panel ? &ghost->panel : 0;
+            for (u32 j = 0; ghost == 0 && panel == 0 && j < live_panel_count; j += 1) {
+                const Base_UI_Panel *live_panel = &base_ui__panels[j];
+                bool belongs = live_panel->box == box || live_panel->layer == box || live_panel->layer == box->parent;
+                if (belongs && live_panel->is_visible) panel = live_panel;
+            }
+            if (is_ghost_root && panel != 0) opacity = 1.f;
+            bool is_outline = ghost != 0 && box == &ghost->outline;
+            if (is_outline) {
+                box->rectangle = ghost->boxes[0].rectangle;
+                edges[ui_Side_LEFT] = edges[ui_Side_TOP] = edges[ui_Side_RIGHT] = edges[ui_Side_BOTTOM] = 0;
+            }
+            bool is_panel_box = panel != 0 && panel->box == box;
+            bool is_panel_layer = panel != 0 && !is_panel_box && panel->layer == box;
+            bool is_beside_panel = panel != 0 && !is_panel_box && !is_panel_layer && panel->layer == box->parent && panel->layer != panel->box;
+            f32 growth = 1.f;
+            if (is_panel_box || is_panel_layer || is_beside_panel) growth = animate_get(&base_ui__animations, panel->id ^ (u64)GROWTH_ID_BITS, ghost != 0 ? 0 : 1.f);
+            f32 growth_clamped = CLAMP(growth, 0, 1.f);
+            if (is_panel_layer) {
+                u32 alpha = box->style.bg_color & 0xff;
+                box->style.bg_color = (box->style.bg_color & 0xffffff00u) | (u32)roundf((f32)alpha * growth_clamped);
+                bool leaves_and_dims_window = ghost != 0 && (box->flags & ui_Flag_DRAW_BACKGROUND);
+                if (leaves_and_dims_window) window_light_kept *= 1.f - (f32)alpha / 255.f * growth_clamped;
+            }
+            if (is_beside_panel) opacity *= growth_clamped;
+            if (is_panel_box) {
+                ui_Rectangle source = panel->source.rectangle;
+                const ui_Box *source_box = panel->source.box;
+                bool source_is_built = source_box != 0 && source_box->key_hash == panel->source.key_hash && source_box->frame_id == ui->frame_id;
+                if (source_is_built) source = source_box->rectangle;
+                bool grows = motion->panels_grow_from_source && !panel->only_fades;
+                bool slides = grows && panel->kind == Base_UI_Panel_Kind_SHEET;
+                bool grows_from_source = grows && !slides && panel->source.key_hash != 0;
+                if (!slides) {
+                    opacity *= grows_from_source ? MIN(growth_clamped / motion->panel_opaque_from_growth, 1.f) : growth_clamped;
+                }
+                bool rises = !slides && !grows_from_source && !panel->only_fades && panel->kind != Base_UI_Panel_Kind_MENU;
+                f32 growth_left = 1.f - growth;
+                ui_Rectangle rest = box->rectangle;
+                for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+                    f32 start = 0;
+                    f32 end = 0;
+                    f32 source_position = 0;
+                    if (grows_from_source) {
+                        start = growth_left * (source.position[axis] - rest.position[axis]);
+                        end = growth_left * (source.position[axis] + source.size[axis] - rest.position[axis] - rest.size[axis]);
+                        f32 source_middle = source.position[axis] + 0.5f * source.size[axis];
+                        source_position = CLAMP((source_middle - rest.position[axis]) / MAX(rest.size[axis], 1.f), 0, 1.f);
+                        bool shows_title_first = panel->kind == Base_UI_Panel_Kind_DIALOG;
+                        if (shows_title_first) source_position = axis == ui_X ? 0.5f : 0;
+                    }
+                    if (growth_left < 0) {
+                        f32 overshoot_max = motion->panel_overshoot_max;
+                        start = CLAMP(start, -overshoot_max, overshoot_max);
+                        end = CLAMP(end, -overshoot_max, overshoot_max);
+                    }
+                    if (slides && axis == ui_Y) start = end = MAX(growth_left, 0) * rest.size[ui_Y];
+                    if (rises && axis == ui_Y) start = end = growth_left * motion->panel_rise_distance;
+                    edges[ui_side_start(axis)] += start;
+                    edges[ui_side_end(axis)] += end;
+                    content_offset[axis] += start + (end - start) * source_position;
+                }
+                if (slides) edges[ui_Side_BOTTOM] = MAX(edges[ui_Side_BOTTOM], 0);
+                if (grows_from_source) box->style.border_radius += (panel->source.radius - box->style.border_radius) * MAX(growth_left, 0);
+            }
+
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+                f32 start = edges[ui_side_start(axis)];
+                box->rectangle.position[axis] += start;
+                f32 end = edges[ui_side_end(axis)];
+                box->rectangle.size[axis] = MAX(box->rectangle.size[axis] + end - start, 0);
+                f32 along_box = ui__alignment_fractions[box->style.child_alignment[axis]];
+                box->text_position[axis] += content != 0 ? content_offset[axis] : start + (end - start) * along_box;
+            }
+            f32 shell_radius = ghost != 0 ? ghost->shell_radius : 0;
+            for (u32 j = 0; content != 0 && ghost == 0 && j < GHOST_COUNT_MAX; j += 1) {
+                bool is_partner = ghosts[j].box_count > 0 && ghosts[j].partner_id == id;
+                if (is_partner) shell_radius = ghosts[j].shell_radius;
+            }
+            bool fills_background = !!(box->flags & ui_Flag_DRAW_BACKGROUND);
+            bool may_be_shell = shell_radius > 0 || fills_background;
+            is_shell[i] = content != 0 && may_be_shell;
+            content_offsets[i] = (V2){ .x = content_offset[ui_X], .y = content_offset[ui_Y] };
+            bool parent_is_in_moving_panel = parent >= 0 && is_in_moving_panel[parent];
+            bool panel_moves = is_panel_box && animate_find(&base_ui__animations, panel->id ^ (u64)GROWTH_ID_BITS) != 0;
+            is_in_moving_panel[i] = panel_moves || parent_is_in_moving_panel;
+            if (box->parent != 0) {
+                bool grandparent_is_in_moving_panel = parent >= 0 && render_parents[parent] >= 0 && is_in_moving_panel[render_parents[parent]];
+                ui_Flags flags = box->flags;
+                if (parent_is_in_moving_panel) box->flags &= ~(ui_Flags)ui_Flag_FLOATING;
+                bool parent_is_panel_box = parent_is_in_moving_panel && !grandparent_is_in_moving_panel;
+                bool fades_inside_parent = !is_panel_box && !is_panel_layer && opacity < 1.f && panel == 0;
+                bool clips_to_parent = parent_is_panel_box || fades_inside_parent;
+                if (clips_to_parent) box->flags |= ui_Flag_CLIP_TO_PARENT;
+                ui__clip_from_parent(ui, box);
+                box->flags = flags;
+                const Selection *selection_over = render_selections[i];
+                if (selection_over != 0) {
+                    ui_Axis axis = selection_over->axis;
+                    ui_Rectangle shown = box->clip_rectangle;
+                    i32 row = render_from_live[parents[selection_over->selected_index]];
+                    shown.position[axis] = render_order[row]->rectangle.position[axis] + selection_over->edges_at_rest[0] + selection_over->shown[0];
+                    shown.size[axis] = MAX(selection_over->edges_at_rest[1] + selection_over->shown[1] - selection_over->edges_at_rest[0] - selection_over->shown[0], 0);
+                    box->clip_rectangle = ui__rectangle_intersection(box->clip_rectangle, shown);
+                }
+                bool is_in_shell = parent >= 0 && is_shell[parent];
+                if (is_in_shell) {
+                    const ui_Box *shell = box->parent;
+                    ui_Rectangle inside = shell->rectangle;
+                    f32 border = base_ui_theme->push_button_style.border_width;
+                    for (ui_Axis axis = 0; ghost != 0 && axis < ui_Axis_COUNT; axis += 1) {
+                        inside.position[axis] += border;
+                        inside.size[axis] = MAX(inside.size[axis] - 2.f * border, 0);
+                    }
+                    box->clip_rectangle = ui__rectangle_intersection(box->clip_rectangle, inside);
+                    f32 radius = shell->style.border_radius;
+                    for (u32 j = 0; radius <= 0 && j < GHOST_COUNT_MAX; j += 1) {
+                        bool is_partner = ghosts[j].box_count > 0 && ghosts[j].partner_id == render_ids[parent];
+                        bool belongs = &ghosts[j] == ghost || is_partner;
+                        if (belongs) radius = ghosts[j].shell_radius;
+                    }
+                    if (radius > 0) {
+                        box->rounded_clip_rectangle = inside;
+                        box->rounded_clip_radius = MIN(radius, 0.5f * MIN(inside.size[ui_X], inside.size[ui_Y]));
+                        box->rounded_clip_square_corners = 0;
+                    }
+                }
+
+                Bounds box_bounds = {0};
+                if (live_index >= 0) box_bounds = bounds[live_index];
+                ui_Axis axis_of_parent = is_ghost_root ? ghost->axis_of_neighbors : ui__child_axis(box->parent);
+                for (u32 side = 0; is_ghost_root && !ghost->is_panel && side < COUNT_OF(ghost->neighbor_ids); side += 1) {
+                    for (int j = 0; ghost->neighbor_ids[side] != 0 && !box_bounds.is_set[side] && j < live_count; j += 1) {
+                        const animate_Animation *neighbor_glide = ids[j] == ghost->neighbor_ids[side] ? animate_find(&base_ui__animations, ids[j] ^ (u64)GLIDE_ID_BITS) : 0;
+                        if (neighbor_glide != 0) {
+                            ui_Rectangle neighbor_rest = boxes_at_rest[render_from_live[j]].rectangle;
+                            bool neighbor_is_drawn_later = render_from_live[j] > i;
+                            if (neighbor_is_drawn_later) neighbor_rest = ui->draw_order[j]->rectangle;
+                            f32 size_before_edge = side == 0 ? neighbor_rest.size[axis_of_parent] : 0;
+                            f32 moved = neighbor_glide->values[side == 0 ? (int)ui_side_end(axis_of_parent) : (int)ui_side_start(axis_of_parent)];
+                            box_bounds.positions[side] = neighbor_rest.position[axis_of_parent] + size_before_edge + moved;
+                            box_bounds.is_set[side] = true;
+                        }
+                    }
+                }
+                f32 parent_moved[ui_Axis_COUNT] = { parent >= 0 ? content_offsets[parent].x : 0, parent >= 0 ? content_offsets[parent].y : 0 };
+                const animate_Animation *parent_glide = parent >= 0 && render_ids[parent] != 0 ? animate_find(&base_ui__animations, render_ids[parent] ^ (u64)GLIDE_ID_BITS) : 0;
+                bool may_be_covered = !(box->flags & ui_Flag_FLOATING);
+                bool parent_is_covered = parent > 0 && is_covered[parent];
+                is_covered[i] = box_bounds.is_set[0] || box_bounds.is_set[1] || parent_is_covered;
+                bool floats_in_covered_box = parent_is_covered && !may_be_covered;
+                if (floats_in_covered_box) box->clip_rectangle = ui__rectangle_intersection(box->clip_rectangle, box->parent->clip_rectangle);
+                for (ui_Axis axis = 0; may_be_covered && axis < ui_Axis_COUNT; axis += 1) {
+                    f32 start = box->clip_rectangle.position[axis];
+                    f32 end = start + box->clip_rectangle.size[axis];
+                    if (axis == axis_of_parent) {
+                        if (box_bounds.is_set[0]) start = MAX(start, box_bounds.positions[0] + parent_moved[axis]);
+                        if (box_bounds.is_set[1]) end = MIN(end, box_bounds.positions[1] + parent_moved[axis]);
+                    }
+                    bool start_is_growing = parent_glide != 0 && parent_glide->values[(int)ui_side_start(axis)] > 0;
+                    bool start_is_hidden = is_ghost_root || start_is_growing;
+                    if (parent_glide != 0 && start_is_hidden) start = MAX(start, box->parent->rectangle.position[axis]);
+                    bool end_is_growing = parent_glide != 0 && parent_glide->values[(int)ui_side_end(axis)] < 0;
+                    bool end_is_hidden = is_ghost_root || end_is_growing;
+                    if (parent_glide != 0 && end_is_hidden) end = MIN(end, box->parent->rectangle.position[axis] + box->parent->rectangle.size[axis]);
+                    box->clip_rectangle.position[axis] = start;
+                    box->clip_rectangle.size[axis] = MAX(end - start, 0);
+                }
+            }
+            bool is_overlay = parent == 0 && !!(box->flags & ui_Flag_FLOATING);
+            bool parent_is_in_overlay = parent >= 0 && is_in_overlay[parent];
+            is_in_overlay[i] = is_overlay || parent_is_in_overlay;
+            opacity = CLAMP(opacity, 0, 1.f);
+            opacities[i] = opacity * (parent >= 0 ? opacities[parent] : 1.f);
+            bool is_drawn_apart_from_parent = !!(box->flags & ui_Flag_FLOATING) && !is_in_overlay[i] && ghost == 0;
+            if (is_drawn_apart_from_parent) opacity = opacities[i];
+            if (opacity < 1.f) box->style.transparency = 1.f - (1.f - box->style.transparency) * opacity;
+        }
+    }
 
     u32 zoomed_box_count = base_ui__zoomed_box_count;
     for (u32 z = 0; z < zoomed_box_count; z += 1) {
@@ -10069,15 +15346,15 @@ static void base_ui_render(ui_State *ui) {
     }
     if (base_ui__look_fades.count > 0) base_platform_request_frame_at(platform, platform->frame.timestamp_at_frame_start);
 
-    Base_UI_Box_Blur *box_blurs = arena_make(platform->frame_arena, (size_t)ui->draw_order_count + 1, Base_UI_Box_Blur);
-    int *shared_blurs = arena_make(platform->frame_arena, (size_t)ui->draw_order_count + 1, int);
+    Base_UI_Box_Blur *box_blurs = arena_make(platform->frame_arena, (size_t)render_count + 1, Base_UI_Box_Blur);
+    int *shared_blurs = arena_make(platform->frame_arena, (size_t)render_count + 1, int);
     int blurring_box = -1;
     ui_Box *blurring_box_group = 0;
-    int draw_order_count = ui->draw_order_count;
+    int draw_order_count = render_count;
     for (int box_index = 0; box_index < draw_order_count; box_index += 1) {
         enum { BOX_LOOK_COUNT = 4 };
         static const u64 box_is_keyed_bit = 1ull << 63;
-        ui_Box *box = ui->draw_order[box_index];
+        ui_Box *box = render_order[box_index];
         Base_UI_Material_Kind material_kind = base_ui__box_material_kind(box);
         const Base_UI_Material *material = &base_ui_theme->materials[material_kind];
         bool blurs_background = material_kind != Base_UI_Material_Kind_NONE && material->transparency > 0 && material->background_blur > 0 && base_ui__box_is_drawn(box);
@@ -10118,7 +15395,7 @@ static void base_ui_render(ui_State *ui) {
             };
             bool reuses_blur = blurring_box >= 0 && group == blurring_box_group;
             for (int i = blurring_box; reuses_blur && i < box_index; i += 1) {
-                const ui_Box *between = ui->draw_order[i];
+                const ui_Box *between = render_order[i];
                 V4 covered = base_ui__box_rectangle_in_pixels(between, ui->scale);
                 if (between->flags & ui_Flag_DRAW_SHADOW) {
                     f32 shadow_reach_x = ui->scale * (between->style.shadow_spread + 1.5f * between->style.shadow_blur_radius + fabsf(between->style.shadow_offset[ui_X]));
@@ -10160,7 +15437,7 @@ static void base_ui_render(ui_State *ui) {
     Render_Group groups[BASE_UI__GROUP_CAPACITY] = {0};
     u32 group_count = 0;
     for (int draw_index = 0; draw_index <= draw_order_count; draw_index += 1) {
-        ui_Box *box = draw_index < ui->draw_order_count ? ui->draw_order[draw_index] : 0;
+        ui_Box *box = draw_index < render_count ? render_order[draw_index] : 0;
         bool ends_group = true;
         for (u32 i = group_count; i > 0 && ends_group; i -= 1) {
             Render_Group group = groups[i - 1];
@@ -10219,18 +15496,20 @@ static void base_ui_render(ui_State *ui) {
         zoomed->style.border_radius = base_ui__zoomed_boxes[z].laid_out_border_radius;
     }
 
+    for (int i = 0; moves && i < render_count; i += 1) *render_order[i] = boxes_at_rest[i];
+
     GPU_Texture_Id snapshot = 0;
     Base_UI_Drag_Image *image = &base_ui__drag_image;
     bool snapshot_is_used = image->box_to_snapshot != 0 || image->is_shown;
     if (snapshot_is_used) snapshot = base_ui__group_texture(platform, BASE_UI__GROUP_TEXTURE_DRAG_IMAGE);
     if (image->box_to_snapshot != 0) {
         ui_Box *snapshot_box = image->box_to_snapshot;
-        int image_index = ui->draw_order_count;
-        for (int i = ui->draw_order_count - 1; i >= 0; i -= 1) if (ui->draw_order[i] == snapshot_box) image_index = i;
+        int image_index = render_count;
+        for (int i = render_count - 1; i >= 0; i -= 1) if (render_order[i] == snapshot_box) image_index = i;
         u64 first_command_index = platform->gpu.command_count;
         gpu_clear(platform, snapshot, 0);
         platform->gpu_draw_target = snapshot;
-        for (int i = image_index; i < draw_order_count && base_ui__box_is_inside(ui->draw_order[i], snapshot_box); i += 1) base_ui__render_box_look(platform, ui->draw_order[i], (Base_UI_Box_Blur){ .box_key = box_blurs[i].box_key + 2 }, ui->scale);
+        for (int i = image_index; i < draw_order_count && base_ui__box_is_inside(render_order[i], snapshot_box); i += 1) base_ui__render_box_look(platform, render_order[i], (Base_UI_Box_Blur){ .box_key = box_blurs[i].box_key + 2 }, ui->scale);
         platform->gpu_draw_target = 0;
         image->snapshot_area = gpu_target_fit_to_commands(platform, snapshot, first_command_index);
         image->snapshot_position = snapshot_box->rectangle.position[image->axis];
@@ -10252,6 +15531,36 @@ static void base_ui_render(ui_State *ui) {
         .w = ui->scale * (rest.position[ui_Y] + rest.size[ui_Y]),
     };
 
+    bool shows_spinner = false;
+    bool shows_moving_stripes = false;
+    for (int i = 0; i < ui->draw_order_count; i += 1) {
+        ui_Box *box = ui->draw_order[i];
+        Base_UI_Draw draw = (Base_UI_Draw)(box->user_data & 0xff);
+        bool is_spinner = draw == Base_UI_Draw_SPINNER;
+        bool has_moving_stripes = draw == Base_UI_Draw_PROGRESS_BAR && !!((box->user_data >> 8) & 1);
+        if (is_spinner || has_moving_stripes) {
+            ui_Rectangle seen = ui__rectangle_intersection(box->rectangle, box->clip_rectangle);
+            bool is_seen = seen.size[ui_X] > 0 && seen.size[ui_Y] > 0;
+            if (is_seen) {
+                shows_spinner = shows_spinner || is_spinner;
+                shows_moving_stripes = shows_moving_stripes || has_moving_stripes;
+            }
+        }
+    }
+    if (shows_moving_stripes) ui_request_frame(ui, 0);
+    if (shows_spinner) {
+        f32 spokes_passed = base_ui__spinner_phase * (f32)BASE_UI_SPINNER_SPOKE_COUNT;
+        f32 spoke_left = 1.f - (spokes_passed - floorf(spokes_passed));
+        ui_request_frame(ui, (f64)(spoke_left * base_ui_theme->spinner_period_seconds / (f32)BASE_UI_SPINNER_SPOKE_COUNT));
+    }
+
+    if (window_light_kept < 1.f) {
+        u32 clear_color = platform->clear_color;
+        u32 red = (u32)roundf((f32)(clear_color >> 24) * window_light_kept);
+        u32 green = (u32)roundf((f32)((clear_color >> 16) & 0xff) * window_light_kept);
+        u32 blue = (u32)roundf((f32)((clear_color >> 8) & 0xff) * window_light_kept);
+        platform->clear_color = (red << 24) | (green << 16) | (blue << 8) | (clear_color & 0xff);
+    }
     if (base_ui__animations.animation_count > 0) ui_request_frame(ui, 0);
     if (ui->frame_requested_seconds != 0.0) base_platform_request_frame_at(platform, platform->frame.timestamp_at_frame_start + (ui->frame_requested_seconds - ui->seconds));
 }

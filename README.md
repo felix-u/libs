@@ -4,7 +4,7 @@ A C11 base layer and accompanying app template.
 
 | Light | Dark |
 |---|---|
-| <img src="https://github.com/user-attachments/assets/092dcbe8-4f3a-4190-a681-cb5cfb644ede" /> | <img src="https://github.com/user-attachments/assets/336bea01-1568-4510-9fad-98d3b607d91e" /> |
+| <img src="screenshot_light.png" /> | <img src="screenshot_dark.png" /> |
 
 
 

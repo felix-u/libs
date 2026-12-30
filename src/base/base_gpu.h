@@ -14,6 +14,7 @@ enum {
     Text_Flag_UNDERLINE       = 1 << 1,
     Text_Flag_STRIKETHROUGH   = 1 << 2,
     Text_Flag_MEASURE_TRAILING_SPACES = 1 << 3,
+    Text_Flag_CENTER_LINES    = 1 << 4,
 };
 #define TEXT_FLAGS_AFFECTING_SHAPING (Text_Flag_TABULAR_FIGURES)
 
@@ -30,6 +31,7 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
 typedef u32 Icon_Id;
 static void    base_gpu_draw_icon(Platform *platform, Icon_Id icon, f32 turns, V4 rectangle, u32 current_color, Rectangle_Clip clip, f32 outline_width);
 static Icon_Id base_icon_from_embedded_file(Platform *platform, String name);
+static V2      base_icon_size(Icon_Id icon);
 
 typedef enum {
     Corner_TOP_LEFT,
@@ -2103,6 +2105,13 @@ static Icon_Id base_icon_from_embedded_file(Platform *platform, String name) {
     return icon;
 }
 
+static V2 base_icon_size(Icon_Id icon) {
+    assert(0 < icon && (u32)icon <= base_icons.count);
+    const svg_Image *image = &base_icons.images[(u32)icon - 1];
+    V2 size = { .x = image->width, .y = image->height };
+    return size;
+}
+
 enum { TEXT_STEM_DARKENING_DIRECTION = 1 };
 enum {
     TEXT_GLYPH_CAPACITY = 1 << 13,
@@ -2341,7 +2350,10 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
     Slug_Instance *instances = should_draw ? arena_make(platform->frame_arena, size_t_from_u64(MAX(shaped_glyph_count, 1)), Slug_Instance) : 0;
     u32 instance_count = 0;
     bool has_decoration = should_draw && !!(flags & (Text_Flag_UNDERLINE | Text_Flag_STRIKETHROUGH));
-    f32 *line_widths = has_decoration ? arena_make(platform->frame_arena, size_t_from_u64(shaped_glyph_count + 1), f32) : 0;
+    bool centers_lines = should_draw && wrap_width > 0 && !!(flags & Text_Flag_CENTER_LINES);
+    bool stores_lines = has_decoration || centers_lines;
+    f32 *line_widths = stores_lines ? arena_make(platform->frame_arena, size_t_from_u64(shaped_glyph_count + 1), f32) : 0;
+    u32 *line_first_instances = stores_lines ? arena_make(platform->frame_arena, size_t_from_u64(shaped_glyph_count + 1), u32) : 0;
 
     // TODO(felix): Correctly handle right-to-left runs.
 
@@ -2368,10 +2380,11 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
 
         if (is_newline) {
             widest_line_width = MAX(widest_line_width, line_width);
-            if (has_decoration) line_widths[line_index] = line_width;
+            if (stores_lines) line_widths[line_index] = line_width;
             pen_x = 0;
             line_width = 0;
             line_index += 1;
+            if (stores_lines) line_first_instances[line_index] = instance_count;
         } else {
             int codepoint = glyph->codepoint;
             bool is_default_ignorable = codepoint == 0xad || codepoint == 0x34f || codepoint == 0x61c || codepoint == 0xfeff;
@@ -2437,7 +2450,7 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
             bool word_overflows_line = should_wrap && ends_word && word_start_x > 0 && line_width > wrap_width;
             if (word_overflows_line) {
                 widest_line_width = MAX(widest_line_width, line_width_before_word);
-                if (has_decoration) line_widths[line_index] = line_width_before_word;
+                if (stores_lines) line_widths[line_index] = line_width_before_word;
                 f32 baseline_shift = roundf(position.y + ascent + (f32)(line_index + 1) * line_advance) - roundf(position.y + ascent + (f32)line_index * line_advance);
                 for (u32 instance = word_first_instance; instance < instance_count; instance += 1) {
                     instances[instance].pixels_from_em_origin.x -= word_start_x;
@@ -2446,11 +2459,18 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
                 pen_x -= word_start_x;
                 line_width = pen_x;
                 line_index += 1;
+                if (stores_lines) line_first_instances[line_index] = word_first_instance;
             }
         }
     }
     widest_line_width = MAX(widest_line_width, line_width);
-    if (has_decoration) line_widths[line_index] = line_width;
+    if (stores_lines) line_widths[line_index] = line_width;
+
+    for (u32 line = 0; centers_lines && line <= line_index; line += 1) {
+        u32 end_instance = line < line_index ? line_first_instances[line + 1] : instance_count;
+        f32 space_before_line = 0.5f * (wrap_width - line_widths[line]);
+        for (u32 instance = line_first_instances[line]; instance < end_instance; instance += 1) instances[instance].pixels_from_em_origin.x += space_before_line;
+    }
 
     if (instance_count > 0) {
         Slug_Arguments arguments = {0};
@@ -2477,8 +2497,9 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
                 if (line_widths[line] > 0) {
                     f32 baseline = roundf(position.y + ascent + (f32)line * line_advance);
                     f32 top = baseline - offset_above_baseline;
+                    f32 left = centers_lines ? position.x + 0.5f * (wrap_width - line_widths[line]) : position.x;
                     Rectangle_Draw line_draw = {
-                        .rectangle = { .x = position.x, .y = top, .z = position.x + line_widths[line], .w = top + thickness },
+                        .rectangle = { .x = left, .y = top, .z = left + line_widths[line], .w = top + thickness },
                         .clip = clip,
                         .background_colors = { color, color, color, color },
                     };

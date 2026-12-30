@@ -133,6 +133,7 @@ void              *GetClipboardData(unsigned format);
 int                GetCursorPos(POINT *point);
 void              *GetDC(void *window_handle);
 unsigned           GetDoubleClickTime(void);
+long long          GetMessageExtraInfo(void);
 unsigned           GetDpiForWindow(void *window_handle);
 int                GetIconInfo(void *icon_handle, ICONINFO *info);
 void              *GetSystemMenu(void *window_handle, int revert);
@@ -851,6 +852,11 @@ static i64 win32__window_procedure(void *window, u32 message, u64 w, i64 l) {
         }
     }
 
+    // https://learn.microsoft.com/en-us/windows/win32/tablet/system-events-and-mouse-messages
+    static const u32 message_from_touch_mask = 0xffffff80;
+    static const u32 message_from_touch = 0xff515780;
+    bool message_is_from_finger = ((u32)GetMessageExtraInfo() & message_from_touch_mask) == message_from_touch;
+
     App_Key key = 0;
     bool is_key_message = message == WM_KEYDOWN || message == WM_KEYUP || message == WM_SYSKEYDOWN || message == WM_SYSKEYUP;
     if (is_key_message) switch (w) { // https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
@@ -1111,6 +1117,7 @@ static i64 win32__window_procedure(void *window, u32 message, u64 w, i64 l) {
             frame->key_down[key] = false;
         } break;
         case WM_LBUTTONDOWN: {
+            frame->hover_is_supported = !message_is_from_finger;
             App_Mouse_Button button = App_Mouse_Button_LEFT;
             frame->mouse_clicked[button] = !frame->mouse_down[button];
             frame->mouse_down[button] = true;
@@ -1121,12 +1128,16 @@ static i64 win32__window_procedure(void *window, u32 message, u64 w, i64 l) {
             if (GetCapture() == window) ReleaseCapture();
         } break;
         case WM_MOUSEMOVE: {
+            frame->hover_is_supported = !message_is_from_finger;
             mouse_position->x = (f32)WIN32__GET_X_LPARAM(l);
             mouse_position->y = (f32)WIN32__GET_Y_LPARAM(l);
         } break;
         case WM_MOUSEWHEEL: {
+            enum { CONTROL_IS_DOWN = 0x0008 };
             i16 delta = (i16)WIN32__HIWORD(w);
-            frame->scroll += (f32)delta / 120.f;
+            f32 steps = (f32)delta / 120.f;
+            if (w & CONTROL_IS_DOWN) frame->zoom_doublings += steps * APP_ZOOM_DOUBLINGS_PER_WHEEL_STEP;
+            else frame->scroll += steps;
         } break;
         case WM_RBUTTONDOWN: {
             App_Mouse_Button button = App_Mouse_Button_RIGHT;

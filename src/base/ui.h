@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-28
+// https://github.com/felix-u 2026-12-30
 // Public domain. NO WARRANTY - use at your own risk.
 
 #if !defined(UI_H)
@@ -14,6 +14,12 @@
     #define UI_MAX_HASH_STRING_SIZE 32
 #endif
 
+#if !defined(UI_MAX_BOXES_TO_REVEAL)
+    #define UI_MAX_BOXES_TO_REVEAL 16
+#endif
+#if !defined(UI_MAX_COMPACTNESS_GROUPS)
+    #define UI_MAX_COMPACTNESS_GROUPS 16
+#endif
 #if !defined(UI_MAX_SIZE_GROUPS)
     #define UI_MAX_SIZE_GROUPS 16
 #endif
@@ -33,6 +39,8 @@
 #if !defined(UI_TEXT_ELLIPSIS)
     #define UI_TEXT_ELLIPSIS "..."
 #endif
+
+#define UI_NEVER 3.4e38f
 
 #define UI__GLUE_(a, b) a##b
 #define UI__GLUE(a, b) UI__GLUE_(a, b)
@@ -84,6 +92,10 @@ enum {
     ui_Flag_FOCUSED                        = 1 << 25,
     ui_Flag_HELD_OVER                      = 1 << 26,
     ui_Flag_DOUBLE_CLICKED                 = 1 << 27,
+
+    ui_Flag_KEEP_INSIDE_ROOT_X_WHEN_FLOATING = 1 << 28,
+    ui_Flag_KEEPS_TAB_INSIDE               = 1 << 29,
+    ui_Flag_KEEPS_FINGER                   = 1 << 30,
 };
 
 enum {
@@ -109,6 +121,7 @@ enum {
     ui_Size_Kind_GROW,
     ui_Size_Kind_GROW_FROM_MINIMUM,
     ui_Size_Kind_PERCENT,
+    ui_Size_Kind_SHRINK,
 
     ui_Size_Kind_COUNT,
 };
@@ -188,6 +201,20 @@ struct ui_Box {
     float offset_from_layout[ui_Axis_COUNT];
     unsigned long long user_data;
     unsigned size_group[ui_Axis_COUNT];
+    float shown_from;
+    float shown_until;
+    float stacks_from;
+    _Bool size_starts_along_parent;
+    _Bool stretches_children_when_stacked;
+    float fills_from;
+    float baseline_from_top;
+    unsigned compactness_group;
+    unsigned shared_hash;
+    _Bool children_are_disabled;
+    _Bool finger_slides_inside;
+    _Bool compactness_is_forced;
+    _Bool layout_is_part_of_content;
+    _Bool takes_long_press;
 
     ui_Box *parent;
     ui_Box *previous_sibling;
@@ -198,10 +225,18 @@ struct ui_Box {
     char hash_string[UI_MAX_HASH_STRING_SIZE];
     unsigned key_hash;
     float scroll_offset[ui_Axis_COUNT];
+    float scroll_pull[ui_Axis_COUNT];
+    float reveal_margin[ui_Axis_COUNT];
+    double scrolled_at_seconds;
     float seconds_hovered;
+    float compactness;
     float min_size[ui_Axis_COUNT];
+    float content_min_size[ui_Axis_COUNT];
+    _Bool min_size_is_from_children[ui_Axis_COUNT];
     float content_size[ui_Axis_COUNT];
     ui_Text_Measurement text_measurement;
+    float text_width;
+    float text_width_min;
     float text_wrap_width;
     int text_cut_length; // -1 when the whole text fits
     float text_position[ui_Axis_COUNT];
@@ -299,6 +334,8 @@ struct ui_State {
     int keyed_boxes_pushed_this_frame;
     int per_frame_unkeyed_boxes_index;
     ui_Box boxes[UI_MAX_BOX_SLOTS];
+    unsigned short keyed_box_indices_used_then_free[UI_MAX_KEYED_BOXES];
+    unsigned short keyed_box_index_from_hash_slot[UI_MAX_KEYED_BOXES];
 
     ui_Box *root;
     ui_Box *current_parent;
@@ -331,11 +368,28 @@ struct ui_State {
     ui_Box *top_box_under_mouse;
     unsigned long long layout_hash;
     _Bool reveals_focused_box;
+    ui_Box *boxes_to_reveal[UI_MAX_BOXES_TO_REVEAL];
+    int box_to_reveal_count;
     int tab_start_draw_index;
+    float room_around_root[ui_Side_COUNT];
     _Bool new_boxes_are_disabled;
     _Bool uses_size_groups;
     float size_group_sizes[UI_MAX_SIZE_GROUPS];
     float mouse_position_at_press[ui_Axis_COUNT];
+    ui_Box *long_press_box_under_finger;
+    ui_Box *long_pressed_box;
+    ui_Box *long_held_box;
+    ui_Box *long_released_box;
+    double finger_landed_seconds;
+    ui_Box *finger_scroll_box;
+    _Bool finger_press_waits;
+    _Bool finger_scrolls;
+    _Bool finger_scrolled_since_landing;
+    _Bool finger_landed_on_clickable_box;
+    _Bool finger_scroll_glides;
+    float finger_position[ui_Axis_COUNT];
+    float finger_scroll_velocity[ui_Axis_COUNT];
+    _Bool finger_scroll_springs_back;
     int draw_order_count;
     ui_Box *draw_order[UI_MAX_BOX_SLOTS];
 
@@ -366,12 +420,15 @@ UI_FUNCTION ui_Capacity ui_capacity_left(ui_State *ui);
 UI_FUNCTION ui_Capacity ui_capacity_used(ui_State *ui);
 UI_FUNCTION void     ui_create(ui_State *ui);
 UI_FUNCTION void     ui_end(ui_State *ui);
+UI_FUNCTION _Bool    ui_is_shown(const ui_Box *box);
 UI_FUNCTION const float *ui_mouse_position(ui_State *ui);
+UI_FUNCTION void     ui_move_to_end(ui_Box *box);
 UI_FUNCTION ui_Box  *ui_push(ui_State *ui, ui_Flags flags, const char *format, ...);
 UI_FUNCTION ui_Box  *ui_push_styled(ui_State *ui, ui_Flags flags, const ui_Style *, const char *format, ...);
 UI_FUNCTION ui_Box  *ui_pushv(ui_State *ui, ui_Flags flags, ui_Box *box_last_frame, const char *format, ui_va_list arguments);
 UI_FUNCTION void     ui_request_frame(ui_State *ui, double seconds_from_now);
 UI_FUNCTION ui_Rectangle ui_rest_rectangle_after_drawing(ui_State *ui);
+UI_FUNCTION void     ui_reveal(ui_State *ui, ui_Box *box);
 UI_FUNCTION int      ui_set_disabled(ui_State *ui, int disabled);
 UI_FUNCTION ui_Box  *ui_set_parent(ui_State *ui, ui_Box *parent);
 UI_FUNCTION void     ui_show_press(ui_State *ui, ui_Box *box);
@@ -399,6 +456,10 @@ UI_FUNCTION ui_Box  *ui_spacer(ui_State *ui);
 #if !defined(UI_ASSERT)
     #include <assert.h>
     #define UI_ASSERT assert
+#endif
+
+#if !defined(UI_ASSERT_WITH_MESSAGE)
+    #define UI_ASSERT_WITH_MESSAGE(expression, ...) UI_ASSERT(expression)
 #endif
 
 #if !defined(UI_MEASURE_TEXT)
@@ -433,7 +494,47 @@ UI_FUNCTION void ui_create(ui_State *ui) {
 
 #define UI__MAX(a, b) ((a) > (b) ? (a) : (b))
 #define UI__MIN(a, b) ((a) < (b) ? (a) : (b))
-#define UI__NO_LIMIT 3.4e38f
+#define UI__NO_LIMIT UI_NEVER
+
+UI_FUNCTION _Bool ui_is_shown(const ui_Box *box) {
+    float compactness = box->parent != 0 ? box->parent->compactness : 0;
+    _Bool has_end = box->shown_until > 0;
+    _Bool has_ended = has_end && compactness >= box->shown_until;
+    return compactness >= box->shown_from && !has_ended;
+}
+
+static ui_Axis ui__child_axis(const ui_Box *box) {
+    _Bool is_column = !!(box->flags & ui_Flag_CHILD_AXIS_Y);
+    _Bool stacks = box->stacks_from > 0 && box->compactness >= box->stacks_from;
+    return is_column || stacks ? ui_Y : ui_X;
+}
+
+static ui_Size ui__size(const ui_Box *box, ui_Axis axis) {
+    ui_Axis axis_of_size = axis;
+    _Bool axes_are_swapped = box->size_starts_along_parent && box->parent != 0 && ui__child_axis(box->parent) == ui_Y;
+    if (axes_are_swapped) axis_of_size = axis == ui_X ? ui_Y : ui_X;
+    ui_Size size = box->size[axis_of_size];
+    _Bool may_fill = box->fills_from > 0 && box->parent != 0;
+    _Bool fills = may_fill && box->parent->compactness >= box->fills_from && ui__child_axis(box->parent) == axis;
+    _Bool may_be_stretched = axis == ui_X && box->parent != 0 && box->parent->stretches_children_when_stacked;
+    _Bool is_stretched = may_be_stretched && box->parent->stacks_from > 0 && box->parent->compactness >= box->parent->stacks_from;
+    if (fills || is_stretched) size = (ui_Size){ .kind = ui_Size_Kind_GROW_FROM_MINIMUM };
+    return size;
+}
+
+static ui_Box *ui__first_shown(ui_Box *box) {
+    int box_number = 0;
+    while (box != 0 && !ui_is_shown(box) && box_number < UI_MAX_BOX_SLOTS) {
+        box_number += 1;
+        box = box->next_sibling;
+    }
+    UI_ASSERT(box_number < UI_MAX_BOX_SLOTS);
+    return box;
+}
+
+static _Bool ui__takes_space(const ui_Box *box) {
+    return !(box->flags & ui_Flag_FLOATING) && ui_is_shown(box);
+}
 
 static float ui__size_clamped(ui_Size size, float value) {
     float clamped = UI__MAX(value, size.min);
@@ -448,7 +549,7 @@ static float ui__children_total_size(ui_Box *box, ui_Axis axis) {
     int child_number = 0;
     for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
         child_number += 1;
-        if (!(child->flags & ui_Flag_FLOATING)) {
+        if (ui__takes_space(child)) {
             total_size += child->rectangle.size[axis];
             child_count += 1;
         }
@@ -463,7 +564,7 @@ static float ui__children_largest_size(ui_Box *box, ui_Axis axis) {
     int child_number = 0;
     for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
         child_number += 1;
-        if (!(child->flags & ui_Flag_FLOATING)) largest_size = UI__MAX(largest_size, child->rectangle.size[axis]);
+        if (ui__takes_space(child)) largest_size = UI__MAX(largest_size, child->rectangle.size[axis]);
     }
     UI_ASSERT(child_number < UI_MAX_BOX_SLOTS);
     return largest_size;
@@ -491,25 +592,33 @@ static float ui__text_offset(ui_Box *box, ui_Axis axis) {
     return box->style.padding[ui_side_start(axis)] + free_space * ui__alignment_fractions[box->style.child_alignment[axis]];
 }
 
+static _Bool ui__has_text(ui_Box *box) {
+    _Bool text_is_empty = box->display_string == 0 || box->display_string[0] == 0;
+    _Bool children_replace_text = text_is_empty && box->first_child != 0;
+    return (box->flags & ui_Flag_DRAW_TEXT) && !children_replace_text;
+}
+
 static float ui__baseline_from_top(ui_Box *box) {
     float baseline = 0;
     _Bool descending = 1;
     for (int depth = 0; descending && depth < UI_MAX_BOX_SLOTS; depth += 1) {
         ui_Box *first_child = box->first_child;
         int child_number = 0;
-        while (first_child != 0 && (first_child->flags & ui_Flag_FLOATING) && child_number < UI_MAX_BOX_SLOTS) {
+        while (first_child != 0 && !ui__takes_space(first_child) && child_number < UI_MAX_BOX_SLOTS) {
             child_number += 1;
             first_child = first_child->next_sibling;
         }
         UI_ASSERT(child_number < UI_MAX_BOX_SLOTS);
 
-        _Bool has_text = !!(box->flags & ui_Flag_DRAW_TEXT);
-        descending = !has_text && first_child != 0;
-        if (has_text) baseline += ui__text_offset(box, ui_Y) + box->text_measurement.ascent;
+        _Bool has_text = ui__has_text(box);
+        _Bool is_given = box->baseline_from_top > 0;
+        descending = !is_given && !has_text && first_child != 0;
+        if (is_given) baseline += box->baseline_from_top;
+        else if (has_text) baseline += ui__text_offset(box, ui_Y) + box->text_measurement.ascent;
         else if (!descending) baseline += box->rectangle.size[ui_Y];
         else {
             float inner_height = box->rectangle.size[ui_Y] - ui__padding_on_both_sides(box->style, ui_Y);
-            _Bool children_stack_down = (ui_Axis)(box->flags & ui_Flag_CHILD_AXIS_Y) == ui_Y;
+            _Bool children_stack_down = ui__child_axis(box) == ui_Y;
             float space_around_children = inner_height - (children_stack_down ? ui__children_total_size(box, ui_Y) : first_child->rectangle.size[ui_Y]);
             baseline += box->style.padding[ui_Side_TOP] + UI__MAX(space_around_children, 0) * ui__alignment_fractions[box->style.child_alignment[ui_Y]];
             box = first_child;
@@ -524,7 +633,7 @@ static float ui__children_largest_baseline(ui_Box *box) {
     int child_number = 0;
     for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
         child_number += 1;
-        if (!(child->flags & ui_Flag_FLOATING)) {
+        if (ui__takes_space(child)) {
             float baseline = ui__baseline_from_top(child);
             largest_baseline = UI__MAX(largest_baseline, baseline);
         }
@@ -536,10 +645,12 @@ static float ui__children_largest_baseline(ui_Box *box) {
 // NOTE(felix): Axis sizes depend only on sizes on that axis, except that wrapped text needs final width to measure height. So ui_end fits and distributes X before Y.
 static void ui__layout_fit(ui_State *ui, ui_Axis axis) {
     ui_Box *box = ui->root;
+    ui_Box *box_first_child = ui__first_shown(box->first_child);
     int descendant_number = 0;
-    while (box->first_child != 0 && descendant_number < UI_MAX_BOX_SLOTS) {
+    while (box_first_child != 0 && descendant_number < UI_MAX_BOX_SLOTS) {
         descendant_number += 1;
-        box = box->first_child;
+        box = box_first_child;
+        box_first_child = ui__first_shown(box->first_child);
     }
     UI_ASSERT(descendant_number < UI_MAX_BOX_SLOTS);
 
@@ -548,20 +659,26 @@ static void ui__layout_fit(ui_State *ui, ui_Axis axis) {
         box_number += 1;
         float content_size = 0;
         float content_min_size = 0;
-        _Bool has_text = !!(box->flags & ui_Flag_DRAW_TEXT);
+        _Bool ignores_children = 0;
+        _Bool has_text = ui__has_text(box);
         _Bool wraps_text = has_text && (box->flags & ui_Flag_WRAP_TEXT);
         if (has_text && axis == ui_X) {
-            ui_Text_Measurement unwrapped = UI_MEASURE_TEXT(ui, box->display_string, box->style, 0);
-            content_size = unwrapped.size[ui_X];
-            content_min_size = unwrapped.size[ui_X];
-            if (wraps_text) {
-                ui_Text_Measurement one_word_per_line = UI_MEASURE_TEXT(ui, box->display_string, box->style, 1.f);
-                content_min_size = one_word_per_line.size[ui_X];
+            _Bool is_measured = box->text_width >= 0;
+            if (!is_measured) {
+                ui_Text_Measurement unwrapped = UI_MEASURE_TEXT(ui, box->display_string, box->style, 0);
+                box->text_width = unwrapped.size[ui_X];
+                box->text_width_min = unwrapped.size[ui_X];
+                if (wraps_text) {
+                    ui_Text_Measurement one_word_per_line = UI_MEASURE_TEXT(ui, box->display_string, box->style, 1.f);
+                    box->text_width_min = one_word_per_line.size[ui_X];
+                }
+                if (box->flags & ui_Flag_TRUNCATE_TEXT) {
+                    ui_Text_Measurement dots = UI_MEASURE_TEXT(ui, UI_TEXT_ELLIPSIS, box->style, 0);
+                    box->text_width_min = dots.size[ui_X];
+                }
             }
-            if (box->flags & ui_Flag_TRUNCATE_TEXT) {
-                ui_Text_Measurement dots = UI_MEASURE_TEXT(ui, UI_TEXT_ELLIPSIS, box->style, 0);
-                content_min_size = dots.size[ui_X];
-            }
+            content_size = box->text_width;
+            content_min_size = box->text_width_min;
         } else if (has_text) {
             float inner_width = box->rectangle.size[ui_X] - ui__padding_on_both_sides(box->style, ui_X);
             box->text_wrap_width = wraps_text ? UI__MAX(inner_width, 1.f) : 0;
@@ -595,14 +712,14 @@ static void ui__layout_fit(ui_State *ui, ui_Axis axis) {
             content_size = box->text_measurement.size[ui_Y];
             content_min_size = box->text_measurement.size[ui_Y];
         } else {
-            _Bool along_child_axis = (ui_Axis)(box->flags & ui_Flag_CHILD_AXIS_Y) == axis;
+            _Bool along_child_axis = ui__child_axis(box) == axis;
             content_size = along_child_axis ? ui__children_total_size(box, axis) : ui__children_largest_size(box, axis);
 
             int child_count = 0;
             int child_number = 0;
             for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
                 child_number += 1;
-                if (!(child->flags & ui_Flag_FLOATING)) {
+                if (ui__takes_space(child)) {
                     if (along_child_axis) content_min_size += child->min_size[axis];
                     else content_min_size = UI__MAX(content_min_size, child->min_size[axis]);
                     child_count += 1;
@@ -617,25 +734,32 @@ static void ui__layout_fit(ui_State *ui, ui_Axis axis) {
                 int baseline_child_number = 0;
                 for (ui_Box *child = box->first_child; child != 0 && baseline_child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
                     baseline_child_number += 1;
-                    if (!(child->flags & ui_Flag_FLOATING)) {
+                    if (ui__takes_space(child)) {
                         float size_below_baseline = child->rectangle.size[ui_Y] - ui__baseline_from_top(child);
                         largest_size_below_baseline = UI__MAX(largest_size_below_baseline, size_below_baseline);
                     }
                 }
                 UI_ASSERT(baseline_child_number < UI_MAX_BOX_SLOTS);
-                content_size = ui__children_largest_baseline(box) + largest_size_below_baseline;
+                float largest_baseline = ui__children_largest_baseline(box);
+                box->baseline_from_top = box->style.padding[ui_Side_TOP] + largest_baseline;
+                content_size = largest_baseline + largest_size_below_baseline;
                 content_min_size = UI__MAX(content_min_size, content_size);
             }
 
-            _Bool ignores_children = ui__scrolls_on_axis(box, axis) || !!(box->flags & ui_Flag_MIN_SIZE_IGNORES_CHILDREN);
+            ignores_children = ui__scrolls_on_axis(box, axis) || !!(box->flags & ui_Flag_MIN_SIZE_IGNORES_CHILDREN);
+            box->content_min_size[axis] = content_min_size;
             if (ignores_children) content_min_size = 0;
         }
 
         float padding = ui__padding_on_both_sides(box->style, axis);
         float fitted_size = content_size + padding;
-        ui_Size size = box->size[axis];
+        ui_Size size = ui__size(box, axis);
         float min_size = ui__size_clamped(size, content_min_size + padding);
         if (size.kind == ui_Size_Kind_FIXED) fitted_size = min_size = size.value;
+        if (size.kind == ui_Size_Kind_SHRINK) {
+            fitted_size = size.value;
+            min_size = size.min;
+        }
         if (size.kind == ui_Size_Kind_PERCENT) fitted_size = 0;
         box->rectangle.size[axis] = ui__size_clamped(size, fitted_size);
         box->min_size[axis] = min_size;
@@ -650,13 +774,20 @@ static void ui__layout_fit(ui_State *ui, ui_Axis axis) {
             ui->uses_size_groups = 1;
         }
 
+        float min_size_over_children = box->min_size[axis] - (content_min_size + padding);
+        _Bool min_size_matches_children = -0.01f < min_size_over_children && min_size_over_children < 0.01f;
+        _Bool depends_on_children = !has_text && !ignores_children && size.kind != ui_Size_Kind_FIXED && size.kind != ui_Size_Kind_SHRINK;
+        box->min_size_is_from_children[axis] = depends_on_children && min_size_matches_children;
+
         ui_Box *next = 0;
         if (box != ui->root) {
-            next = box->next_sibling;
+            next = ui__first_shown(box->next_sibling);
+            ui_Box *next_first_child = next != 0 ? ui__first_shown(next->first_child) : 0;
             int next_descendant_number = 0;
-            while (next != 0 && next->first_child != 0 && next_descendant_number < UI_MAX_BOX_SLOTS) {
+            while (next_first_child != 0 && next_descendant_number < UI_MAX_BOX_SLOTS) {
                 next_descendant_number += 1;
-                next = next->first_child;
+                next = next_first_child;
+                next_first_child = ui__first_shown(next->first_child);
             }
             UI_ASSERT(next_descendant_number < UI_MAX_BOX_SLOTS);
             if (next == 0) next = box->parent;
@@ -669,12 +800,12 @@ static void ui__layout_fit(ui_State *ui, ui_Axis axis) {
 static float ui__room_to_change_size(ui_Box *child, ui_Axis axis, float direction) {
     float current_size = child->rectangle.size[axis];
     float room = 0;
-    ui_Size size = child->size[axis];
+    ui_Size size = ui__size(child, axis);
     _Bool grows = size.kind == ui_Size_Kind_GROW || size.kind == ui_Size_Kind_GROW_FROM_MINIMUM;
     if (direction > 0 && grows) room = size.max > 0 ? size.max - current_size : UI__NO_LIMIT;
-    _Bool can_shrink = size.kind == ui_Size_Kind_FIT || grows;
+    _Bool can_shrink = size.kind == ui_Size_Kind_FIT || size.kind == ui_Size_Kind_SHRINK || grows;
     if (direction < 0 && can_shrink) room = current_size - child->min_size[axis];
-    if (child->flags & ui_Flag_FLOATING) room = 0;
+    if (!ui__takes_space(child)) room = 0;
     return UI__MAX(room, 0);
 }
 
@@ -711,16 +842,54 @@ static ui_Rectangle ui__inside_border(ui_Box *box) {
     return inside;
 }
 
+static void ui__clip_from_parent(ui_State *ui, ui_Box *child) {
+    ui_Box *box = child->parent;
+    ui_Rectangle inside_border = ui__inside_border(box);
+    ui_Rectangle clip_for_children = box->clip_rectangle;
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+        ui_Rectangle scroll_clip = clip_for_children;
+        if (ui__scrolls_on_axis(box, axis)) {
+            scroll_clip.position[axis] = inside_border.position[axis];
+            scroll_clip.size[axis] = inside_border.size[axis];
+        }
+        clip_for_children = ui__rectangle_intersection(clip_for_children, scroll_clip);
+    }
+
+    _Bool clips_only_to_root = (child->flags & ui_Flag_FLOATING) && !(child->flags & ui_Flag_CLIP_TO_PARENT);
+    child->clip_rectangle = clips_only_to_root ? ui->root->clip_rectangle : clip_for_children;
+    child->rounded_clip_rectangle = box->rounded_clip_rectangle;
+    child->rounded_clip_radius = clips_only_to_root ? 0 : box->rounded_clip_radius;
+    child->rounded_clip_square_corners = clips_only_to_root ? 0 : box->rounded_clip_square_corners;
+    if (child->flags & ui_Flag_CLIP_TO_PARENT) {
+        ui_Box *visible_ancestor = box;
+        int ancestor_number = 0;
+        while (visible_ancestor->parent != 0 && !(visible_ancestor->flags & (UI_FLAG_ANY_VISIBLE | ui_Flag_FLOATING)) && ancestor_number < UI_MAX_BOX_SLOTS) {
+            ancestor_number += 1;
+            visible_ancestor = visible_ancestor->parent;
+        }
+        UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
+        ui_Rectangle inside_visible_ancestor = ui__inside_border(visible_ancestor);
+        child->clip_rectangle = ui__rectangle_intersection(child->clip_rectangle, inside_visible_ancestor);
+
+        float drawn_border_width = (visible_ancestor->flags & ui_Flag_DRAW_BORDER) ? visible_ancestor->style.border_width : 0;
+        float inner_radius = visible_ancestor->style.border_radius - drawn_border_width;
+        if (inner_radius > 0) {
+            child->rounded_clip_rectangle = inside_visible_ancestor;
+            child->rounded_clip_radius = inner_radius;
+            child->rounded_clip_square_corners = visible_ancestor->style.square_corners;
+        }
+    }
+}
+
 static void ui__layout_position(ui_State *ui) {
     int box_number = 0;
-    for (ui_Box *box = ui->root; box != 0 && box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, 1)) {
+    for (ui_Box *box = ui->root; box != 0 && box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, ui_is_shown(box))) {
         box_number += 1;
         float inner_position[ui_Axis_COUNT] = {0};
         float inner_size[ui_Axis_COUNT] = {0};
         float alignment_fraction[ui_Axis_COUNT] = {0};
-        ui_Axis child_axis = (ui_Axis)(box->flags & ui_Flag_CHILD_AXIS_Y);
-        ui_Rectangle inside_border = ui__inside_border(box);
-        ui_Rectangle scroll_clip = box->clip_rectangle;
+        ui_Axis child_axis = ui__child_axis(box);
+        float drawn_scroll_offset[ui_Axis_COUNT] = {0};
         for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
             inner_position[axis] = box->rectangle.position[axis] + box->style.padding[ui_side_start(axis)];
             inner_size[axis] = box->rectangle.size[axis] - ui__padding_on_both_sides(box->style, axis);
@@ -732,13 +901,12 @@ static void ui__layout_position(ui_State *ui) {
             box->content_size[axis] = content_size;
             float max_scroll_offset = scrolls ? UI__MAX(content_size - inner_size[axis], 0) : 0;
             box->scroll_offset[axis] = UI__MIN(UI__MAX(box->scroll_offset[axis], 0), max_scroll_offset);
-            if (scrolls) {
-                scroll_clip.position[axis] = inside_border.position[axis];
-                scroll_clip.size[axis] = inside_border.size[axis];
-            }
+            float pull = box->scroll_pull[axis];
+            float pull_absolute = UI__MAX(pull, -pull);
+            static const float moved_per_pull = 0.55f;
+            float resistance = 1.f + moved_per_pull * pull_absolute / UI__MAX(inner_size[axis], 1.f);
+            drawn_scroll_offset[axis] = box->scroll_offset[axis] + moved_per_pull * pull / resistance;
         }
-
-        ui_Rectangle clip_for_children = ui__rectangle_intersection(box->clip_rectangle, scroll_clip);
 
         ui_Axis cross_axis = child_axis == ui_X ? ui_Y : ui_X;
         _Bool aligns_baselines = cross_axis == ui_Y && box->style.child_alignment[ui_Y] == ui_Align_BASELINE;
@@ -746,7 +914,7 @@ static void ui__layout_position(ui_State *ui) {
 
         float free_space = inner_size[child_axis] - ui__children_total_size(box, child_axis);
         if (ui__scrolls_on_axis(box, child_axis)) free_space = UI__MAX(free_space, 0);
-        float cursor = inner_position[child_axis] + free_space * alignment_fraction[child_axis] - box->scroll_offset[child_axis];
+        float cursor = inner_position[child_axis] + free_space * alignment_fraction[child_axis] - drawn_scroll_offset[child_axis];
         int child_number = 0;
         for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
             child_number += 1;
@@ -756,7 +924,8 @@ static void ui__layout_position(ui_State *ui) {
                 ui_Rectangle root = ui->root->rectangle;
                 for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
                     float position = box->rectangle.position[axis] + child->float_offset_from_parent_top_left[axis];
-                    if (child->flags & ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING) {
+                    _Bool is_kept_inside_x = axis == ui_X && (child->flags & ui_Flag_KEEP_INSIDE_ROOT_X_WHEN_FLOATING);
+                    if (is_kept_inside_x || (child->flags & ui_Flag_KEEP_INSIDE_ROOT_WHEN_FLOATING)) {
                         float largest_position_inside_root = root.position[axis] + root.size[axis] - child->rectangle.size[axis];
                         position = UI__MAX(UI__MIN(position, largest_position_inside_root), root.position[axis]);
                     }
@@ -764,40 +933,17 @@ static void ui__layout_position(ui_State *ui) {
                 }
             } else {
                 child->rectangle.position[child_axis] = cursor;
-                cursor += child->rectangle.size[child_axis] + box->style.child_gap;
+                if (ui_is_shown(child)) cursor += child->rectangle.size[child_axis] + box->style.child_gap;
 
                 float cross_free_space = inner_size[cross_axis] - child->rectangle.size[cross_axis];
                 if (ui__scrolls_on_axis(box, cross_axis)) cross_free_space = UI__MAX(cross_free_space, 0);
                 float cross_offset = cross_free_space * alignment_fraction[cross_axis];
                 if (aligns_baselines) cross_offset = largest_baseline - ui__baseline_from_top(child);
-                child->rectangle.position[cross_axis] = inner_position[cross_axis] + cross_offset - box->scroll_offset[cross_axis];
+                child->rectangle.position[cross_axis] = inner_position[cross_axis] + cross_offset - drawn_scroll_offset[cross_axis];
                 for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) child->rectangle.position[axis] += child->offset_from_layout[axis];
             }
 
-            _Bool clips_only_to_root = (child->flags & ui_Flag_FLOATING) && !(child->flags & ui_Flag_CLIP_TO_PARENT);
-            child->clip_rectangle = clips_only_to_root ? ui->root->clip_rectangle : clip_for_children;
-            child->rounded_clip_rectangle = box->rounded_clip_rectangle;
-            child->rounded_clip_radius = clips_only_to_root ? 0 : box->rounded_clip_radius;
-            child->rounded_clip_square_corners = clips_only_to_root ? 0 : box->rounded_clip_square_corners;
-            if (child->flags & ui_Flag_CLIP_TO_PARENT) {
-                ui_Box *visible_ancestor = box;
-                int ancestor_number = 0;
-                while (visible_ancestor->parent != 0 && !(visible_ancestor->flags & (UI_FLAG_ANY_VISIBLE | ui_Flag_FLOATING)) && ancestor_number < UI_MAX_BOX_SLOTS) {
-                    ancestor_number += 1;
-                    visible_ancestor = visible_ancestor->parent;
-                }
-                UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
-                ui_Rectangle inside_visible_ancestor = ui__inside_border(visible_ancestor);
-                child->clip_rectangle = ui__rectangle_intersection(child->clip_rectangle, inside_visible_ancestor);
-
-                float drawn_border_width = (visible_ancestor->flags & ui_Flag_DRAW_BORDER) ? visible_ancestor->style.border_width : 0;
-                float inner_radius = visible_ancestor->style.border_radius - drawn_border_width;
-                if (inner_radius > 0) {
-                    child->rounded_clip_rectangle = inside_visible_ancestor;
-                    child->rounded_clip_radius = inner_radius;
-                    child->rounded_clip_square_corners = visible_ancestor->style.square_corners;
-                }
-            }
+            ui__clip_from_parent(ui, child);
         }
         UI_ASSERT(child_number < UI_MAX_BOX_SLOTS);
     }
@@ -809,7 +955,8 @@ static void ui__append_to_draw_order(ui_State *ui, ui_Box *root) {
     int box_number = 0;
     while (box != 0 && box_number < UI_MAX_BOX_SLOTS) {
         box_number += 1;
-        _Bool is_skipped = box != root && (box->flags & ui_Flag_FLOATING);
+        _Bool is_other_layer = box != root && (box->flags & ui_Flag_FLOATING);
+        _Bool is_skipped = is_other_layer || !ui_is_shown(box);
         if (!is_skipped) {
             UI_ASSERT(ui->draw_order_count < UI_MAX_BOX_SLOTS);
             ui->draw_order[ui->draw_order_count] = box;
@@ -825,10 +972,11 @@ static void ui__append_floating_to_draw_order(ui_State *ui, ui_Box *root) {
     int box_number = 0;
     while (box != 0 && box_number < UI_MAX_BOX_SLOTS) {
         box_number += 1;
+        _Bool is_shown = ui_is_shown(box);
         _Bool is_floating = !!(box->flags & ui_Flag_FLOATING);
         _Bool is_root_overlay = box->parent == ui->root && is_floating;
-        if (is_floating && !is_root_overlay) ui__append_to_draw_order(ui, box);
-        box = ui__box_next(box, root, !is_root_overlay);
+        if (is_floating && is_shown && !is_root_overlay) ui__append_to_draw_order(ui, box);
+        box = ui__box_next(box, root, is_shown && !is_root_overlay);
     }
     UI_ASSERT(box_number < UI_MAX_BOX_SLOTS);
 }
@@ -868,6 +1016,63 @@ static int ui__top_box_draw_index(ui_State *ui) {
     return top_box_draw_index;
 }
 
+static ui_Box *ui__layer(ui_Box *box) {
+    int ancestor_number = 0;
+    while (box->parent != 0 && !(box->flags & ui_Flag_FLOATING) && ancestor_number < UI_MAX_BOX_SLOTS) {
+        ancestor_number += 1;
+        box = box->parent;
+    }
+    UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
+    return box;
+}
+
+enum { UI_FINGER_MOVES_AFTER = 10 };
+static const double ui__press_shown_seconds_min = 0.1;
+
+static float ui__scroll_offset_max(ui_Box *box, ui_Axis axis) {
+    _Bool can_scroll = ui__scrolls_on_axis(box, axis) && box->hash_string[0] != 0;
+    float inner_size = box->rectangle.size[axis] - ui__padding_on_both_sides(box->style, axis);
+    float offset_max = can_scroll ? UI__MAX(box->content_size[axis] - inner_size, 0) : 0;
+    if (can_scroll && box->layout_is_part_of_content) offset_max = UI__NO_LIMIT;
+    return offset_max;
+}
+
+static ui_Box *ui__scroll_box_with_room(ui_Box *box, ui_Axis axis) {
+    ui_Box *found = 0;
+    int ancestor_number = 0;
+    for (ui_Box *ancestor = box; ancestor != 0 && found == 0 && ancestor_number < UI_MAX_BOX_SLOTS; ancestor = ancestor->parent) {
+        ancestor_number += 1;
+        if (ui__scroll_offset_max(ancestor, axis) > 0.5f) found = ancestor;
+    }
+    UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
+    return found;
+}
+
+static int ui__keyed_box_hash_slot(ui_State *ui, unsigned hash, const char *hash_string) {
+    unsigned step = (hash >> (32 - UI_MAX_KEYED_BOXES_EXPONENT)) | 1;
+    unsigned mask = UI_MAX_KEYED_BOXES - 1;
+    unsigned slot = hash & mask;
+    _Bool found = 0;
+    for (int probe_count = 0; probe_count < UI_MAX_KEYED_BOXES && !found; probe_count += 1) {
+        slot = (slot + step) & mask;
+        unsigned short box_index = ui->keyed_box_index_from_hash_slot[slot];
+        found = box_index == 0;
+        const ui_Box *box = &ui->boxes[box_index];
+        if (!found && box->key_hash == hash) {
+            found = 1;
+            int i = 0;
+            int kept_length = (int)sizeof box->hash_string - 1;
+            while (found && i < kept_length && hash_string[i] != 0) {
+                found = box->hash_string[i] == hash_string[i];
+                i += 1;
+            }
+            if (found && i < kept_length) found = box->hash_string[i] == 0;
+        }
+    }
+    UI_ASSERT(found);
+    return (int)slot;
+}
+
 UI_FUNCTION void ui_begin(ui_State *ui) {
     ui->seconds += ui->seconds_since_last_frame;
     ui->frame_requested_seconds = 0;
@@ -892,6 +1097,56 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
     }
     UI_ASSERT(box_number < UI_MAX_BOX_SLOTS);
 
+    _Bool finger_missed = !ui->hover_is_supported && !click_is_taken && top_box_under_mouse != 0;
+    ui_Box *layer_under_finger = finger_missed ? ui__layer(top_box_under_mouse) : 0;
+    float nearest_distance_squared = UI__NO_LIMIT;
+    int box_near_finger_count = finger_missed ? ui->draw_order_count : 0;
+    for (int i = 0; i < box_near_finger_count; i += 1) {
+        ui_Box *box = ui->draw_order[i];
+        _Bool takes_click = (box->flags & (ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE)) && !(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+        ui_Rectangle hit_area = ui__rectangle_intersection(box->rectangle, box->clip_rectangle);
+        _Bool is_reached = takes_click && hit_area.size[ui_X] > 0 && hit_area.size[ui_Y] > 0;
+        float distance_squared = 0;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            float finger = ui->mouse_position_read_without_redraw_on_move[axis];
+            float start = hit_area.position[axis];
+            float end = start + hit_area.size[axis];
+            float distance = UI__MAX(UI__MAX(start - finger, finger - end), 0);
+            distance_squared += distance * distance;
+            enum { FINGER_TARGET_SIZE = 44 };
+            float reach = 0.5f * UI__MAX((float)FINGER_TARGET_SIZE - box->rectangle.size[axis], 0);
+            is_reached = is_reached && distance <= reach;
+        }
+        _Bool is_nearest = is_reached && distance_squared < nearest_distance_squared && ui__layer(box) == layer_under_finger;
+        if (is_nearest) {
+            nearest_distance_squared = distance_squared;
+            ui->box_under_mouse = box;
+        }
+    }
+
+    ui_Box *held_box_slide_area = ui->held_box != 0 ? ui->held_box->parent : 0;
+    int slide_ancestor_number = 0;
+    while (held_box_slide_area != 0 && !held_box_slide_area->finger_slides_inside && slide_ancestor_number < UI_MAX_BOX_SLOTS) {
+        slide_ancestor_number += 1;
+        held_box_slide_area = held_box_slide_area->parent;
+    }
+    UI_ASSERT(slide_ancestor_number < UI_MAX_BOX_SLOTS);
+    _Bool held_box_may_reach_finger = !ui->hover_is_supported && ui->held_box != 0 && held_box_slide_area == 0 && !(ui->held_box->flags & ui_Flag_KEEPS_FINGER);
+    if (held_box_may_reach_finger) {
+        _Bool finger_is_outside = 0;
+        _Bool finger_is_near = 1;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            float finger = ui->mouse_position_read_without_redraw_on_move[axis];
+            float start = ui->held_box->rectangle.position[axis];
+            float end = start + ui->held_box->rectangle.size[axis];
+            float distance = UI__MAX(start - finger, finger - end);
+            finger_is_outside = finger_is_outside || distance > 0;
+            enum { FINGER_LEAVES_AFTER = 70 };
+            finger_is_near = finger_is_near && distance <= (float)FINGER_LEAVES_AFTER;
+        }
+        if (finger_is_outside && finger_is_near) ui->box_under_mouse = ui->held_box;
+    }
+
     if (ui->box_resting_under_mouse != interactable_box_under_mouse) {
         if (ui->box_resting_under_mouse != 0) ui->box_resting_under_mouse->seconds_hovered = 0;
         if (interactable_box_under_mouse != 0) interactable_box_under_mouse->seconds_hovered = 0;
@@ -908,20 +1163,216 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
         if (ui->key_pressed[ui_Key_PAGE_UP]) *offset -= page;
         if (ui->key_pressed[ui_Key_HOME]) *offset = 0;
         if (ui->key_pressed[ui_Key_END]) *offset = UI__NO_LIMIT;
+        _Bool key_scrolls = ui->key_pressed[ui_Key_PAGE_DOWN] || ui->key_pressed[ui_Key_PAGE_UP] || ui->key_pressed[ui_Key_HOME] || ui->key_pressed[ui_Key_END];
+        if (key_scrolls) scroll_box_under_mouse->scrolled_at_seconds = ui->seconds;
     }
 
+    _Bool wheel_scrolls = 0;
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) wheel_scrolls = wheel_scrolls || ui->scroll_offset[axis] > 0 || ui->scroll_offset[axis] < 0;
     if (scroll_box_under_mouse != 0) {
         for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
             if (ui__scrolls_on_axis(scroll_box_under_mouse, axis)) scroll_box_under_mouse->scroll_offset[axis] += ui->scroll_offset[axis];
         }
+        _Bool scrolls_only_sideways = ui__scrolls_on_axis(scroll_box_under_mouse, ui_X) && !ui__scrolls_on_axis(scroll_box_under_mouse, ui_Y);
+        if (scrolls_only_sideways) scroll_box_under_mouse->scroll_offset[ui_X] += ui->scroll_offset[ui_Y];
+        if (wheel_scrolls) scroll_box_under_mouse->scrolled_at_seconds = ui->seconds;
     }
+
+    _Bool pointer_is_finger = !ui->hover_is_supported;
+    _Bool finger_lands = pointer_is_finger && ui->mouse_clicked[ui_Mouse_Button_LEFT];
+    if (finger_lands) {
+        ui_Box *box_with_room[ui_Axis_COUNT] = { ui__scroll_box_with_room(scroll_box_under_mouse, ui_X), ui__scroll_box_with_room(scroll_box_under_mouse, ui_Y) };
+        _Bool can_scroll = box_with_room[ui_X] != 0 || box_with_room[ui_Y] != 0;
+        _Bool box_keeps_finger = ui->box_under_mouse != 0 && (ui->box_under_mouse->flags & ui_Flag_KEEPS_FINGER);
+        ui->finger_press_waits = can_scroll && !box_keeps_finger;
+        _Bool lands_on_scroll_box = ui->finger_scroll_box == box_with_room[ui_X] || ui->finger_scroll_box == box_with_room[ui_Y];
+        _Bool lands_on_gliding_box = ui->finger_scroll_box != 0 && lands_on_scroll_box;
+        _Bool content_was_moving = ui->finger_scroll_glides || ui->finger_scroll_springs_back;
+        ui->finger_scrolls = ui->finger_press_waits && content_was_moving && lands_on_gliding_box;
+        ui->finger_scrolled_since_landing = ui->finger_scrolls;
+        ui->finger_scroll_springs_back = 0;
+        _Bool leaves_scroll_box = !ui->finger_scrolls && ui->finger_scroll_box != 0;
+        if (leaves_scroll_box) for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) ui->finger_scroll_box->scroll_pull[axis] = 0;
+        if (!ui->finger_scrolls) ui->finger_scroll_box = scroll_box_under_mouse;
+        ui->finger_landed_seconds = ui->seconds;
+        ui->long_press_box_under_finger = 0;
+        int ancestor_number = 0;
+        for (ui_Box *box = ui->finger_scrolls ? 0 : ui->box_under_mouse; box != 0 && ui->long_press_box_under_finger == 0 && ancestor_number < UI_MAX_BOX_SLOTS; box = box->parent) {
+            ancestor_number += 1;
+            if (box->takes_long_press) ui->long_press_box_under_finger = box;
+        }
+        UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            ui->finger_position[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
+            ui->mouse_position_at_press[axis] = ui->finger_position[axis];
+            ui->finger_scroll_velocity[axis] = 0;
+        }
+        _Bool finger_holds_box = ui->finger_press_waits && !ui->finger_scrolls && ui->box_under_mouse != 0;
+        ui->finger_landed_on_clickable_box = finger_holds_box && (ui->box_under_mouse->flags & (ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE));
+        if (ui->finger_landed_on_clickable_box) ui->held_box = ui->box_under_mouse;
+        if (ui->finger_press_waits) ui->mouse_clicked[ui_Mouse_Button_LEFT] = 0;
+    }
+    _Bool glide_is_interrupted = finger_lands || wheel_scrolls || ui->mouse_clicked[ui_Mouse_Button_LEFT] || ui->finger_scroll_box == 0;
+    if (glide_is_interrupted) ui->finger_scroll_glides = 0;
+    if (wheel_scrolls && ui->finger_scroll_box != 0) for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) ui->finger_scroll_box->scroll_pull[axis] = 0;
+
+    _Bool finger_starts_scrolling = 0;
+    _Bool finger_is_down = pointer_is_finger && ui->mouse_down[ui_Mouse_Button_LEFT];
+    if (finger_is_down) {
+        float distance[ui_Axis_COUNT] = {0};
+        float distance_absolute[ui_Axis_COUNT] = {0};
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            distance[axis] = ui->mouse_position_read_without_redraw_on_move[axis] - ui->mouse_position_at_press[axis];
+            distance_absolute[axis] = UI__MAX(distance[axis], -distance[axis]);
+        }
+        ui_Axis axis_moved_most = distance_absolute[ui_X] > distance_absolute[ui_Y] ? ui_X : ui_Y;
+        _Bool moved_far_enough = distance_absolute[axis_moved_most] > (float)UI_FINGER_MOVES_AFTER;
+        if (moved_far_enough) ui->long_press_box_under_finger = 0;
+        _Bool may_start_scrolling = moved_far_enough && ui->finger_press_waits && !ui->finger_scrolls;
+        ui_Box *box_to_scroll = may_start_scrolling ? ui__scroll_box_with_room(ui->finger_scroll_box, axis_moved_most) : 0;
+        finger_starts_scrolling = box_to_scroll != 0;
+        if (finger_starts_scrolling) {
+            ui->finger_scroll_box = box_to_scroll;
+            ui->finger_scrolls = 1;
+            ui->finger_scrolled_since_landing = 1;
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) ui->finger_position[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
+            float direction = distance[axis_moved_most] > 0 ? 1.f : -1.f;
+            ui->finger_position[axis_moved_most] = ui->mouse_position_at_press[axis_moved_most] + direction * (float)UI_FINGER_MOVES_AFTER;
+        }
+    }
+
+    ui->long_released_box = finger_is_down ? 0 : ui->long_held_box;
+    if (!finger_is_down) ui->long_held_box = 0;
+    _Bool long_press_is_cancelled = !finger_is_down || ui->key_pressed[ui_Key_ESCAPE];
+    if (long_press_is_cancelled) ui->long_press_box_under_finger = 0;
+    static const double seconds_until_long_press = 0.5;
+    double seconds_held = ui->seconds - ui->finger_landed_seconds;
+    _Bool long_press_starts = ui->long_press_box_under_finger != 0 && seconds_held >= seconds_until_long_press;
+    ui->long_pressed_box = long_press_starts ? ui->long_press_box_under_finger : 0;
+    if (long_press_starts) {
+        ui->long_held_box = ui->long_pressed_box;
+        ui->long_press_box_under_finger = 0;
+        ui->finger_press_waits = 0;
+    }
+    if (ui->long_press_box_under_finger != 0) ui_request_frame(ui, seconds_until_long_press - seconds_held);
+
+    _Bool finger_moved_content = 0;
+    if (ui->finger_scrolls && ui->finger_scroll_box != 0) {
+        ui_Box *box = ui->finger_scroll_box;
+        float seconds = ui->seconds_since_last_frame;
+        _Bool is_fast = 0;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            float finger = ui->mouse_position_read_without_redraw_on_move[axis];
+            float movement = ui__scroll_offset_max(box, axis) > 0.5f ? ui->finger_position[axis] - finger : 0;
+            ui->finger_position[axis] = finger;
+            float offset_unlimited = box->scroll_offset[axis] + box->scroll_pull[axis] + movement;
+            float offset_max = ui__scroll_offset_max(box, axis);
+            float offset = UI__MIN(UI__MAX(offset_unlimited, 0), offset_max);
+            if (box->layout_is_part_of_content) {
+                float pull = box->scroll_pull[axis];
+                float next_pull = pull + movement;
+                _Bool stays_past_end = pull * next_pull > 0;
+                offset = stays_past_end ? box->scroll_offset[axis] : offset_unlimited;
+            }
+            box->scroll_offset[axis] = offset;
+            box->scroll_pull[axis] = offset_unlimited - offset;
+            finger_moved_content = finger_moved_content || movement > 0 || movement < 0;
+            float *velocity = &ui->finger_scroll_velocity[axis];
+            if (finger_is_down && seconds > 0) {
+                static const float seconds_velocity_is_smoothed_over = 0.02f;
+                *velocity += (movement / seconds - *velocity) * seconds / (seconds + seconds_velocity_is_smoothed_over);
+            }
+            enum { GLIDE_SPEED_MIN = 50 };
+            is_fast = is_fast || UI__MAX(*velocity, -*velocity) > (float)GLIDE_SPEED_MIN;
+        }
+        box->scrolled_at_seconds = ui->seconds;
+        _Bool finger_rested = !finger_moved_content && seconds > 0.05f;
+        ui->finger_scroll_glides = !finger_is_down && is_fast && !finger_rested;
+        ui->finger_scroll_springs_back = !finger_is_down;
+    }
+
+    _Bool finger_was_down = ui->finger_press_waits || ui->finger_scrolls;
+    if (finger_was_down && !finger_is_down) {
+        _Bool held_box_is_gone = ui->held_box == 0 && ui->finger_landed_on_clickable_box;
+        _Bool lifts_from_held_box = ui->held_box == 0 || ui->held_box == ui->box_under_mouse;
+        _Bool is_tap = pointer_is_finger && ui->finger_press_waits && !ui->finger_scrolls;
+        is_tap = is_tap && lifts_from_held_box && !held_box_is_gone;
+        if (is_tap) ui->mouse_clicked[ui_Mouse_Button_LEFT] = 1;
+        ui->finger_press_waits = 0;
+        ui->finger_scrolls = 0;
+    }
+
+    _Bool glide_moves_content = ui->finger_scroll_glides && !finger_moved_content;
+    if (glide_moves_content) {
+        ui_Box *box = ui->finger_scroll_box;
+        static const float slowdown_per_second = 2.f;
+        float slowdown = slowdown_per_second * ui->seconds_since_last_frame;
+        float speed_kept = 1.f / (1.f + slowdown * (1.f + slowdown * (0.5f + slowdown / 6.f)));
+        _Bool is_moving = 0;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            float *velocity = &ui->finger_scroll_velocity[axis];
+            float offset = box->scroll_offset[axis] + *velocity * (1.f - speed_kept) / slowdown_per_second;
+            float offset_max = ui__scroll_offset_max(box, axis);
+            _Bool is_outside_layout = offset < 0 || offset > offset_max;
+            _Bool passes_end = is_outside_layout && !box->layout_is_part_of_content;
+            if (passes_end) offset = UI__MIN(UI__MAX(offset, 0), offset_max);
+            _Bool is_past_end = box->scroll_pull[axis] > 0 || box->scroll_pull[axis] < 0;
+            if (!is_past_end) box->scroll_offset[axis] = offset;
+            _Bool springs_back = passes_end || is_past_end;
+            if (!springs_back) *velocity *= speed_kept;
+            enum { GLIDE_STOPS_BELOW_SPEED = 20 };
+            is_moving = is_moving || UI__MAX(*velocity, -*velocity) > (float)GLIDE_STOPS_BELOW_SPEED;
+        }
+        box->scrolled_at_seconds = ui->seconds;
+        ui->finger_scroll_glides = is_moving;
+    }
+    ui->finger_scroll_springs_back = ui->finger_scroll_springs_back && ui->finger_scroll_box != 0;
+    _Bool content_springs_back = ui->finger_scroll_springs_back && ui->finger_scroll_box != 0 && !ui->finger_scrolls && !finger_is_down;
+    if (content_springs_back) {
+        ui_Box *box = ui->finger_scroll_box;
+        _Bool is_moving = 0;
+        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+            float offset_max = ui__scroll_offset_max(box, axis);
+            float *velocity = &ui->finger_scroll_velocity[axis];
+            _Bool pushes_past_start = box->scroll_offset[axis] <= 0 && *velocity < 0;
+            _Bool pushes_past_end = box->scroll_offset[axis] >= offset_max && *velocity > 0;
+            _Bool pushes = pushes_past_start || pushes_past_end;
+            _Bool pushes_past_layout = pushes && !box->layout_is_part_of_content;
+            float *pull = &box->scroll_pull[axis];
+            _Bool is_past_end = *pull > 0 || *pull < 0;
+            _Bool has_room = offset_max > 0.5f;
+            if (!has_room) *pull = *velocity = 0;
+            _Bool springs_back = is_past_end || pushes_past_layout;
+            if (springs_back && has_room) {
+                static const float stiffness_per_second = 14.f;
+                float time = stiffness_per_second * ui->seconds_since_last_frame;
+                float decay = 1.f / (1.f + time * (1.f + time * (0.5f + time / 6.f)));
+                float slope = *velocity + stiffness_per_second * *pull;
+                float next_pull = decay * (*pull + slope * ui->seconds_since_last_frame);
+                *velocity = decay * (*velocity - time * slope);
+                _Bool crosses_end = next_pull * *pull < 0;
+                float distance = UI__MAX(next_pull, -next_pull);
+                float speed = UI__MAX(*velocity, -*velocity);
+                static const float distance_seen = 0.25f;
+                _Bool is_settled = distance < distance_seen && speed < distance_seen * stiffness_per_second;
+                _Bool ends = crosses_end || is_settled;
+                *pull = ends ? 0 : next_pull;
+                if (ends) *velocity = 0;
+                is_moving = is_moving || !ends;
+            }
+        }
+        if (is_moving) box->scrolled_at_seconds = ui->seconds;
+        ui->finger_scroll_springs_back = is_moving || ui->finger_scroll_glides;
+    }
+    _Bool content_moves = ui->finger_scroll_glides || ui->finger_scroll_springs_back;
+    if (content_moves) ui_request_frame(ui, 0);
 
     ui->pressed_box = 0;
     ui->clicked_box = 0;
     ui->released_box = 0;
     ui->double_clicked_box = 0;
     ui->released_box_was_cancelled = 0;
-    ui->right_pressed_box = ui->mouse_clicked[ui_Mouse_Button_RIGHT] ? ui->box_under_mouse : 0;
+    ui->right_pressed_box = ui->mouse_clicked[ui_Mouse_Button_RIGHT] ? ui->box_under_mouse : ui->long_pressed_box;
     _Bool press_starts_on_clickable_box = ui->mouse_clicked[ui_Mouse_Button_LEFT] && ui->box_under_mouse != 0 && (ui->box_under_mouse->flags & (ui_Flag_CLICKABLE | ui_Flag_DOUBLE_CLICKABLE));
     if (press_starts_on_clickable_box) {
         ui->pressed_box = ui->box_under_mouse;
@@ -930,11 +1381,46 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
     if (ui->mouse_clicked[ui_Mouse_Button_LEFT]) {
         for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) ui->mouse_position_at_press[axis] = ui->mouse_position_read_without_redraw_on_move[axis];
     }
-    _Bool escape_cancels_hold = ui->held_box != 0 && ui->key_pressed[ui_Key_ESCAPE];
-    if (escape_cancels_hold) {
+    if (ui->key_pressed[ui_Key_ESCAPE]) ui->finger_press_waits = 0;
+    _Bool hold_may_not_continue = ui->key_pressed[ui_Key_ESCAPE] || finger_starts_scrolling || long_press_starts;
+    _Bool hold_is_cancelled = ui->held_box != 0 && hold_may_not_continue;
+    if (hold_is_cancelled) {
         ui->released_box = ui->held_box;
         ui->released_box_was_cancelled = 1;
         ui->held_box = 0;
+    }
+    ui_Box *slide_area = finger_is_down && !ui->finger_scrolls && ui->held_box != 0 ? held_box_slide_area : 0;
+    if (slide_area != 0) {
+        ui_Box *ancestor = ui->box_under_mouse;
+        int ancestor_number = 0;
+        while (ancestor != 0 && ancestor != slide_area && ancestor_number < UI_MAX_BOX_SLOTS) {
+            ancestor_number += 1;
+            ancestor = ancestor->parent;
+        }
+        UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
+        _Bool finger_is_over_box = ancestor != 0 && ancestor != ui->box_under_mouse;
+        _Bool box_is_usable = finger_is_over_box && (ui->box_under_mouse->flags & ui_Flag_CLICKABLE) && !(ui->box_under_mouse->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+        ui_Box *box_under_finger = box_is_usable ? ui->box_under_mouse : 0;
+        _Bool finger_is_beside_row = ancestor == 0 && ui->held_box->parent == slide_area;
+        int child_number = 0;
+        for (ui_Box *child = finger_is_beside_row ? slide_area->first_child : 0; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
+            child_number += 1;
+            _Bool may_be_pressed = (child->flags & ui_Flag_CLICKABLE) && !(child->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
+            _Bool is_under_finger = may_be_pressed && ui_is_shown(child);
+            ui_Axis axis = ui__child_axis(slide_area);
+            float finger = ui->mouse_position_read_without_redraw_on_move[axis];
+            is_under_finger = is_under_finger && child->rectangle.position[axis] <= finger;
+            is_under_finger = is_under_finger && finger < child->rectangle.position[axis] + child->rectangle.size[axis];
+            if (is_under_finger) box_under_finger = child;
+        }
+        _Bool finger_slides = box_under_finger != 0 && box_under_finger != ui->held_box;
+        if (finger_slides) {
+            ui->held_box = box_under_finger;
+            ui->pressed_box = box_under_finger;
+            ui->finger_press_waits = 0;
+            ui->long_press_box_under_finger = 0;
+            ui_request_frame(ui, 0);
+        }
     }
     _Bool held_box_is_released = ui->held_box != 0 && !ui->mouse_down[ui_Mouse_Button_LEFT];
     if (held_box_is_released) {
@@ -974,11 +1460,16 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
             if (ui->focused_box != 0 && ui->draw_order[i] == ui->focused_box) start_index = i;
         }
 
+        int first_index = 0;
+        for (int i = 0; i < ui->draw_order_count; i += 1) {
+            if (ui->draw_order[i]->flags & ui_Flag_KEEPS_TAB_INSIDE) first_index = i;
+        }
+
         ui_Box *first_focusable = 0;
         ui_Box *last_focusable = 0;
         ui_Box *focusable_before_start = 0;
         ui_Box *focusable_after_start = 0;
-        for (int i = 0; i < ui->draw_order_count; i += 1) {
+        for (int i = first_index; i < ui->draw_order_count; i += 1) {
             ui_Box *box = ui->draw_order[i];
             _Bool can_take_focus = (box->flags & ui_Flag_FOCUSABLE) && !(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
             if (can_take_focus) {
@@ -999,11 +1490,19 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
         ui->tab_start_draw_index = -1;
         ui->reveals_focused_box = 1;
     }
+    _Bool focused_box_is_shown = 1;
+    int focused_ancestor_number = 0;
+    for (ui_Box *box = ui->focused_box; box != 0 && focused_ancestor_number < UI_MAX_BOX_SLOTS; box = box->parent) {
+        focused_ancestor_number += 1;
+        focused_box_is_shown = focused_box_is_shown && ui_is_shown(box);
+    }
+    UI_ASSERT(focused_ancestor_number < UI_MAX_BOX_SLOTS);
     _Bool focused_box_is_disabled = ui->focused_box != 0 && (ui->focused_box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
-    if (focused_box_is_disabled) ui->focused_box = 0;
+    if (focused_box_is_disabled || !focused_box_is_shown) ui->focused_box = 0;
     if (ui->focused_box != 0 && ui->key_pressed[' ']) ui->clicked_box = ui->focused_box;
+    _Bool held_box_looks_pressed = pointer_is_finger || ui->held_box == ui->box_under_mouse;
     ui_Box *previous_held_over_box = ui->held_over_box;
-    ui->held_over_box = ui->held_box != 0 && ui->held_box == ui->box_under_mouse ? ui->held_box : 0;
+    ui->held_over_box = held_box_looks_pressed ? ui->held_box : 0;
     if (ui->focused_box != 0 && ui->key_down[' ']) ui->held_over_box = ui->focused_box;
     ui_Box *box_input_lands_on = ui->clicked_box != 0 ? ui->clicked_box : ui->pressed_box;
     _Bool was_or_is_held_over = ui->held_over_box == box_input_lands_on || previous_held_over_box == box_input_lands_on;
@@ -1017,19 +1516,30 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
     if (ui->clicked_box != 0) {
         double press_start_seconds = previous_held_over_box == ui->clicked_box ? ui->held_over_since_seconds : ui->seconds;
         ui->shown_press_box = ui->clicked_box;
-        ui->shown_press_until_seconds = press_start_seconds + 0.1;
+        ui->shown_press_until_seconds = press_start_seconds + ui__press_shown_seconds_min;
     }
     _Bool press_is_still_shown = ui->shown_press_box != 0 && ui->seconds < ui->shown_press_until_seconds;
     if (press_is_still_shown) ui_request_frame(ui, ui->shown_press_until_seconds - ui->seconds);
 
     ui->per_frame_unkeyed_boxes_index = UI_MAX_BOX_SLOTS;
     ui->keyed_boxes_pushed_this_frame = 0;
-    for (int i = 0; i < UI_MAX_KEYED_BOXES; i += 1) {
-        ui_Box *box = &ui->boxes[i];
-        _Bool stale = box->hash_string[0] != 0 && box->frame_id != ui->frame_id;
-        if (stale) {
-            *box = (ui_Box){0};
-            ui->keyed_box_count -= 1;
+    unsigned short *indices = ui->keyed_box_indices_used_then_free;
+    _Bool indices_are_unset = indices[0] == 0;
+    for (int i = 0; indices_are_unset && i < UI_MAX_KEYED_BOXES - 1; i += 1) indices[i] = (unsigned short)(i + 1);
+
+    ui__memset(ui->keyed_box_index_from_hash_slot, 0, sizeof ui->keyed_box_index_from_hash_slot);
+    int keyed_box_count_before = ui->keyed_box_count;
+    ui->keyed_box_count = 0;
+    for (int i = 0; i < keyed_box_count_before; i += 1) {
+        unsigned short box_index = indices[i];
+        ui_Box *box = &ui->boxes[box_index];
+        _Bool stale = box->frame_id != ui->frame_id;
+        if (stale) *box = (ui_Box){0};
+        else {
+            indices[i] = indices[ui->keyed_box_count];
+            indices[ui->keyed_box_count] = box_index;
+            ui->keyed_box_count += 1;
+            ui->keyed_box_index_from_hash_slot[ui__keyed_box_hash_slot(ui, box->key_hash, box->hash_string)] = box_index;
         }
     }
     ui->frame_id += 1;
@@ -1038,7 +1548,7 @@ UI_FUNCTION void ui_begin(ui_State *ui) {
         _Bool box_was_removed = ui->signal_boxes[i] != 0 && ui->signal_boxes[i]->hash_string[0] == 0;
         if (box_was_removed) ui->signal_boxes[i] = 0;
     }
-    ui_Box **remembered_boxes[] = { &ui->box_resting_under_mouse, &ui->last_clicked_box, &ui->shown_press_box };
+    ui_Box **remembered_boxes[] = { &ui->box_resting_under_mouse, &ui->last_clicked_box, &ui->shown_press_box, &ui->finger_scroll_box, &ui->long_press_box_under_finger, &ui->long_pressed_box, &ui->long_held_box, &ui->long_released_box };
     for (int i = 0; i < (int)(sizeof remembered_boxes / sizeof remembered_boxes[0]); i += 1) {
         _Bool box_was_removed = *remembered_boxes[i] != 0 && (*remembered_boxes[i])->hash_string[0] == 0;
         if (box_was_removed) *remembered_boxes[i] = 0;
@@ -1071,23 +1581,33 @@ UI_FUNCTION ui_Capacity ui_capacity_used(ui_State *ui) {
 UI_FUNCTION void ui_end(ui_State *ui) {
     UI_ASSERT(ui->root != 0);
     UI_ASSERT(ui->current_parent == ui->root);
-    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+    int reset_box_number = 0;
+    for (ui_Box *box = ui->root; box != 0 && reset_box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, 1)) {
+        reset_box_number += 1;
+        if (!box->compactness_is_forced) box->compactness = 0;
+    }
+    UI_ASSERT(reset_box_number < UI_MAX_BOX_SLOTS);
+
+    enum { NUMBERS_PER_BOX = 2, LAYOUT_COUNT_MAX = NUMBERS_PER_BOX * UI_MAX_BOX_SLOTS + ui_Axis_COUNT };
+    int axis_index = 0;
+    for (int layout_number = 0; axis_index < (int)ui_Axis_COUNT && layout_number < LAYOUT_COUNT_MAX; layout_number += 1) {
         ui__memset(ui->size_group_sizes, 0, sizeof ui->size_group_sizes);
         ui->uses_size_groups = 0;
+        ui_Axis axis = (ui_Axis)axis_index;
         ui__layout_fit(ui, axis);
         if (ui->uses_size_groups) ui__layout_fit(ui, axis);
 
         int box_number = 0;
-        for (ui_Box *box = ui->root; box != 0 && box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, 1)) {
+        for (ui_Box *box = ui->root; box != 0 && box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, ui_is_shown(box))) {
             box_number += 1;
             float inner_size = box->rectangle.size[axis] - ui__padding_on_both_sides(box->style, axis);
-            _Bool along_child_axis = (ui_Axis)(box->flags & ui_Flag_CHILD_AXIS_Y) == axis;
+            _Bool along_child_axis = ui__child_axis(box) == axis;
             _Bool scrolls = ui__scrolls_on_axis(box, axis);
 
             int child_number = 0;
             for (ui_Box *child = box->first_child; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
                 child_number += 1;
-                ui_Size size = child->size[axis];
+                ui_Size size = ui__size(child, axis);
                 _Bool is_floating = !!(child->flags & ui_Flag_FLOATING);
                 float *child_size = &child->rectangle.size[axis];
                 if (size.kind == ui_Size_Kind_PERCENT) *child_size = ui__size_clamped(size, inner_size * size.value);
@@ -1095,7 +1615,7 @@ UI_FUNCTION void ui_end(ui_State *ui) {
                 _Bool grows = size.kind == ui_Size_Kind_GROW || size.kind == ui_Size_Kind_GROW_FROM_MINIMUM;
                 if (sizes_against_whole_parent && grows) *child_size = ui__size_clamped(size, inner_size);
                 if (!sizes_against_whole_parent && size.kind == ui_Size_Kind_GROW_FROM_MINIMUM && !scrolls) *child_size = child->min_size[axis];
-                _Bool size_is_flexible = size.kind == ui_Size_Kind_FIT || grows;
+                _Bool size_is_flexible = size.kind == ui_Size_Kind_FIT || size.kind == ui_Size_Kind_SHRINK || grows;
                 _Bool can_shrink = size_is_flexible && !scrolls;
                 if (sizes_against_whole_parent && can_shrink && *child_size > inner_size) *child_size = UI__MAX(inner_size, child->min_size[axis]);
             }
@@ -1154,34 +1674,104 @@ UI_FUNCTION void ui_end(ui_State *ui) {
             }
         }
         UI_ASSERT(box_number < UI_MAX_BOX_SLOTS);
+
+        _Bool grew_more_compact = 0;
+        _Bool some_group_grew_more_compact = 0;
+        float compactness_groups[UI_MAX_COMPACTNESS_GROUPS] = {0};
+        int crowded_box_number = 0;
+        for (ui_Box *box = axis == ui_X ? ui->root : 0; box != 0 && !grew_more_compact && crowded_box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, ui_is_shown(box))) {
+            crowded_box_number += 1;
+            float inner_size = box->rectangle.size[axis] - ui__padding_on_both_sides(box->style, axis);
+            _Bool has_children = box->first_child != 0 && !(box->flags & ui_Flag_DRAW_TEXT);
+            _Bool is_crowded = has_children && ui_is_shown(box) && !ui__scrolls_on_axis(box, axis) && box->content_min_size[axis] > inner_size + 0.01f;
+            float lowest_number = UI_NEVER;
+            for (int applies = 0; is_crowded && applies < 2; applies += 1) {
+                int inner_box_number = 0;
+                _Bool sets_crowding = 0;
+                for (ui_Box *inner = box; inner != 0 && inner_box_number < UI_MAX_BOX_SLOTS; inner = ui__box_next(inner, box, sets_crowding)) {
+                    inner_box_number += 1;
+                    sets_crowding = inner == box;
+                    if (!sets_crowding && ui__takes_space(inner)) {
+                        _Bool is_along_child_axis = ui__child_axis(inner->parent) == axis;
+                        _Bool is_widest = inner->min_size[axis] > inner->parent->content_min_size[axis] - 0.01f;
+                        _Bool narrows_parent = is_along_child_axis || is_widest;
+                        sets_crowding = narrows_parent && inner->min_size_is_from_children[axis];
+                    }
+
+                    float next_number = UI_NEVER;
+                    _Bool may_stack = sets_crowding && !inner->compactness_is_forced && inner->stacks_from > inner->compactness;
+                    if (may_stack) next_number = inner->stacks_from;
+                    int child_number = 0;
+                    for (ui_Box *child = sets_crowding && !inner->compactness_is_forced ? inner->first_child : 0; child != 0 && child_number < UI_MAX_BOX_SLOTS; child = child->next_sibling) {
+                        child_number += 1;
+                        if (child->shown_from > inner->compactness) next_number = UI__MIN(next_number, child->shown_from);
+                        if (child->shown_until > inner->compactness) next_number = UI__MIN(next_number, child->shown_until);
+                    }
+                    UI_ASSERT(child_number < UI_MAX_BOX_SLOTS);
+
+                    if (!applies) lowest_number = UI__MIN(lowest_number, next_number);
+                    _Bool takes_step = applies && next_number < UI_NEVER && next_number <= lowest_number;
+                    if (takes_step) {
+                        inner->compactness = next_number;
+                        grew_more_compact = 1;
+                        unsigned group = inner->compactness_group;
+                        UI_ASSERT(group < UI_MAX_COMPACTNESS_GROUPS);
+                        if (group != 0) compactness_groups[group] = UI__MAX(compactness_groups[group], next_number);
+                        some_group_grew_more_compact = some_group_grew_more_compact || group != 0;
+                    }
+                }
+                UI_ASSERT(inner_box_number < UI_MAX_BOX_SLOTS);
+            }
+        }
+        UI_ASSERT(crowded_box_number < UI_MAX_BOX_SLOTS);
+
+        int grouped_box_number = 0;
+        for (ui_Box *box = some_group_grew_more_compact ? ui->root : 0; box != 0 && grouped_box_number < UI_MAX_BOX_SLOTS; box = ui__box_next(box, ui->root, 1)) {
+            grouped_box_number += 1;
+            if (!box->compactness_is_forced) box->compactness = UI__MAX(box->compactness, compactness_groups[box->compactness_group]);
+        }
+        UI_ASSERT(grouped_box_number < UI_MAX_BOX_SLOTS);
+        axis_index += !grew_more_compact;
     }
-    ui->root->clip_rectangle = ui->root->rectangle;
+    UI_ASSERT(axis_index == (int)ui_Axis_COUNT);
+    for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+        float room_before = ui->room_around_root[ui_side_start(axis)];
+        float room_after = ui->room_around_root[ui_side_end(axis)];
+        ui->root->clip_rectangle.position[axis] = ui->root->rectangle.position[axis] - room_before;
+        ui->root->clip_rectangle.size[axis] = room_before + ui->root->rectangle.size[axis] + room_after;
+    }
     ui->root->rounded_clip_radius = 0;
     ui->root->rounded_clip_square_corners = 0;
     ui__layout_position(ui);
 
-    _Bool reveals_focused_box = ui->reveals_focused_box && ui->focused_box != 0;
+    if (ui->reveals_focused_box && ui->focused_box != 0) ui_reveal(ui, ui->focused_box);
     ui->reveals_focused_box = 0;
-    int ancestor_number = 0;
-    for (ui_Box *ancestor = reveals_focused_box ? ui->focused_box->parent : 0; ancestor != 0 && ancestor_number < UI_MAX_BOX_SLOTS; ancestor = ancestor->parent) {
-        ancestor_number += 1;
-        _Bool scrolled = 0;
-        for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
-            if (ui__scrolls_on_axis(ancestor, axis)) {
-                float view_end = ancestor->rectangle.position[axis] + ancestor->rectangle.size[axis] - ancestor->style.padding[ui_side_end(axis)];
-                float box_start = ui->focused_box->rectangle.position[axis];
-                float box_end = box_start + ui->focused_box->rectangle.size[axis];
-                float shift = 0;
-                if (box_end > view_end) shift = box_end - view_end;
-                float view_start = ancestor->rectangle.position[axis] + ancestor->style.padding[ui_side_start(axis)];
-                if (box_start - shift < view_start) shift = box_start - view_start;
-                ancestor->scroll_offset[axis] += shift;
-                scrolled = scrolled || shift > 0 || shift < 0;
+    int box_to_reveal_count = ui->box_to_reveal_count;
+    ui->box_to_reveal_count = 0;
+    for (int i = 0; i < box_to_reveal_count && i < UI_MAX_BOXES_TO_REVEAL; i += 1) {
+        ui_Box *box_to_reveal = ui->boxes_to_reveal[i];
+        int ancestor_number = 0;
+        for (ui_Box *ancestor = box_to_reveal->parent; ancestor != 0 && ancestor_number < UI_MAX_BOX_SLOTS; ancestor = ancestor->parent) {
+            ancestor_number += 1;
+            _Bool scrolled = 0;
+            for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
+                if (ui__scrolls_on_axis(ancestor, axis)) {
+                    float shift = 0;
+                    float box_end = box_to_reveal->rectangle.position[axis] + box_to_reveal->rectangle.size[axis] + box_to_reveal->reveal_margin[axis];
+                    float view_end = ancestor->rectangle.position[axis] + ancestor->rectangle.size[axis] - ancestor->style.padding[ui_side_end(axis)];
+                    if (box_end > view_end) shift = box_end - view_end;
+                    float box_start = box_to_reveal->rectangle.position[axis] - box_to_reveal->reveal_margin[axis];
+                    float view_start = ancestor->rectangle.position[axis] + ancestor->style.padding[ui_side_start(axis)];
+                    if (box_start - shift < view_start) shift = box_start - view_start;
+                    ancestor->scroll_offset[axis] += shift;
+                    scrolled = scrolled || shift > 0 || shift < 0;
+                }
             }
+            if (scrolled) ancestor->scrolled_at_seconds = ui->seconds;
+            if (scrolled) ui__layout_position(ui);
         }
-        if (scrolled) ui__layout_position(ui);
+        UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
     }
-    UI_ASSERT(ancestor_number < UI_MAX_BOX_SLOTS);
 
     ui->draw_order_count = 0;
     ui__append_to_draw_order(ui, ui->root);
@@ -1200,6 +1790,20 @@ UI_FUNCTION void ui_end(ui_State *ui) {
 UI_FUNCTION const float *ui_mouse_position(ui_State *ui) {
     ui->mouse_position_is_read = 1;
     return ui->mouse_position_read_without_redraw_on_move;
+}
+
+UI_FUNCTION void ui_move_to_end(ui_Box *box) {
+    ui_Box *parent = box->parent;
+    _Bool is_last = parent->last_child == box;
+    if (!is_last) {
+        box->next_sibling->previous_sibling = box->previous_sibling;
+        if (box->previous_sibling != 0) box->previous_sibling->next_sibling = box->next_sibling;
+        else parent->first_child = box->next_sibling;
+        box->previous_sibling = parent->last_child;
+        box->next_sibling = 0;
+        parent->last_child->next_sibling = box;
+        parent->last_child = box;
+    }
 }
 
 UI_FUNCTION ui_Box *ui_push(ui_State *ui, ui_Flags flags, const char *format, ...) {
@@ -1304,47 +1908,22 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, ui_Box *box_last_fram
                 hash += (hash << 5) + (unsigned)(hash_string[i]);
             }
 
-            unsigned exponent = UI_MAX_KEYED_BOXES_EXPONENT;
-            unsigned mask = ((unsigned)1 << exponent) - 1;
-            unsigned step = (hash >> (32 - exponent)) | 1;
-            ui_Box *first_unused_box = 0;
-            unsigned index = hash;
-            for (int probe_count = 0; probe_count < UI_MAX_KEYED_BOXES && box == 0; probe_count += 1) {
-                index = (index + step) & mask;
-                index += !index; // never 0
-
-                ui_Box *this_box = &ui->boxes[index];
-                _Bool this_box_is_unused = this_box->hash_string[0] == 0;
-                if (this_box_is_unused && first_unused_box == 0) first_unused_box = this_box;
-
-                _Bool equals = 0;
-                if (!this_box_is_unused && this_box->key_hash == hash) {
-                    equals = 1;
-                    int kept_length = (int)sizeof this_box->hash_string - 1;
-                    int i = 0;
-                    while (equals && i < kept_length && hash_string[i] != 0) {
-                        equals = this_box->hash_string[i] == hash_string[i];
-                        i += 1;
-                    }
-                    if (equals && i < kept_length) equals = this_box->hash_string[i] == 0;
-                }
-
-                if (equals) {
-                    _Bool already_used_this_frame = this_box->frame_id == ui->frame_id;
-                    UI_ASSERT(!already_used_this_frame);
-                    box = this_box;
-                }
-            }
-
-            if (box == 0) {
-                UI_ASSERT(first_unused_box != 0);
-                ui->keyed_box_count += 1;
+            int hash_slot = ui__keyed_box_hash_slot(ui, hash, hash_string);
+            unsigned short box_index = ui->keyed_box_index_from_hash_slot[hash_slot];
+            if (box_index != 0) {
+                box = &ui->boxes[box_index];
+                _Bool already_used_this_frame = box->frame_id == ui->frame_id;
+                UI_ASSERT_WITH_MESSAGE(!already_used_this_frame, "two boxes have the key `%s`. Add `##` and other text to the end of one of the labels", hash_string);
+            } else {
                 int max_used_boxes = UI_MAX_KEYED_BOXES * UI__KEYED_BOXES_MAX_LOAD_PERCENT / 100;
-                _Bool hashmap_saturated = ui->keyed_box_count > max_used_boxes;
-                UI_ASSERT(!hashmap_saturated);
+                _Bool have_free_keyed_box = ui->keyed_box_count < max_used_boxes;
+                UI_ASSERT(have_free_keyed_box);
 
                 box_is_new = 1;
-                box = first_unused_box;
+                box_index = ui->keyed_box_indices_used_then_free[ui->keyed_box_count];
+                ui->keyed_box_count += 1;
+                ui->keyed_box_index_from_hash_slot[hash_slot] = box_index;
+                box = &ui->boxes[box_index];
             }
 
             if (box_is_new) {
@@ -1373,7 +1952,10 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, ui_Box *box_last_fram
         *box_last_frame = was_built_last_frame ? *box : (ui_Box){0};
     }
     box->flags = flags;
-    if (ui->new_boxes_are_disabled) box->flags |= ui_Flag_DISABLED_BUT_SWALLOWS_INPUT;
+    box->children_are_disabled = ui->current_parent != 0 && ui->current_parent->children_are_disabled;
+    _Bool is_disabled = ui->new_boxes_are_disabled || box->children_are_disabled;
+    if (is_disabled) box->flags |= ui_Flag_DISABLED_BUT_SWALLOWS_INPUT;
+    if (box->children_are_disabled) box->flags |= ui_Flag_IGNORES_MOUSE;
 
     {
         box->display_string = 0;
@@ -1387,6 +1969,20 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, ui_Box *box_last_fram
         box->user_data = 0;
         box->size_group[ui_X] = 0;
         box->size_group[ui_Y] = 0;
+        box->shown_from = 0;
+        box->shown_until = 0;
+        box->stacks_from = 0;
+        box->size_starts_along_parent = 0;
+        box->stretches_children_when_stacked = 0;
+        box->fills_from = 0;
+        box->baseline_from_top = 0;
+        box->compactness_group = 0;
+        box->shared_hash = 0;
+        box->compactness_is_forced = 0;
+        box->layout_is_part_of_content = 0;
+        box->takes_long_press = 0;
+        box->finger_slides_inside = 0;
+        box->text_width = -1.f;
         box->parent = 0;
         box->previous_sibling = 0;
         box->next_sibling = 0;
@@ -1397,11 +1993,18 @@ UI_FUNCTION ui_Box *ui_pushv(ui_State *ui, ui_Flags flags, ui_Box *box_last_fram
     if (box_is_new) {
         for (ui_Axis axis = 0; axis < ui_Axis_COUNT; axis += 1) {
             box->scroll_offset[axis] = 0;
+            box->scroll_pull[axis] = 0;
+            box->reveal_margin[axis] = 0;
             box->min_size[axis] = 0;
+            box->content_min_size[axis] = 0;
+            box->min_size_is_from_children[axis] = 0;
             box->content_size[axis] = 0;
             box->text_position[axis] = 0;
         }
+        box->scrolled_at_seconds = ui->seconds;
         box->seconds_hovered = 0;
+        box->compactness = 0;
+        box->text_width_min = 0;
         box->text_measurement = (ui_Text_Measurement){0};
         box->text_wrap_width = 0;
         box->text_cut_length = -1;
@@ -1539,8 +2142,15 @@ UI_FUNCTION ui_Rectangle ui_rest_rectangle_after_drawing(ui_State *ui) {
         }
     }
 
-    if (ui->mouse_position_is_read) rest = (ui_Rectangle){0};
+    _Bool finger_is_down = !ui->hover_is_supported && ui->mouse_down[ui_Mouse_Button_LEFT];
+    if (ui->mouse_position_is_read || finger_is_down) rest = (ui_Rectangle){0};
     return rest;
+}
+
+UI_FUNCTION void ui_reveal(ui_State *ui, ui_Box *box) {
+    UI_ASSERT(ui->box_to_reveal_count < UI_MAX_BOXES_TO_REVEAL);
+    ui->boxes_to_reveal[ui->box_to_reveal_count] = box;
+    ui->box_to_reveal_count += 1;
 }
 
 UI_FUNCTION int ui_set_disabled(ui_State *ui, int disabled) {
@@ -1551,7 +2161,7 @@ UI_FUNCTION int ui_set_disabled(ui_State *ui, int disabled) {
 
 UI_FUNCTION void ui_show_press(ui_State *ui, ui_Box *box) {
     ui->shown_press_box = box;
-    ui->shown_press_until_seconds = ui->seconds + 0.1;
+    ui->shown_press_until_seconds = ui->seconds + ui__press_shown_seconds_min;
 }
 
 UI_FUNCTION ui_Box *ui_set_parent(ui_State *ui, ui_Box *parent) {

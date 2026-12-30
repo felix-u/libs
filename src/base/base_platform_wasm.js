@@ -477,7 +477,7 @@ const render_side_start = async ({ canvas, main_time_origin, viewport, preferenc
             canvas.height = viewport.height;
         }
         const inset = viewport.safe_area_insets;
-        const milliseconds_until_requested_frame = exports.platform__update_and_render(viewport.width, viewport.height, viewport.dpi_scale, inset[0], inset[1], inset[2], inset[3], viewport.hover_is_supported ? 1 : 0, viewport.wants_mobile_layout ? 1 : 0);
+        const milliseconds_until_requested_frame = exports.platform__update_and_render(viewport.width, viewport.height, viewport.dpi_scale, inset[0], inset[1], inset[2], inset[3], viewport.hover_is_supported ? 1 : 0, viewport.main_pointer_is_finger ? 1 : 0, viewport.page_zoom);
         clearTimeout(frame_timer);
         if (milliseconds_until_requested_frame >= 0) frame_timer = setTimeout(frame_request, milliseconds_until_requested_frame);
     };
@@ -542,7 +542,16 @@ const render_side_start = async ({ canvas, main_time_origin, viewport, preferenc
                     frame_request();
                 } break;
                 case "scroll": {
-                    exports.platform__on_scroll(message.x, message.y);
+                    exports.platform__on_scroll(message.x, message.y, message.zooms);
+                    frame_request();
+                } break;
+                case "pinch": {
+                    exports.platform__on_pinch(message.doublings);
+                    frame_request();
+                } break;
+                case "second_finger": {
+                    exports.platform__on_second_finger(message.is_down, message.x, message.y);
+                    if (message.replaces_first) exports.platform__on_mouse_move(message.x, message.y);
                     frame_request();
                 } break;
                 case "key_down": {
@@ -730,9 +739,18 @@ export async function start(container) {
     const preferences_read = () => preference_queries.reduce((flags, entry) => entry.query.matches ? flags | entry.flag : flags, 0);
 
     let hover_is_supported = matchMedia("(hover: hover)").matches;
-    const touch_is_available = navigator.maxTouchPoints > 0;
-    const browser_says_mobile_os = /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
-    const wants_mobile_layout = touch_is_available && browser_says_mobile_os;
+    const main_pointer_is_finger = matchMedia("(pointer: coarse)");
+    const page_zoom_read = () => {
+        const screen_short_side = Math.min(screen.width, screen.height);
+        const phone_screen_short_side_max = 600;
+        const window_fills_screen_width = main_pointer_is_finger.matches && screen_short_side > 0 && screen_short_side < phone_screen_short_side_max;
+        const orientation_is_landscape = screen.orientation?.type?.startsWith("landscape") ?? matchMedia("(orientation: landscape)").matches;
+        const screen_width = orientation_is_landscape ? Math.max(screen.width, screen.height) : screen_short_side;
+        const zoom_is_known = window_fills_screen_width && innerWidth > 0;
+        const zoom = zoom_is_known ? screen_width / innerWidth : 1;
+        const zoom_step = 0.05;
+        return Math.min(Math.max(Math.round(zoom / zoom_step) * zoom_step, 0.25), 5);
+    };
     const viewport_read = () => {
         const safe_area = getComputedStyle(safe_area_probe);
         const safe_area_inset = side => (parseFloat(safe_area[`padding${side}`]) || 0) * devicePixelRatio;
@@ -742,7 +760,8 @@ export async function start(container) {
             dpi_scale: devicePixelRatio,
             safe_area_insets: [safe_area_inset("Left"), safe_area_inset("Top"), safe_area_inset("Right"), safe_area_inset("Bottom")],
             hover_is_supported,
-            wants_mobile_layout,
+            main_pointer_is_finger: main_pointer_is_finger.matches,
+            page_zoom: page_zoom_read(),
         };
     };
 
@@ -1183,6 +1202,7 @@ export async function start(container) {
     const viewport_send = () => render_send({ kind: "viewport", viewport: viewport_read() });
     new ResizeObserver(viewport_send).observe(canvas);
     window.addEventListener("resize", viewport_send);
+    main_pointer_is_finger.addEventListener("change", viewport_send);
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", viewport_send);
 
     for (const entry of preference_queries) entry.query.addEventListener("change", () => render_send({ kind: "preferences", flags: preferences_read() }));
@@ -1216,18 +1236,52 @@ export async function start(container) {
         return { x: (e.clientX - rect.left) * devicePixelRatio, y: (e.clientY - rect.top) * devicePixelRatio, hover_is_supported };
     };
     const is_from_touch_surface = e => touch_surface !== null && e.pointerType === "touch";
+    const FINGER_NONE = -1;
+    let first_finger = FINGER_NONE;
+    let second_finger = FINGER_NONE;
+    let second_finger_position = null;
+    const finger_down = (id, position) => {
+        if (first_finger === FINGER_NONE) {
+            first_finger = id;
+            display_boost_start();
+            render_send({ kind: "mouse_down", button: 0, ...position });
+        } else if (second_finger === FINGER_NONE) {
+            second_finger = id;
+            second_finger_position = position;
+            render_send({ kind: "second_finger", is_down: true, replaces_first: false, ...position });
+        }
+    };
+    const finger_move = (id, position) => {
+        if (id === first_finger) render_send({ kind: "mouse_move", ...position });
+        if (id === second_finger) {
+            second_finger_position = position;
+            render_send({ kind: "second_finger", is_down: true, replaces_first: false, ...position });
+        }
+    };
+    const finger_up = id => {
+        const is_first = id === first_finger;
+        const is_second = id === second_finger;
+        const second_replaces_first = is_first && second_finger !== FINGER_NONE;
+        if (is_first) first_finger = second_finger;
+        if (is_first || is_second) second_finger = FINGER_NONE;
+        if (is_second || second_replaces_first) render_send({ kind: "second_finger", is_down: false, replaces_first: second_replaces_first, ...second_finger_position });
+        else if (is_first) render_send({ kind: "mouse_up", button: 0 });
+    };
     input_surface.addEventListener("pointermove", e => {
         if (!is_from_touch_surface(e)) {
             const is_touch = e.pointerType === "touch";
-            render_send({ kind: "mouse_move", ...pointer_position(e, is_touch) });
+            const position = pointer_position(e, is_touch);
+            if (is_touch) finger_move(e.pointerId, position);
+            else render_send({ kind: "mouse_move", ...position });
         }
     });
     input_surface.addEventListener("pointerdown", e => {
         if (!is_from_touch_surface(e)) {
             const is_touch = e.pointerType === "touch";
-            if (is_touch) display_boost_start();
+            const position = pointer_position(e, is_touch);
             input_surface.setPointerCapture(e.pointerId);
-            render_send({ kind: "mouse_down", button: e.button, ...pointer_position(e, is_touch) });
+            if (is_touch) finger_down(e.pointerId, position);
+            else render_send({ kind: "mouse_down", button: e.button, ...position });
             if (text_input_is_active) {
                 e.preventDefault();
                 text_input.focus({ preventScroll: true });
@@ -1237,18 +1291,17 @@ export async function start(container) {
             }
         }
     });
-    input_surface.addEventListener("pointerup", e => {
-        if (!is_from_touch_surface(e)) render_send({ kind: "mouse_up", button: Math.max(e.button, 0) });
-    });
-    input_surface.addEventListener("pointercancel", e => {
-        if (!is_from_touch_surface(e)) render_send({ kind: "mouse_up", button: Math.max(e.button, 0) });
-    });
+    const pointer_up = e => {
+        if (!is_from_touch_surface(e)) {
+            if (e.pointerType === "touch") finger_up(e.pointerId);
+            else render_send({ kind: "mouse_up", button: Math.max(e.button, 0) });
+        }
+    };
+    input_surface.addEventListener("pointerup", pointer_up);
+    input_surface.addEventListener("pointercancel", pointer_up);
     for (const target of [input_surface, text_input]) target.addEventListener("contextmenu", e => e.preventDefault());
     if (touch_surface === null) canvas.addEventListener("touchstart", e => e.preventDefault(), { passive: false });
     else {
-        const TOUCH_NONE = -1;
-        let touch_id = TOUCH_NONE;
-        const touch_find = e => [...e.changedTouches].find(touch => touch.identifier === touch_id);
         const touch_surface_center = () => {
             touch_surface.scrollLeft = (touch_surface.scrollWidth - touch_surface.clientWidth) / 2;
             touch_surface.scrollTop = (touch_surface.scrollHeight - touch_surface.clientHeight) / 2;
@@ -1260,37 +1313,22 @@ export async function start(container) {
         };
         touch_surface.addEventListener("touchstart", e => {
             if (e.cancelable) e.preventDefault();
-            if (touch_id === TOUCH_NONE) {
-                const touch = e.changedTouches[0];
-                touch_id = touch.identifier;
-                display_boost_start();
-                render_send({ kind: "mouse_down", button: 0, ...pointer_position(touch, true) });
-            }
+            for (const touch of e.changedTouches) finger_down(touch.identifier, pointer_position(touch, true));
         }, { passive: false });
         touch_surface.addEventListener("touchmove", e => {
-            const touch = touch_find(e);
-            if (touch !== undefined) {
-                render_send({ kind: "mouse_move", ...pointer_position(touch, true) });
-            }
+            for (const touch of e.changedTouches) finger_move(touch.identifier, pointer_position(touch, true));
         }, { passive: true });
+        const touches_end = e => {
+            for (const touch of e.changedTouches) finger_up(touch.identifier);
+            if (first_finger === FINGER_NONE) touch_surface_stop();
+        };
         touch_surface.addEventListener("touchend", e => {
             if (e.cancelable) e.preventDefault();
-            const touch = touch_find(e);
-            if (touch !== undefined) {
-                touch_id = TOUCH_NONE;
-                render_send({ kind: "mouse_up", button: 0 });
-                touch_surface_stop();
-            }
+            touches_end(e);
         }, { passive: false });
-        touch_surface.addEventListener("touchcancel", e => {
-            if (touch_find(e) !== undefined) {
-                touch_id = TOUCH_NONE;
-                render_send({ kind: "mouse_up", button: 0 });
-                touch_surface_stop();
-            }
-        }, { passive: true });
+        touch_surface.addEventListener("touchcancel", touches_end, { passive: true });
         touch_surface_center();
-        new ResizeObserver(() => { if (touch_id === TOUCH_NONE) touch_surface_center(); }).observe(touch_surface);
+        new ResizeObserver(() => { if (first_finger === FINGER_NONE) touch_surface_center(); }).observe(touch_surface);
     }
     document.addEventListener("dragstart", e => e.preventDefault());
     document.addEventListener("selectstart", e => { if (e.target !== text_input) e.preventDefault(); });
@@ -1298,11 +1336,17 @@ export async function start(container) {
         const selection = document.getSelection();
         if (document.activeElement !== text_input && selection.rangeCount > 0) selection.removeAllRanges();
     });
+    let control_is_down = false;
+    window.addEventListener("keydown", e => { if (e.key === "Control") control_is_down = true; }, { capture: true });
+    window.addEventListener("keyup", e => { if (e.key === "Control") control_is_down = false; }, { capture: true });
+    window.addEventListener("blur", () => { control_is_down = false; });
     input_surface.addEventListener("wheel", e => {
         const has_focus = document.activeElement === canvas || document.activeElement === text_input;
         if (has_focus) {
             e.preventDefault();
-            render_send({ kind: "scroll", x: e.deltaX, y: e.deltaY });
+            const is_trackpad_pinch = e.ctrlKey && !control_is_down;
+            if (is_trackpad_pinch) render_send({ kind: "pinch", doublings: -e.deltaY / 100 / Math.LN2 });
+            else render_send({ kind: "scroll", x: e.deltaX, y: e.deltaY, zooms: e.ctrlKey });
         }
     }, { passive: false });
 
@@ -1336,6 +1380,8 @@ export async function start(container) {
         const sends_text = !is_composing && !is_in_text_input && is_one_character && !is_command;
         render_send({ kind: "key_down", code: sends_code ? e.code : null, text: sends_text ? e.key : null });
         const default_edits_text_input = is_command || e.key === "Enter" || e.key === "Tab";
+        const is_find_key = is_command && e.code === "KeyF";
+        if (is_find_key) e.preventDefault();
         if (is_in_text_input && !is_composing && !is_paste_key && default_edits_text_input) e.preventDefault();
     };
     const key_up = e => render_send({ kind: "key_up", code: e.code });

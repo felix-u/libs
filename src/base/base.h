@@ -488,7 +488,7 @@ META(applies_to = thread_barrier_wait: allow_ignored_result)
 #include "base/prng.h"
 
 #define ANIMATE_FUNCTION static
-#define ANIMATE_MAX_ACTIVE 128
+#define ANIMATE_MAX_ACTIVE 512
 #include "base/animate.h"
 
 META(applies_to = scratch_begin: closed_by = scratch_end)
@@ -1023,6 +1023,9 @@ typedef struct {
     f64 timestamp_at_frame_start;
     V2 mouse_position_read_without_redraw_on_move;
     f32 scroll;
+    f32 zoom_doublings;
+    bool second_finger_is_down;
+    V2 second_finger_position;
     bool mouse_clicked[App_Mouse_Button_MAX_VALUE];
     bool mouse_down[App_Mouse_Button_MAX_VALUE];
     bool key_down[App_Key_MAX_VALUE];
@@ -1036,9 +1039,9 @@ typedef struct {
     f32 safe_area_inset_right;
     f32 safe_area_inset_bottom;
     App_Preferences preferences;
-    // TODO(felix): Report whether the primary pointer is coarse (touch) or fine (mouse).
+    f32 page_zoom;
     bool hover_is_supported;
-    bool wants_mobile_layout;
+    bool main_pointer_is_finger;
     // TODO(felix): Report whether a hardware keyboard is attached.
     bool window_is_focused;
     bool window_is_maximised;
@@ -6866,6 +6869,8 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         bool settings_changed = false;
         if (parse_ok) {
             enum { NODE_CAPACITY = 128 * 1024 };
+            enum { SYMBOLS_MEMORY_SIZE = 2 * CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT };
+            void *symbols_memory = arena_make_(scratch.arena, SYMBOLS_MEMORY_SIZE / sizeof(u64), sizeof(u64), false);
             bool target_is_windows = target_os == BASE_OS_WINDOWS;
             bool long_is_32_bit = target_is_windows || target_os == BASE_OS_WASM;
             bool is_apple_arm64 = is_apple && is_arm64;
@@ -6878,8 +6883,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 .enums_are_always_int = target_is_windows,
                 .long_long_literals_are_always_signed = target_is_windows,
             };
-            void *symbols_memory = arena_make_(scratch.arena, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT / sizeof(u64), sizeof(u64), false);
-            cparse_Symbols symbols = cparse_symbols_init(&lexer, NODE_CAPACITY, symbols_memory, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT, target);
+            cparse_Symbols symbols = cparse_symbols_init(&lexer, NODE_CAPACITY, symbols_memory, SYMBOLS_MEMORY_SIZE, target);
 
             cparse_Parser parser = {
                 .lexer = &lexer,
@@ -8177,6 +8181,11 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                                 }
 
                                 bool is_function = symbol.kind == cparse_Symbol_FUNCTION;
+                                bool is_first_declaration = is_function && symbol.declaration_token_index == cparse_node_token_index(nodes[node_index]);
+                                if (is_first_declaration) {
+                                    number_type_or_index_types_index_from_symbol_index[symbol_or_type_index] = INDEX_TYPES_NONE;
+                                    for (u64 i = 0; !symbol.is_at_file_scope && i < parameter_index_types_count; i += 1) if (parameter_index_types[i].function_symbol_index == symbol_or_type_index) parameter_index_types[i].function_symbol_index = 0;
+                                }
                                 for (u32 child_number = 0, child_index = node_index; child_number < child_count_max && is_function && cparse_node_child_previous(nodes, node_index, &child_index); child_number += 1) if (cparse_node_kind(nodes[child_index]) == cparse_Node_FUNCTION) {
                                     u32 parameters_left = 0;
                                     u32 parameter_count_max = nodes[child_index].subtree_size - 1;
@@ -9214,20 +9223,22 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                             cparse_Type format_character_type = symbols.types.types[cparse_type_skip(&symbols.types, cparse_type_inner_type_index(format_type), WRAPPERS)];
                             bool takes_format = is_variadic && format_is_pointer && cparse_type_kind(format_character_type) == cparse_Node_CHAR;
 
-                            u32 child_count = cparse_node_child_count(nodes, node_index);
                             u32 format_position = 0;
+                            for (u32 i = takes_format ? last_parameter_type_index : 0; i != 0 && format_position < symbols.types.type_count; i = symbols.types.types[i].detail) format_position += 1;
+                            assert(format_position < symbols.types.type_count);
+
+                            u32 child_count = cparse_node_child_count(nodes, node_index);
+                            bool has_format = takes_format && format_position < child_count;
                             u32 *children = 0;
                             u32 *format_node_indices = 0;
-                            if (takes_format) {
-                                for (u32 i = last_parameter_type_index; i != 0 && format_position < symbols.types.type_count; i = symbols.types.types[i].detail) format_position += 1;
-                                assert(format_position < symbols.types.type_count);
+                            if (has_format) {
                                 children = arena_make(scratch.arena, child_count, u32);
                                 (void)cparse_node_children(nodes, node_index, children, child_count);
                                 format_node_indices = arena_make(scratch.arena, node.subtree_size, u32);
                                 format_node_indices[0] = children[format_position];
                             }
 
-                            u32 format_count = takes_format;
+                            u32 format_count = has_format;
                             for (u32 format_index = 0; format_index < parsed_node_count && format_index < format_count; format_index += 1) {
                                 u32 format_node_index = format_node_indices[format_index];
                                 u32 format_token_index = cparse_node_token_index(nodes[format_node_index]);
@@ -11728,8 +11739,11 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
     return exit_code;
 }
 
+static const f32 APP_ZOOM_DOUBLINGS_PER_WHEEL_STEP = 0.25f;
+
 static void app_frame_info_reset_end_of_frame(App_Frame_Info *frame) {
     frame->scroll = 0;
+    frame->zoom_doublings = 0;
     memset(frame->mouse_clicked, 0, sizeof frame->mouse_clicked);
     memset(frame->key_pressed, 0, sizeof frame->key_pressed);
     frame->input_event_count = 0;
@@ -11773,6 +11787,7 @@ static void base_platform_begin_frame(Platform *platform) {
     frame->seconds_since_last_frame = frame->timestamp_at_frame_start != 0.0 ? (f32)time_seconds_between_relative_timestamps(frame->timestamp_at_frame_start, now) : 0;
     frame->timestamp_at_frame_start = now;
     frame->id += 1;
+    if (frame->page_zoom <= 0) frame->page_zoom = 1.f;
     platform->frame_requested_timestamp = 0;
     platform->mouse_position_is_read = false;
 }

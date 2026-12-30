@@ -159,10 +159,23 @@ void platform__on_mouse_up(JS_Mouse_Button js_button) {
     platform__.base.frame.mouse_down[button] = false;
 }
 
+META(link_flag = "-Wl,--export=platform__on_second_finger")
+void platform__on_second_finger(bool is_down, f32 x, f32 y) {
+    platform__.base.frame.second_finger_is_down = is_down;
+    platform__.base.frame.second_finger_position = (V2){ .x = x, .y = y };
+}
+
+META(link_flag = "-Wl,--export=platform__on_pinch")
+void platform__on_pinch(f32 doublings) {
+    platform__.base.frame.zoom_doublings += doublings;
+}
+
 META(link_flag = "-Wl,--export=platform__on_scroll")
-void platform__on_scroll(f32 x, f32 y) {
+void platform__on_scroll(f32 x, f32 y, bool zooms) {
     (void)x; // for now
-    platform__.base.frame.scroll += y / -120.f;
+    f32 steps = y / -120.f;
+    if (zooms) platform__.base.frame.zoom_doublings += steps * APP_ZOOM_DOUBLINGS_PER_WHEEL_STEP;
+    else platform__.base.frame.scroll += steps;
 }
 
 static struct {
@@ -309,7 +322,7 @@ void platform__start(void) {
 }
 
 META(link_flag = "-Wl,--export=platform__update_and_render")
-f64 platform__update_and_render(f32 window_width, f32 window_height, f32 dpi_scale, f32 safe_area_inset_left, f32 safe_area_inset_top, f32 safe_area_inset_right, f32 safe_area_inset_bottom, u32 hover_is_supported, u32 wants_mobile_layout) {
+f64 platform__update_and_render(f32 window_width, f32 window_height, f32 dpi_scale, f32 safe_area_inset_left, f32 safe_area_inset_top, f32 safe_area_inset_right, f32 safe_area_inset_bottom, u32 hover_is_supported, u32 main_pointer_is_finger, f32 page_zoom) {
     u64 camera_image_byte_count = 0;
     if (platform__.base.camera_is_turned_on) {
         Camera_Image images[] = { platform__camera.waiting_frame, platform__camera.image_to_show, platform__camera.image_as_cpu_readable_pixels };
@@ -319,7 +332,8 @@ f64 platform__update_and_render(f32 window_width, f32 window_height, f32 dpi_sca
 
     App_Frame_Info *frame = &platform__.base.frame;
     frame->hover_is_supported = hover_is_supported != 0;
-    frame->wants_mobile_layout = wants_mobile_layout != 0;
+    frame->main_pointer_is_finger = main_pointer_is_finger != 0;
+    frame->page_zoom = page_zoom;
     frame->window_size = (V2){ .x = window_width, .y = window_height };
     frame->dpi_scale = dpi_scale > 0 ? dpi_scale : 1.f;
     frame->safe_area_inset_left = safe_area_inset_left;

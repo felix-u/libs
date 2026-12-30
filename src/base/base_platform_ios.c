@@ -262,7 +262,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
     platform__.base.frame.caret_blink_seconds = 0.5f;
     platform__.base.frame.double_click_seconds = 0.35f;
     platform__.base.frame.hover_is_supported = false;
-    platform__.base.frame.wants_mobile_layout = true;
+    platform__.base.frame.main_pointer_is_finger = true;
     platform__.base.frame.key_repeat_delay_seconds = 0.5f;
     platform__.base.frame.key_repeat_interval_seconds = 0.033f;
 
