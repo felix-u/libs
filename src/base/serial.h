@@ -45,7 +45,7 @@ SERIAL_FUNCTION serial_Value  serial_read(serial_Reader *r);
 SERIAL_FUNCTION serial_Reader serial_reader(const char *data, int data_size);
 SERIAL_FUNCTION void          serial_write(serial_Writer *w, serial_Value v);
 SERIAL_FUNCTION void          serial_write_cstring(serial_Writer *w, const char *cstring);
-SERIAL_FUNCTION void          serial_write_f64(serial_Writer *w, double f64);
+SERIAL_FUNCTION void          serial_write_f64(serial_Writer *w, double value);
 SERIAL_FUNCTION void          serial_write_tag(serial_Writer *w, serial_Type tag);
 SERIAL_FUNCTION serial_Writer serial_writer(char *data, int data_size);
 
@@ -83,21 +83,21 @@ SERIAL_FUNCTION serial_Value serial_read(serial_Reader *r) {
                 ok = r->cursor + (int)(sizeof v.f64) < r->data_size;
                 if (ok) {
                     serial__copy(&v.f64, &r->data[r->cursor], sizeof v.f64);
-                    r->cursor += sizeof v.f64;
+                    r->cursor += (int)(sizeof v.f64);
                 }
             } break;
             case serial_Type_BOOL: {
                 ok = r->cursor + (int)(sizeof v.bool) < r->data_size;
                 if (ok) {
                     serial__copy(&v.bool, &r->data[r->cursor], sizeof v.bool);
-                    r->cursor += sizeof v.bool;
+                    r->cursor += (int)(sizeof v.bool);
                 }
             } break;
             case serial_Type_STRING: {
                 ok = r->cursor + (int)(sizeof v.string_length) < r->data_size;
                 if (ok) {
                     serial__copy(&v.string_length, &r->data[r->cursor], sizeof v.string_length);
-                    r->cursor += sizeof v.string_length;
+                    r->cursor += (int)(sizeof v.string_length);
 
                     ok = r->cursor + v.string_length + 1 < r->data_size;
                     if (ok) {
@@ -158,8 +158,8 @@ SERIAL_FUNCTION void serial_write_cstring(serial_Writer *w, const char *cstring)
     serial_write(w, v);
 }
 
-SERIAL_FUNCTION void serial_write_f64(serial_Writer *w, double f64) {
-    serial_Value v = { .type = serial_Type_F64, .f64 = f64 };
+SERIAL_FUNCTION void serial_write_f64(serial_Writer *w, double value) {
+    serial_Value v = { .type = serial_Type_F64, .f64 = value };
     serial_write(w, v);
 }
 

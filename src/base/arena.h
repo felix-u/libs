@@ -50,10 +50,16 @@ ARENA_FUNCTION void          scratch_end(arena_Scratch scratch);
 
 
 #if defined(_WIN32)
+    #define ARENA_OS_LINUX   0
     #define ARENA_OS_WASM    0
     #define ARENA_OS_WINDOWS 1
 #elif defined(__wasm__)
+    #define ARENA_OS_LINUX   0
     #define ARENA_OS_WASM    1
+    #define ARENA_OS_WINDOWS 0
+#elif defined(__linux__)
+    #define ARENA_OS_LINUX   1
+    #define ARENA_OS_WASM    0
     #define ARENA_OS_WINDOWS 0
 #else
     #error "UNIMPLEMENTED"
@@ -68,6 +74,10 @@ ARENA_FUNCTION void          scratch_end(arena_Scratch scratch);
 #if ARENA_OS_WINDOWS
     long NtAllocateVirtualMemory(void *ProcessHandle, unsigned long long *BaseAddress, unsigned long long ZeroBits, unsigned long long *RegionSize, unsigned long AllocationType, unsigned long Protect);
     long NtFreeVirtualMemory(void *ProcessHandle, unsigned long long *BaseAddress, unsigned long long *RegionSize, unsigned long FreeType);
+#elif ARENA_OS_LINUX
+    int   mprotect(void *address, size_t byte_count, int protection);
+    void *mmap(void *address, size_t byte_count, int protection, int flags, int file, long offset);
+    int   munmap(void *address, size_t byte_count);
 #endif
 
 #if !defined(ARENA_ASSERT)
@@ -203,6 +213,10 @@ ARENA_FUNCTION void arena_free(Arena *arena) {
             unsigned long long whole_reservation = 0;
             (void)NtFreeVirtualMemory(ARENA__CURRENT_PROCESS, &base_address, &whole_reservation, Arena_NT_Memory_RELEASE);
         }
+        #elif ARENA_OS_LINUX
+        {
+            (void)munmap(arena->memory, arena->capacity);
+        }
         #elif ARENA_OS_WASM
         {
             ARENA_ASSERT(arena__wasm_only_thread == &arena__wasm_thread_marker);
@@ -336,6 +350,37 @@ ARENA_FUNCTION _Bool arenas_grow(const arena_Need *needs, unsigned need_count) {
                     unsigned long long whole_reservation = 0;
                     (void)NtFreeVirtualMemory(ARENA__CURRENT_PROCESS, &memory, &whole_reservation, Arena_NT_Memory_RELEASE);
                 }
+            }
+        }
+    }
+    #elif ARENA_OS_LINUX
+    {
+        for (unsigned need_index = 0; need_index < need_count && need_index < NEED_COUNT_MAX; need_index += 1) {
+            size_t new_committed = new_committed_sizes[need_index];
+            if (new_committed != 0) {
+                Arena arena = *needs[need_index].arena;
+                _Bool is_reserved = new_committed <= arena.capacity;
+                _Bool moves = !is_reserved && arena.offset == 0;
+                if (moves) {
+                    enum { ARENA__PROT_NONE = 0, ARENA__MAP_PRIVATE = 0x02, ARENA__MAP_ANONYMOUS = 0x20 };
+                    size_t capacity = new_committed > ARENA_DEFAULT_RESERVE_SIZE ? new_committed : ARENA_DEFAULT_RESERVE_SIZE;
+                    void *memory = mmap(0, capacity, ARENA__PROT_NONE, ARENA__MAP_PRIVATE | ARENA__MAP_ANONYMOUS, -1, 0);
+                    is_reserved = memory != (void *)-1;
+                    arena = (Arena){0};
+                    if (is_reserved) arena = (Arena){ .memory = memory, .capacity = capacity };
+                }
+
+                _Bool is_committed = 0;
+                if (is_reserved) {
+                    enum { ARENA__PROT_READ = 0x1, ARENA__PROT_WRITE = 0x2 };
+                    is_committed = mprotect(arena.memory + arena.committed, new_committed - arena.committed, ARENA__PROT_READ | ARENA__PROT_WRITE) == 0;
+                }
+                if (is_committed) {
+                    arena.committed = new_committed;
+                    grown_arenas[need_index] = arena;
+                }
+                _Bool drops_reservation = moves && is_reserved && !is_committed;
+                if (drops_reservation) (void)munmap(arena.memory, arena.capacity);
             }
         }
     }

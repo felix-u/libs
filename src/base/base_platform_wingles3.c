@@ -64,21 +64,6 @@ META(link = "Kernel32")
 void *GetModuleHandleA(const char *module_name);
 
 
-static void gles3_debug_message_callback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar *message, const void *user_parameter) {
-    (void)source;
-    (void)type;
-    (void)id;
-    (void)severity;
-    (void)user_parameter;
-
-    String string = {0};
-    if (length == -1) string = string_from_cstring(message);
-    else string = (String){ .data = message, .count = (u64)length };
-
-    print("%S%s", string, string.data[string.count - 1] == '\n' ? "" : "\n");
-}
-
-
 struct Platform_Implementation {
     Platform base;
     GLES3_GPU gles3;

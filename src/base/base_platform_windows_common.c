@@ -329,24 +329,6 @@ typedef struct {
 } Win32_MF_Source_Reader_Methods;
 typedef struct { const Win32_MF_Source_Reader_Methods *methods; } Win32_MF_Source_Reader;
 
-enum { WIN32_CAMERA_SLOT_COUNT = 3, WIN32_CAMERA_SLOT_MASK = 3, WIN32_CAMERA_SLOT_IS_NEW = 4 };
-typedef struct {
-    Thread thread;
-    bool thread_is_running;
-    volatile u32 thread_has_ended;
-    volatile u32 should_stop;
-    volatile u32 status;
-    volatile u32 ready_slot;
-    u32 front_slot;
-    u32 width;
-    u32 height;
-    bool is_front_facing;
-    Arena slot_arena;
-    u8 *slot_pixels[WIN32_CAMERA_SLOT_COUNT];
-    u64 slot_index[WIN32_CAMERA_SLOT_COUNT];
-    Platform *platform;
-} Win32_Camera;
-
 META(link = "Ole32")
 long CoInitializeEx(void *reserved, unsigned long flags);
 void CoTaskMemFree(META(invalidates) void *memory);
@@ -372,7 +354,7 @@ META(link = "Mfreadwrite")
 long MFCreateSourceReaderFromMediaSource(Win32_MF_Media_Source *source, Win32_MF_Attributes *attributes, Win32_MF_Source_Reader **reader);
 
 static Thread_Result win32__camera_thread(void *thread) {
-    enum { CAMERA_PIXEL_COUNT_MAX = 4096 * 3072, CAMERA_IMAGE_SIZE_MAX = CAMERA_PIXEL_COUNT_MAX * 4 };
+    enum { CAMERA_IMAGE_SIZE_MAX = BASE_CAMERA_PIXEL_COUNT_MAX * 4 };
     enum {
         COINIT_MULTITHREADED = 0,
         MF_VERSION = 0x00020070,
@@ -382,8 +364,8 @@ static Thread_Result win32__camera_thread(void *thread) {
         E_ACCESSDENIED = (int)0x80070005,
     };
 
-    Win32_Camera *camera = thread_entry_start(thread);
-    arena_Need need = { &camera->slot_arena, (size_t)WIN32_CAMERA_SLOT_COUNT * (CAMERA_IMAGE_SIZE_MAX + 16) };
+    Base_Camera *camera = thread_entry_start(thread);
+    arena_Need need = { &camera->slot_arena, (size_t)BASE_CAMERA_SLOT_COUNT * (CAMERA_IMAGE_SIZE_MAX + 16) };
     bool ok = arenas_grow(&need, 1);
 
     if (ok) ok = CoInitializeEx(0, COINIT_MULTITHREADED) >= 0;
@@ -468,13 +450,10 @@ static Thread_Result win32__camera_thread(void *thread) {
             (void)type->methods->GetUINT64(type, &MF_MT_FRAME_RATE, &frame_rate);
             type->methods->unknown.Release(type);
 
-            enum { SMOOTH_FRAMES_PER_SECOND = 24, FRAMES_PER_SECOND_MAX = 255, AREA_SHIFT = 8, IS_SMOOTH_SHIFT = 63 };
             u64 frame_rate_denominator = frame_rate & 0xffffffff;
             u64 frames_per_second = frame_rate_denominator != 0 ? (frame_rate >> 32) / frame_rate_denominator : 0;
-            u64 is_smooth = frames_per_second >= SMOOTH_FRAMES_PER_SECOND;
-            u64 area = (frame_size >> 32) * (frame_size & 0xffffffff);
-            u64 score = (is_smooth << IS_SMOOTH_SHIFT) | (area << AREA_SHIFT) | MIN(frames_per_second, FRAMES_PER_SECOND_MAX);
-            bool is_chosen = score > chosen_score && area <= CAMERA_PIXEL_COUNT_MAX;
+            u64 score = base_platform_camera_format_score((u32)(frame_size >> 32), (u32)frame_size, (u32)frames_per_second);
+            bool is_chosen = score > chosen_score;
             if (is_chosen) {
                 chosen_score = score;
                 chosen_type_index = type_index;
@@ -520,10 +499,9 @@ static Thread_Result win32__camera_thread(void *thread) {
         (void)current_type->methods->GetUINT32(current_type, &MF_MT_VIDEO_NOMINAL_RANGE, &nominal_range);
     }
     if (current_type != 0) current_type->methods->unknown.Release(current_type);
-    enum { SIMD_PIXEL_COUNT = 16 };
     u32 height = (u32)frame_size;
     u32 width = (u32)(frame_size >> 32);
-    ok = ok && width >= SIMD_PIXEL_COUNT && width % 2 == 0 && height > 0;
+    ok = ok && width >= BASE_CAMERA_YUV_WIDTH_MIN && width % 2 == 0 && height > 0;
 
     enum {
         MFVideoTransferMatrix_Unknown = 0,
@@ -534,17 +512,10 @@ static Thread_Result win32__camera_thread(void *thread) {
     bool is_bt601 = yuv_matrix == MFVideoTransferMatrix_BT601;
     if (yuv_matrix == MFVideoTransferMatrix_Unknown) is_bt601 = height <= STANDARD_DEFINITION_HEIGHT_MAX;
 
-    enum {
-        YUV_FRACTION_BITS = 7,
-        SCALE_FRACTION_BITS = 13,
-        MULTIPLY_HIGH_BITS = 16,
-        RGB_FRACTION_BITS = YUV_FRACTION_BITS + SCALE_FRACTION_BITS - MULTIPLY_HIGH_BITS,
-    };
-
-    ok = ok && (u64)width * height <= CAMERA_PIXEL_COUNT_MAX;
+    ok = ok && (u64)width * height <= BASE_CAMERA_PIXEL_COUNT_MAX;
     if (ok) {
         u64 image_size = (u64)width * height * 4;
-        for (u32 slot = 0; slot < WIN32_CAMERA_SLOT_COUNT; slot += 1) camera->slot_pixels[slot] = arena_make(&camera->slot_arena, image_size, u8);
+        for (u32 slot = 0; slot < BASE_CAMERA_SLOT_COUNT; slot += 1) camera->slot_pixels[slot] = arena_make(&camera->slot_arena, image_size, u8);
         camera->width = width;
         camera->height = height;
         camera->is_front_facing = is_front_facing;
@@ -553,28 +524,9 @@ static Thread_Result win32__camera_thread(void *thread) {
     if (!ok) atomic_store_u32(&camera->status, (u32)failure_status);
     if (!ok) base_platform_request_frame(camera->platform);
 
-    u32 back_slot = 1;
-    u64 image_index = 0;
     bool is_reading = ok;
     i32 default_stride = has_default_stride ? (i32)default_stride_bits : (i32)width;
     bool is_full_range = nominal_range == MFNominalRange_0_255;
-    simd_i16x8 luma_zero = simd_i16x8_splat((i16)((is_full_range ? 0 : 16) << YUV_FRACTION_BITS));
-    simd_i16x8 chroma_zero = simd_i16x8_splat(128 << YUV_FRACTION_BITS);
-    simd_i16x8 rgb_half = simd_i16x8_splat(1 << (RGB_FRACTION_BITS - 1));
-    f32 scale_one = (f32)(1 << SCALE_FRACTION_BITS);
-    f32 luma_scale = scale_one * (is_full_range ? 1.f : 255.f / 219.f);
-    simd_i16x8 rgb_from_y = simd_i16x8_splat((i16)luma_scale);
-    f32 red_weight = is_bt601 ? 0.299f : 0.2126f;
-    f32 red_from_v = 2.f * (1.f - red_weight);
-    f32 chroma_scale = scale_one * (is_full_range ? 1.f : 255.f / 224.f);
-    simd_i16x8 r_from_v = simd_i16x8_splat((i16)(chroma_scale * red_from_v));
-    f32 blue_weight = is_bt601 ? 0.114f : 0.0722f;
-    f32 green_weight = 1.f - red_weight - blue_weight;
-    f32 blue_from_u = 2.f * (1.f - blue_weight);
-    simd_i16x8 g_from_u = simd_i16x8_splat((i16)(-chroma_scale * blue_from_u * blue_weight / green_weight));
-    simd_i16x8 g_from_v = simd_i16x8_splat((i16)(-chroma_scale * red_from_v * red_weight / green_weight));
-    simd_i16x8 b_from_u = simd_i16x8_splat((i16)(chroma_scale * blue_from_u));
-    simd_u8x16 alpha = simd_u8x16_splat(255);
     META(may_never_end)
     while (is_reading) {
         is_reading = !atomic_load_u32(&camera->should_stop);
@@ -615,58 +567,14 @@ static Thread_Result win32__camera_thread(void *thread) {
 
             if (row_0 != 0) {
                 const u8 *chroma_row_0 = row_0 + (i64)height * pitch;
-                u8 *destination = camera->slot_pixels[back_slot];
+                u8 *destination = camera->slot_pixels[camera->back_slot];
                 for (u32 y = 0; y < height; y += 1) {
                     const u8 *luma_row = row_0 + (i64)y * pitch;
                     const u8 *chroma_row = chroma_row_0 + (i64)(y / 2) * pitch;
-                    u8 *destination_row = destination + (u64)y * width * 4;
-                    for (u32 x = 0; x < width; x += SIMD_PIXEL_COUNT) {
-                        u32 first = MIN(x, width - SIMD_PIXEL_COUNT);
-
-                        simd_u16x8 uv_bytes = simd_u16x8_from_u8x16_bits(simd_u8x16_load(chroma_row + first));
-                        simd_u16x8 u_bits = simd_u16x8_shift_right(simd_u16x8_shift_left(uv_bytes, 8), 8 - YUV_FRACTION_BITS);
-                        simd_i16x8 u = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(u_bits), chroma_zero);
-                        simd_u16x8 v_bits = simd_u16x8_shift_left(simd_u16x8_shift_right(uv_bytes, 8), YUV_FRACTION_BITS);
-                        simd_i16x8 v = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(v_bits), chroma_zero);
-                        simd_i16x8 chroma[3] = {
-                            simd_i16x8_multiply_high(v, r_from_v),
-                            simd_i16x8_add(simd_i16x8_multiply_high(u, g_from_u), simd_i16x8_multiply_high(v, g_from_v)),
-                            simd_i16x8_multiply_high(u, b_from_u),
-                        };
-
-                        simd_u8x16 y_bytes = simd_u8x16_load(luma_row + first);
-                        simd_u16x8 y_bits_low = simd_u16x8_shift_left(simd_u16x8_from_u8x16_low(y_bytes), YUV_FRACTION_BITS);
-                        simd_i16x8 y_low = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(y_bits_low), luma_zero);
-                        simd_i16x8 luma_low = simd_i16x8_add(simd_i16x8_multiply_high(y_low, rgb_from_y), rgb_half);
-                        simd_u16x8 y_bits_high = simd_u16x8_shift_left(simd_u16x8_from_u8x16_high(y_bytes), YUV_FRACTION_BITS);
-                        simd_i16x8 y_high = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(y_bits_high), luma_zero);
-                        simd_i16x8 luma_high = simd_i16x8_add(simd_i16x8_multiply_high(y_high, rgb_from_y), rgb_half);
-
-                        simd_u8x16 rgb[3] = {0};
-                        for (u32 c = 0; c < 3; c += 1) {
-                            simd_i16x8 low = simd_i16x8_add(luma_low, simd_i16x8_interleave_low(chroma[c], chroma[c]));
-                            simd_i16x8 high = simd_i16x8_add(luma_high, simd_i16x8_interleave_high(chroma[c], chroma[c]));
-                            rgb[c] = simd_u8x16_from_i16x8_pair_saturating(simd_i16x8_shift_right(low, RGB_FRACTION_BITS), simd_i16x8_shift_right(high, RGB_FRACTION_BITS));
-                        }
-
-                        u8 *pixels = destination_row + first * 4;
-                        simd_u8x16 rb_low = simd_u8x16_interleave_low(rgb[0], rgb[2]);
-                        simd_u8x16 ga_low = simd_u8x16_interleave_low(rgb[1], alpha);
-                        simd_u8x16_store(pixels + 0, simd_u8x16_interleave_low(rb_low, ga_low));
-                        simd_u8x16_store(pixels + 16, simd_u8x16_interleave_high(rb_low, ga_low));
-                        simd_u8x16 rb_high = simd_u8x16_interleave_high(rgb[0], rgb[2]);
-                        simd_u8x16 ga_high = simd_u8x16_interleave_high(rgb[1], alpha);
-                        simd_u8x16_store(pixels + 32, simd_u8x16_interleave_low(rb_high, ga_high));
-                        simd_u8x16_store(pixels + 48, simd_u8x16_interleave_high(rb_high, ga_high));
-                    }
+                    base_platform_camera_rgba8_from_yuv_row(destination + (u64)y * width * 4, luma_row, chroma_row, width, is_bt601, is_full_range);
                 }
 
-                image_index += 1;
-                camera->slot_index[back_slot] = image_index;
-                u32 previous_ready_slot = atomic_exchange_u32(&camera->ready_slot, back_slot | WIN32_CAMERA_SLOT_IS_NEW);
-                back_slot = previous_ready_slot & WIN32_CAMERA_SLOT_MASK;
-                if (image_index == 1) atomic_store_u32(&camera->status, (u32)Camera_Status_RUNNING);
-                base_platform_request_frame(camera->platform);
+                base_platform_camera_image_publish(camera);
             }
 
             if (is_locked_2d) buffer_2d->methods->Unlock2D(buffer_2d);
@@ -831,7 +739,7 @@ static i64 win32__window_procedure(void *window, u32 message, u64 w, i64 l) {
     enum { SM_CYSIZEFRAME = 33, SM_CXPADDEDBORDER = 92 };
 
     Platform *platform = win32__window_procedure_platform;
-    static Win32_Camera camera;
+    static Base_Camera camera;
     Camera_Status camera_thread_status = (Camera_Status)atomic_load_u32(&camera.status);
     bool message_may_draw = message == WIN32__MESSAGE_FRAME || message == WM_ENTERSIZEMOVE || message == WM_SIZE || message == WM_TIMER || message == WM_WINDOWPOSCHANGING;
     if (message_may_draw) {
@@ -841,9 +749,7 @@ static i64 win32__window_procedure(void *window, u32 message, u64 w, i64 l) {
         void *clipboard_block = 0;
         if (clipboard_size_changes) clipboard_block = GlobalAlloc(GMEM_MOVEABLE, clipboard_size);
 
-        bool camera_is_running = camera.thread_is_running && camera_thread_status == Camera_Status_RUNNING && base_platform_camera_should_be_on(platform);
-        u64 camera_image_byte_count = camera_is_running ? (u64)camera.width * camera.height * 4 : 0;
-        (void)base_platform_memory_get(platform, platform->persistent_arena, platform->frame_arena, camera_image_byte_count);
+        (void)base_platform_memory_get(platform, platform->persistent_arena, platform->frame_arena, base_platform_camera_image_byte_count(platform, &camera, camera_thread_status));
 
         if (clipboard_block != 0) {
             if (win32__clipboard_block != 0) GlobalFree(win32__clipboard_block);
@@ -1210,64 +1116,7 @@ static i64 win32__window_procedure(void *window, u32 message, u64 w, i64 l) {
             gpu__begin_frame(platform);
             base_platform_begin_frame(platform);
 
-            bool should_be_on = base_platform_camera_should_be_on(platform);
-            platform->camera_is_turned_on = should_be_on;
-            bool thread_has_ended = camera.thread_is_running && atomic_load_u32(&camera.thread_has_ended);
-            bool should_stop = !should_be_on || atomic_load_u32(&camera.should_stop);
-            bool joins = thread_has_ended && should_stop;
-            if (joins) {
-                thread_join(&camera.thread);
-                arena_free(&camera.slot_arena);
-                memset(camera.slot_pixels, 0, sizeof camera.slot_pixels);
-                camera.thread_is_running = false;
-            }
-
-            if (!should_be_on && camera.thread_is_running) atomic_store_u32(&camera.should_stop, 1);
-
-            bool starts = should_be_on && !camera.thread_is_running;
-            if (starts) {
-                camera.thread_has_ended = 0;
-                camera.should_stop = 0;
-                camera.status = (u32)Camera_Status_STARTING;
-                camera_thread_status = Camera_Status_STARTING;
-                camera.ready_slot = 2;
-                camera.front_slot = 0;
-                memset(camera.slot_index, 0, sizeof camera.slot_index);
-                camera.platform = platform;
-                camera.thread_is_running = thread_start(&camera.thread, win32__camera_thread, &camera);
-                if (!camera.thread_is_running) camera_thread_status = Camera_Status_NOT_AVAILABLE;
-            }
-
-            bool is_stopping = camera.thread_is_running && atomic_load_u32(&camera.should_stop);
-            Camera_Status status = should_be_on ? camera_thread_status : Camera_Status_OFF;
-            if (should_be_on && is_stopping) status = Camera_Status_STARTING;
-            bool image_is_new = status == Camera_Status_RUNNING && !!(atomic_load_u32(&camera.ready_slot) & WIN32_CAMERA_SLOT_IS_NEW);
-            if (image_is_new) {
-                u32 previous_ready_slot = atomic_exchange_u32(&camera.ready_slot, camera.front_slot);
-                camera.front_slot = previous_ready_slot & WIN32_CAMERA_SLOT_MASK;
-            }
-
-            Camera_Image image = {0};
-            bool has_image = status == Camera_Status_RUNNING;
-            if (has_image) {
-                assert(camera.slot_index[camera.front_slot] != 0);
-                image = (Camera_Image){
-                    .pixels = camera.slot_pixels[camera.front_slot],
-                    .width = camera.width,
-                    .height = camera.height,
-                    .stride = camera.width * 4,
-                    .index = camera.slot_index[camera.front_slot],
-                    .is_front_facing = camera.is_front_facing,
-                };
-            }
-
-            bool takes_still = platform->camera_still_is_requested && image_is_new;
-            if (takes_still) base_platform_camera_still_copy(platform, image);
-
-            frame->camera_status = status;
-            frame->camera_image_to_show = image;
-            frame->camera_image_as_cpu_readable_pixels = image;
-            platform->camera_image_as_cpu_readable_pixels_is_requested = false;
+            base_platform_camera_update(platform, &camera, camera_thread_status, win32__camera_thread);
 
             platform->clipboard_byte_count_max = 0;
             app_update_and_render(platform);

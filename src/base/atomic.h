@@ -28,11 +28,14 @@ ATOMIC_FUNCTION void               atomic_store_u64(volatile unsigned long long 
 
 
 #if defined(_MSC_VER) && !defined(__clang__)
-    #define ATOMIC_COMPILER_GCC_OR_CLANG 0
-    #define ATOMIC_COMPILER_MSVC         1
-#elif defined(__GNUC__) || defined(__clang__)
-    #define ATOMIC_COMPILER_GCC_OR_CLANG 1
-    #define ATOMIC_COMPILER_MSVC         0
+    #define ATOMIC_COMPILER_HAS_GNU_ATOMICS 0
+    #define ATOMIC_COMPILER_MSVC            1
+#elif defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)
+    #define ATOMIC_COMPILER_HAS_GNU_ATOMICS 1
+    #define ATOMIC_COMPILER_MSVC            0
+    #if defined(__TINYC__)
+        #define __ATOMIC_SEQ_CST 5
+    #endif
 #else
     #error "UNIMPLEMENTED: atomics for this compiler"
 #endif
@@ -54,7 +57,7 @@ ATOMIC_FUNCTION unsigned atomic_add_u32(volatile unsigned *target, unsigned valu
     {
         previous = (unsigned)_InterlockedExchangeAdd((volatile long *)target, (long)value);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
         previous = __atomic_fetch_add(target, value, __ATOMIC_SEQ_CST);
     }
@@ -70,7 +73,7 @@ ATOMIC_FUNCTION unsigned long long atomic_add_u64(volatile unsigned long long *t
     {
         previous = (unsigned long long)_InterlockedExchangeAdd64((volatile long long *)target, (long long)value);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
         previous = __atomic_fetch_add(target, value, __ATOMIC_SEQ_CST);
     }
@@ -86,10 +89,10 @@ ATOMIC_FUNCTION unsigned atomic_compare_exchange_u32(volatile unsigned *target, 
     {
         previous = (unsigned)_InterlockedCompareExchange((volatile long *)target, (long)desired, (long)expected);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
         previous = expected;
-        __atomic_compare_exchange_n(target, &previous, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        __atomic_compare_exchange(target, &previous, &desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     }
     #endif
 
@@ -103,10 +106,10 @@ ATOMIC_FUNCTION unsigned long long atomic_compare_exchange_u64(volatile unsigned
     {
         previous = (unsigned long long)_InterlockedCompareExchange64((volatile long long *)target, (long long)desired, (long long)expected);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
         previous = expected;
-        __atomic_compare_exchange_n(target, &previous, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        __atomic_compare_exchange(target, &previous, &desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     }
     #endif
 
@@ -120,9 +123,9 @@ ATOMIC_FUNCTION unsigned atomic_exchange_u32(volatile unsigned *target, unsigned
     {
         previous = (unsigned)_InterlockedExchange((volatile long *)target, (long)value);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
-        previous = __atomic_exchange_n(target, value, __ATOMIC_SEQ_CST);
+        __atomic_exchange(target, &value, &previous, __ATOMIC_SEQ_CST);
     }
     #endif
 
@@ -136,9 +139,9 @@ ATOMIC_FUNCTION unsigned long long atomic_exchange_u64(volatile unsigned long lo
     {
         previous = (unsigned long long)_InterlockedExchange64((volatile long long *)target, (long long)value);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
-        previous = __atomic_exchange_n(target, value, __ATOMIC_SEQ_CST);
+        __atomic_exchange(target, &value, &previous, __ATOMIC_SEQ_CST);
     }
     #endif
 
@@ -152,9 +155,9 @@ ATOMIC_FUNCTION unsigned atomic_load_u32(volatile unsigned *target) {
     {
         value = *target;
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
-        value = __atomic_load_n(target, __ATOMIC_SEQ_CST);
+        __atomic_load(target, &value, __ATOMIC_SEQ_CST);
     }
     #endif
 
@@ -168,9 +171,9 @@ ATOMIC_FUNCTION unsigned long long atomic_load_u64(volatile unsigned long long *
     {
         value = *target;
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
-        value = __atomic_load_n(target, __ATOMIC_SEQ_CST);
+        __atomic_load(target, &value, __ATOMIC_SEQ_CST);
     }
     #endif
 
@@ -182,9 +185,9 @@ ATOMIC_FUNCTION void atomic_store_u32(volatile unsigned *target, unsigned value)
     {
         _InterlockedExchange((volatile long *)target, (long)value);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
-        __atomic_store_n(target, value, __ATOMIC_SEQ_CST);
+        __atomic_store(target, &value, __ATOMIC_SEQ_CST);
     }
     #endif
 }
@@ -194,9 +197,9 @@ ATOMIC_FUNCTION void atomic_store_u64(volatile unsigned long long *target, unsig
     {
         _InterlockedExchange64((volatile long long *)target, (long long)value);
     }
-    #elif ATOMIC_COMPILER_GCC_OR_CLANG
+    #elif ATOMIC_COMPILER_HAS_GNU_ATOMICS
     {
-        __atomic_store_n(target, value, __ATOMIC_SEQ_CST);
+        __atomic_store(target, &value, __ATOMIC_SEQ_CST);
     }
     #endif
 }

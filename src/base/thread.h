@@ -6,14 +6,22 @@
 
 
 #if defined(_WIN32)
+    #define THREAD_OS_LINUX         0
     #define THREAD_OS_UNIMPLEMENTED 0
     #define THREAD_OS_WASM          0
     #define THREAD_OS_WINDOWS       1
 #elif defined(__wasm__) && defined(__wasm_atomics__)
+    #define THREAD_OS_LINUX         0
     #define THREAD_OS_UNIMPLEMENTED 0
     #define THREAD_OS_WASM          1
     #define THREAD_OS_WINDOWS       0
+#elif defined(__linux__)
+    #define THREAD_OS_LINUX         1
+    #define THREAD_OS_UNIMPLEMENTED 0
+    #define THREAD_OS_WASM          0
+    #define THREAD_OS_WINDOWS       0
 #else
+    #define THREAD_OS_LINUX         0
     #define THREAD_OS_UNIMPLEMENTED 1
     #define THREAD_OS_WASM          0
     #define THREAD_OS_WINDOWS       0
@@ -112,6 +120,9 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Entry *ent
 #elif defined(__GNUC__) || defined(__clang__)
     #define THREAD_COMPILER_GCC_OR_CLANG 1
     #define THREAD_COMPILER_MSVC         0
+#else
+    #define THREAD_COMPILER_GCC_OR_CLANG 0
+    #define THREAD_COMPILER_MSVC         0
 #endif
 
 #if THREAD_COMPILER_MSVC && !defined(_M_X64)
@@ -121,6 +132,9 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Entry *ent
 #if !defined(THREAD_NO_SYSTEM_INCLUDE)
     #if THREAD_COMPILER_MSVC
         #include <intrin.h>
+    #endif
+    #if THREAD_OS_LINUX
+        #include <pthread.h>
     #endif
     #if THREAD_OS_WINDOWS
         #include <windows.h>
@@ -163,6 +177,16 @@ THREAD_FUNCTION _Bool             thread_start(Thread *thread, Thread_Entry *ent
         #else
             #error "define `void THREAD_ATOMIC_STORE_U32(volatile unsigned *target, unsigned value)` to store atomically"
         #endif
+    #endif
+#endif
+
+#if THREAD_OS_LINUX
+    long syscall(long number, ...);
+
+    #if defined(__x86_64__)
+        enum { THREAD__SYS_futex = 202, THREAD__SYS_sched_getaffinity = 204 };
+    #else
+        #error "UNIMPLEMENTED: system call numbers on Linux outside x86-64"
     #endif
 #endif
 
@@ -310,6 +334,13 @@ THREAD_FUNCTION void thread_address_wait_while_equal(volatile unsigned *address,
             (void)WaitOnAddress(address, &value, sizeof value, THREAD__INFINITE);
         }
     }
+    #elif THREAD_OS_LINUX
+    {
+        while (thread__atomic_load_u32(address) == value) {
+            enum { THREAD__FUTEX_WAIT_PRIVATE = 128 };
+            (void)syscall(THREAD__SYS_futex, address, THREAD__FUTEX_WAIT_PRIVATE, value, (void *)0);
+        }
+    }
     #elif THREAD_OS_WASM
     {
         while (thread__atomic_load_u32(address) == value) {
@@ -330,6 +361,11 @@ THREAD_FUNCTION void thread_address_wake_all(volatile unsigned *address) {
     {
         WakeByAddressAll((void *)address);
     }
+    #elif THREAD_OS_LINUX
+    {
+        enum { THREAD__FUTEX_WAKE_PRIVATE = 129, THREAD__INT_MAX = 0x7fffffff };
+        (void)syscall(THREAD__SYS_futex, address, THREAD__FUTEX_WAKE_PRIVATE, THREAD__INT_MAX);
+    }
     #elif THREAD_OS_WASM
     {
         THREAD_WASM_ATOMIC_NOTIFY(address, 0xffffffffu);
@@ -346,6 +382,11 @@ THREAD_FUNCTION void thread_address_wake_one(volatile unsigned *address) {
     #if THREAD_OS_WINDOWS
     {
         WakeByAddressSingle((void *)address);
+    }
+    #elif THREAD_OS_LINUX
+    {
+        enum { THREAD__FUTEX_WAKE_PRIVATE = 129 };
+        (void)syscall(THREAD__SYS_futex, address, THREAD__FUTEX_WAKE_PRIVATE, 1);
     }
     #elif THREAD_OS_WASM
     {
@@ -405,6 +446,12 @@ THREAD_FUNCTION void thread_join(Thread *thread) {
         (void)WaitForSingleObject(thread->handle, THREAD__INFINITE);
         CloseHandle(thread->handle);
         thread->handle = 0;
+    }
+    #elif THREAD_OS_LINUX
+    {
+        int error = pthread_join((pthread_t)thread->handle, 0);
+        THREAD_ASSERT(error == 0);
+        (void)error;
     }
     #elif THREAD_OS_WASM
     {
@@ -471,6 +518,13 @@ THREAD_FUNCTION unsigned thread_processor_count(void) {
         enum { THREAD__ALL_PROCESSOR_GROUPS = 0xffff };
         count = (unsigned)GetActiveProcessorCount(THREAD__ALL_PROCESSOR_GROUPS);
     }
+    #elif THREAD_OS_LINUX
+    {
+        enum { THIS_THREAD = 0 };
+        unsigned long long usable_processors[128] = {0};
+        (void)syscall(THREAD__SYS_sched_getaffinity, THIS_THREAD, sizeof usable_processors, usable_processors);
+        for (unsigned i = 0; i < sizeof usable_processors * 8; i += 1) count += (unsigned)(usable_processors[i / 64] >> (i % 64)) & 1;
+    }
     #elif THREAD_OS_WASM
     {
         _Bool memory_can_be_shared = THREAD_JS_CROSS_ORIGIN_ISOLATED();
@@ -495,6 +549,12 @@ THREAD_FUNCTION _Bool thread_start(Thread *thread, Thread_Entry *entry, void *da
     #if THREAD_OS_WINDOWS
     {
         thread->handle = CreateThread(0, 0, entry, thread, 0, 0);
+    }
+    #elif THREAD_OS_LINUX
+    {
+        pthread_t handle = 0;
+        _Bool started = pthread_create(&handle, 0, entry, thread) == 0;
+        if (started) thread->handle = (void *)handle;
     }
     #elif THREAD_OS_WASM
     {

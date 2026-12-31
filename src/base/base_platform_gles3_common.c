@@ -135,6 +135,7 @@ typedef void   (*PFNGLVERTEXATTRIBPOINTERPROC)(GLuint index, GLint size, GLenum 
 #define GL_FRAMEBUFFER_SRGB_EXT         0x8DB9
 #define GL_DEBUG_OUTPUT_SYNCHRONOUS_KHR 0x8242
 #define GL_DEBUG_OUTPUT_KHR             0x92E0
+#define GL_DEBUG_SEVERITY_NOTIFICATION_KHR 0x826B
 META(called_by_os)
 typedef void (*GLDEBUGPROCKHR)(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar *message, const void *user_parameter);
 typedef void (*PFNGLDEBUGMESSAGECALLBACKKHRPROC)(GLDEBUGPROCKHR callback, const void *user_parameter);
@@ -310,7 +311,24 @@ typedef struct {
     GLuint stream_buffers[GPU_Stream_Kind_COUNT];
     GLuint vertex_array;
     u32 enabled_vertex_attributes;
+    GLuint window_framebuffer;
 } GLES3_GPU;
+
+#if BASE_OS != BASE_OS_WASM
+    static void gles3_debug_message_callback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar *message, const void *user_parameter) {
+        (void)source;
+        (void)type;
+        (void)id;
+        (void)user_parameter;
+
+        String string = {0};
+        if (length == -1) string = string_from_cstring(message);
+        else string = (String){ .data = message, .count = (u64)length };
+
+        bool is_notification = severity == GL_DEBUG_SEVERITY_NOTIFICATION_KHR;
+        if (!is_notification && string.count > 0) print("%S%s", string, string.data[string.count - 1] == '\n' ? "" : "\n");
+    }
+#endif
 
 static bool gles3__context_is_lost(void);
 static GLES3_GPU *gles3__gpu_from_platform(Platform *platform);
@@ -403,7 +421,7 @@ static void gpu_backend_commands_draw(Platform *platform) {
         }
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, gles3->window_framebuffer);
     App_Frame_Info *frame = &platform->frame;
     glViewport(0, 0, (GLsizei)roundf(frame->window_size.x), (GLsizei)roundf(frame->window_size.y));
     glDisable(GL_SCISSOR_TEST);
@@ -426,7 +444,7 @@ static void gpu_backend_commands_draw(Platform *platform) {
     } Bound_Uniform_Range;
 
     bool framebuffer_is_bound = true;
-    GLuint bound_framebuffer = 0;
+    GLuint bound_framebuffer = gles3->window_framebuffer;
     GLuint bound_program = 0;
     GLuint bound_textures[GPU_MAX_TEXTURES_PER_DRAW] = {0};
     u8 bound_active_texture_unit = STATE_UNKNOWN;
@@ -447,7 +465,7 @@ static void gpu_backend_commands_draw(Platform *platform) {
     for (u64 command_index = 0; command_index < command_count; command_index += 1) {
         const GPU_Command *command = &gpu->commands[command_index];
 
-        GLuint framebuffer = 0;
+        GLuint framebuffer = gles3->window_framebuffer;
         V2 target_size = frame->window_size;
         if (command->has_target) {
             framebuffer = gles3->textures[command->target_slot].framebuffer;
@@ -489,7 +507,7 @@ static void gpu_backend_commands_draw(Platform *platform) {
                 if (bound_depth_write != 1) glDepthMask(GL_TRUE);
                 bound_depth_write = 1;
                 V4 color = {0};
-                colour_float_from_packed(command->clear_color, &color.x);
+                colour_float_from_packed(command->clear_color, (f32 *)&color);
                 glClearColor(color.x, color.y, color.z, color.w);
                 glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
             } break;

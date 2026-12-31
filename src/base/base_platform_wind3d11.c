@@ -592,7 +592,7 @@ static void gpu_backend_commands_draw(Platform *platform) {
         switch (command->kind) {
             case GPU_Command_Kind_CLEAR: {
                 V4 color = {0};
-                colour_float_from_packed(command->clear_color, &color.x);
+                colour_float_from_packed(command->clear_color, (f32 *)&color);
                 if (!command->has_target) color.w = 1;
                 V4 clip = command->draw.clip;
                 bool has_clip = !!memcmp(&clip, &(V4){0}, sizeof clip);

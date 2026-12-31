@@ -1465,7 +1465,7 @@ static void                 base_ui_render(ui_State *ui);
 #if defined(BASE_UI_IMPLEMENTATION)
 
 #define UI_ASSERT assert
-#define UI_ASSERT_WITH_MESSAGE(expression, ...) do { if (BUILD_DEBUG && !(expression)) panic(__VA_ARGS__); } while (0)
+#define UI_ASSERT_WITH_MESSAGE(expression, ...) do { if (!(expression)) { if (BUILD_DEBUG) panic(__VA_ARGS__); else builtin_unreachable; } } while (0)
 #define UI_MEASURE_TEXT base_ui_measure_text
 #define UI_VSNPRINTF small_vsnprintf
 #define ui_size_t size_t
@@ -3887,7 +3887,7 @@ enum {
 
 static f32 base_ui__contrast_worst(u32 text, const Base_UI__Contrast_Background *backgrounds, u32 background_count, Base_UI__Contrast_Measure measure) {
     V4 text_oklch = {0};
-    colour_oklch_from_packed(text, &text_oklch.x);
+    colour_oklch_from_packed(text, (f32 *)&text_oklch);
     f32 worst = 1000.f;
     for (u32 background_index = 0; background_index < background_count; background_index += 1) {
         u32 background = backgrounds[background_index].color;
@@ -3897,11 +3897,11 @@ static f32 base_ui__contrast_worst(u32 text, const Base_UI__Contrast_Background 
             bool background_reaches_text = false;
             if (transparency > 0) {
                 V4 background_oklch = {0};
-                colour_oklch_from_packed(background, &background_oklch.x);
+                colour_oklch_from_packed(background, (f32 *)&background_oklch);
                 bool text_is_lighter = text_oklch.x > background_oklch.x;
                 u32 worst_backdrop = text_is_lighter ? 0xffffffff : 0x000000ff;
                 background = colour_mixed(background, worst_backdrop, transparency);
-                colour_oklch_from_packed(background, &background_oklch.x);
+                colour_oklch_from_packed(background, (f32 *)&background_oklch);
                 background_reaches_text = text_is_lighter ? background_oklch.x >= text_oklch.x : background_oklch.x <= text_oklch.x;
             }
 
@@ -4272,15 +4272,15 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
     if (theme_is_stale) {
         V4 background = {0};
         const Base_UI_Theme_Preset_Colors *colors_preset = is_dark ? &theme_preset->colors_dark : &theme_preset->colors_light;
-        colour_oklch_from_packed(colors_preset->background_color, &background.x);
+        colour_oklch_from_packed(colors_preset->background_color, (f32 *)&background);
         V4 foreground = {0};
-        colour_oklch_from_packed(colors_preset->foreground_color, &foreground.x);
+        colour_oklch_from_packed(colors_preset->foreground_color, (f32 *)&foreground);
         V4 content = {0};
-        colour_oklch_from_packed(colors_preset->content_color, &content.x);
+        colour_oklch_from_packed(colors_preset->content_color, (f32 *)&content);
         V4 control = {0};
-        colour_oklch_from_packed(colors_preset->control_color, &control.x);
+        colour_oklch_from_packed(colors_preset->control_color, (f32 *)&control);
         V4 accent = {0};
-        colour_oklch_from_packed(colors_preset->accent_color, &accent.x);
+        colour_oklch_from_packed(colors_preset->accent_color, (f32 *)&accent);
 
         const Base_UI_Theme_Preset_Style *style = &theme_preset->style;
         Base_UI_Metrics metrics = style->metrics;
@@ -4459,10 +4459,10 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
                 }
             }
             V4 text_oklch = {0};
-            colour_oklch_from_packed(colors[group->text], &text_oklch.x);
+            colour_oklch_from_packed(colors[group->text], (f32 *)&text_oklch);
             u32 first_background = backgrounds[0].color;
             V4 first_background_oklch = {0};
-            colour_oklch_from_packed(first_background, &first_background_oklch.x);
+            colour_oklch_from_packed(first_background, (f32 *)&first_background_oklch);
             static const f32 contrast_minimum = 4.5f;
             static const f32 lightness_contrast_minimum = 60.f;
             bool theme_text_reads_well = base_ui__contrast_worst(colors[group->text], backgrounds, background_count, Base_UI__Contrast_Measure_APCA) >= lightness_contrast_minimum;
@@ -4500,9 +4500,9 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         for (Base_UI_Material_Kind kind = 0; kind < Base_UI_Material_Kind_COUNT && background_is_dark; kind += 1) {
             u32 *material_colors = theme.material_colors[kind];
             V4 base_oklch = {0};
-            colour_oklch_from_packed(material_colors[Base_UI_Material_Color_BASE], &base_oklch.x);
+            colour_oklch_from_packed(material_colors[Base_UI_Material_Color_BASE], (f32 *)&base_oklch);
             V4 glow_oklch = {0};
-            colour_oklch_from_packed(material_colors[Base_UI_Material_Color_GLOW], &glow_oklch.x);
+            colour_oklch_from_packed(material_colors[Base_UI_Material_Color_GLOW], (f32 *)&glow_oklch);
             static const f32 grey_chroma_maximum = 0.03f;
             bool base_is_grey = base_oklch.y < grey_chroma_maximum;
             static const f32 dark_glow_lightness_scale = 1.12f;
@@ -4513,7 +4513,7 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
             bool glow_is_too_light = !is_control_strong && glow_oklch.w > 0 && glow_oklch.x > lightness_maximum;
             if (glow_is_too_light && base_is_grey) glow_oklch.w = MIN(glow_oklch.w, (lightness_maximum - base_oklch.x) / (glow_oklch.x - base_oklch.x));
             if (glow_is_too_light && !base_is_grey) glow_oklch = (V4){ .x = lightness_maximum, .y = dark_glow_lightness_scale * base_oklch.y, .z = base_oklch.z, .w = 1.f };
-            if (glow_is_too_light) material_colors[Base_UI_Material_Color_GLOW] = colour_packed_from_oklch(&glow_oklch.x);
+            if (glow_is_too_light) material_colors[Base_UI_Material_Color_GLOW] = colour_packed_from_oklch((f32 *)&glow_oklch);
         }
 
         if (background_is_dark) {
@@ -4525,7 +4525,7 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
 
         V4 control_strong_oklch = {0};
         u32 control_strong = theme.material_colors[Base_UI_Material_Kind_CONTROL_STRONG][Base_UI_Material_Color_BASE];
-        colour_oklch_from_packed(control_strong, &control_strong_oklch.x);
+        colour_oklch_from_packed(control_strong, (f32 *)&control_strong_oklch);
         f32 darkening_failing = 0;
         f32 darkening_passing = 1.f;
         // NOTE(felix): A checked radio button or checkbox shows its white mark on the accent, lightened by the material and by the gloss at the mark's top edge. On a dark window the accent's lightness is lowered until the mark reaches 3:1 there, the minimum for graphics that are not text.
@@ -4543,7 +4543,7 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
             V4 seen_oklch = control_strong_oklch;
             seen_oklch.x *= 1.f - darkening;
             seen_oklch.x += checked_lightening * (1.f - seen_oklch.x);
-            u32 seen_under_highlight = colour_mixed(colour_packed_from_oklch(&seen_oklch.x), white, checked_highlight);
+            u32 seen_under_highlight = colour_mixed(colour_packed_from_oklch((f32 *)&seen_oklch), white, checked_highlight);
             bool passes = colour_contrast_ratio(mark, seen_under_highlight) >= mark_contrast_minimum;
             if (passes) darkening_passing = darkening;
             else darkening_failing = darkening;
@@ -4553,9 +4553,9 @@ static ui_Box *base_ui_begin(ui_State *ui, App_Frame_Info *frame, f32 scale, con
         V4 darkened_strong_oklch = control_strong_oklch;
         darkened_strong_oklch.x *= 1.f - darkening_passing;
         darkened_strong_oklch.x += checked_lightening * (1.f - darkened_strong_oklch.x);
-        bool mark_passes_undarkened = colour_contrast_ratio(mark, colour_mixed(colour_packed_from_oklch(&undarkened_oklch.x), white, checked_highlight)) >= mark_contrast_minimum;
+        bool mark_passes_undarkened = colour_contrast_ratio(mark, colour_mixed(colour_packed_from_oklch((f32 *)&undarkened_oklch), white, checked_highlight)) >= mark_contrast_minimum;
         bool darkens_indicator = background_is_dark && !mark_passes_undarkened;
-        colors[Base_UI_Color_INDICATOR_CHECKED] = colour_packed_from_oklch(darkens_indicator ? &darkened_strong_oklch.x : &undarkened_oklch.x);
+        colors[Base_UI_Color_INDICATOR_CHECKED] = colour_packed_from_oklch(darkens_indicator ? (f32 *)&darkened_strong_oklch : (f32 *)&undarkened_oklch);
 
         theme.help_tag_style.bg_color = theme.colors[Base_UI_Color_HELP_TAG_BACKGROUND];
         theme.help_tag_style.fg_color = theme.colors[Base_UI_Color_HELP_TAG_TEXT];
@@ -7026,7 +7026,7 @@ static void base_ui_combo_box_begin(ui_State *ui, Base_UI_Combo_Box *combo_box, 
             popover.frame->size[ui_Y] = popover.is_at_window_bottom ? (ui_Size){ .kind = ui_Size_Kind_GROW } : (ui_Size){ .kind = ui_Size_Kind_FIXED, .value = (f32)PANEL_HEIGHT_BESIDE_FIELD };
             popover_content = popover.content;
             popover_content->flags &= ~(ui_Flags)ui_Flag_SCROLL_Y;
-            field->flags &= ~(Base_UI_Text_Field_Flags)Base_UI_Text_Field_Flag_COMBO_BOX;
+            field->flags &= (Base_UI_Text_Field_Flags)~Base_UI_Text_Field_Flag_COMBO_BOX;
             if (!list_was_shown) field->takes_focus = true;
             UI_PARENT(ui, popover_content) result = base_ui_text_field(ui, field, "##combo box panel field %x", box->key_hash);
         }
@@ -8306,7 +8306,7 @@ static ui_Box *base_ui_title_bar(ui_State *ui) {
         line->style.bg_color = is_active ? colors[Base_UI_Color_UNIFIED_TOOLBAR_LINE] : colors[Base_UI_Color_WINDOW_TITLE_BAR_LINE];
         base_ui__title_bar.line = line;
 
-        if (BASE_OS == BASE_OS_WINDOWS) {
+        if (BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_LINUX) {
             assert(platform->window_title_bar_is_drawn_by_app);
             ui_Box *title_row = ui_push(ui, ui_Flag_CHILD_AXIS_X, 0);
             title_row->size[ui_X] = (ui_Size){ .kind = ui_Size_Kind_GROW };
@@ -10835,7 +10835,7 @@ static Base_UI_Text_Field_Result base_ui_search_field(ui_State *ui, Base_UI_Text
     Platform *platform = ui->user_data;
     App_Frame_Info *frame = &platform->frame;
     bool is_as_high_as_button = toolbar != 0 || frame->main_pointer_is_finger;
-    field->flags &= ~(Base_UI_Text_Field_Flags)Base_UI_Text_Field_Flag_BUTTON_HEIGHT;
+    field->flags &= (Base_UI_Text_Field_Flags)~Base_UI_Text_Field_Flag_BUTTON_HEIGHT;
     field->flags |= Base_UI_Text_Field_Flag_SEARCH;
     if (is_as_high_as_button) field->flags |= Base_UI_Text_Field_Flag_BUTTON_HEIGHT;
     if (field->placeholder == 0) field->placeholder = "Search";
@@ -12913,7 +12913,7 @@ static void base_ui__draw_material(Platform *platform, const Base_UI_Material_Dr
     }
 
     V4 base_oklch = {0};
-    colour_oklch_from_packed(draw->base_color, &base_oklch.x);
+    colour_oklch_from_packed(draw->base_color, (f32 *)&base_oklch);
     u32 flags = draw->clip.rounded_square_corners << MATERIAL_CLIP_SQUARE_CORNERS_SHIFT;
     if (draw->is_pressed) flags |= Material_Flag_IS_PRESSED;
     if (draw->is_lit_from_left) flags |= Material_Flag_LIT_FROM_LEFT;
@@ -13084,11 +13084,7 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             base_gpu_draw_rectangle(platform, &shadow);
         }
 
-        #if !PLATFORM_NONE
-        {
-            if (draw == Base_UI_Draw_CUSTOM) app_ui_box_draw(platform, box, box_rectangle, clip);
-        }
-        #endif
+        if (draw == Base_UI_Draw_CUSTOM) app_ui_box_draw(platform, box, box_rectangle, clip);
 
         bool is_disabled = !!(box->flags & ui_Flag_DISABLED_BUT_SWALLOWS_INPUT);
         u32 text_color = is_disabled ? base_ui_theme->colors[Base_UI_Color_TEXT_DISABLED] : box->style.fg_color;
@@ -13168,12 +13164,12 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                 f32 gradient_lightness_change = has_textured_bezel ? 0.1f : 0.03f;
                 if (is_pushed_in) gradient_lightness_change = has_textured_bezel ? -0.1f : -0.06f;
                 V4 top_oklch = {0};
-                colour_oklch_from_packed(background_color, &top_oklch.x);
+                colour_oklch_from_packed(background_color, (f32 *)&top_oklch);
                 V4 bottom_oklch = top_oklch;
                 top_oklch.x += gradient_lightness_change;
                 bottom_oklch.x -= gradient_lightness_change;
-                u32 top_color = colour_packed_from_oklch(&top_oklch.x);
-                u32 bottom_color = colour_packed_from_oklch(&bottom_oklch.x);
+                u32 top_color = colour_packed_from_oklch((f32 *)&top_oklch);
+                u32 bottom_color = colour_packed_from_oklch((f32 *)&bottom_oklch);
                 if (draws_textured_colors) {
                     f32 pressed_darkening = (box->flags & ui_Flag_HELD_OVER) ? 0.18f : 0;
                     top_color = colour_darkened(base_ui_theme->colors[Base_UI_Color_TEXTURED_TOP], pressed_darkening);
@@ -13257,27 +13253,27 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     base_color = box->style.bg_color;
                     border_top_color = border_bottom_color = box->style.border_color;
                     V4 box_oklch = {0};
-                    colour_oklch_from_packed(base_color, &box_oklch.x);
+                    colour_oklch_from_packed(base_color, (f32 *)&box_oklch);
                     V4 strong_oklch = {0};
-                    colour_oklch_from_packed(material_colors[Base_UI_Material_Color_BASE], &strong_oklch.x);
+                    colour_oklch_from_packed(material_colors[Base_UI_Material_Color_BASE], (f32 *)&strong_oklch);
                     V4 glow_oklch = {0};
-                    colour_oklch_from_packed(material_colors[Base_UI_Material_Color_GLOW], &glow_oklch.x);
+                    colour_oklch_from_packed(material_colors[Base_UI_Material_Color_GLOW], (f32 *)&glow_oklch);
                     f32 box_chroma_fraction = strong_oklch.y > 0 ? MIN(box_oklch.y / strong_oklch.y, 1.f) : 0;
                     glow_oklch.y *= box_chroma_fraction;
                     glow_oklch.z = box_oklch.z;
-                    glow_color = colour_packed_from_oklch(&glow_oklch.x);
+                    glow_color = colour_packed_from_oklch((f32 *)&glow_oklch);
                 }
                 bool is_red = material_part == Base_UI_Material_Part_DESTROYS;
                 if (is_red) {
                     base_color = base_ui_theme->colors[Base_UI_Color_BUTTON_DESTROYS];
                     V4 red_oklch = {0};
-                    colour_oklch_from_packed(base_color, &red_oklch.x);
+                    colour_oklch_from_packed(base_color, (f32 *)&red_oklch);
                     u32 *tinted_colors[] = { &border_top_color, &border_bottom_color, &glow_color };
                     for (u32 i = 0; i < COUNT_OF(tinted_colors); i += 1) {
                         V4 oklch = {0};
-                        colour_oklch_from_packed(*tinted_colors[i], &oklch.x);
+                        colour_oklch_from_packed(*tinted_colors[i], (f32 *)&oklch);
                         oklch.z = red_oklch.z;
-                        *tinted_colors[i] = colour_packed_from_oklch(&oklch.x);
+                        *tinted_colors[i] = colour_packed_from_oklch((f32 *)&oklch);
                     }
                 }
                 if (material_part == Base_UI_Material_Part_MENU) {
@@ -13379,9 +13375,9 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
             bool previous_is_focused = previous_is_segment && !!(previous->flags & ui_Flag_FOCUSED) && platform->frame.window_is_focused;
             u32 previous_border_color = previous_is_focused ? base_ui_theme->colors[Base_UI_Color_FOCUS_RING] : (previous_is_segment ? previous->style.border_color : 0);
             V4 previous_border_oklch = {0};
-            colour_oklch_from_packed(previous_border_color, &previous_border_oklch.x);
+            colour_oklch_from_packed(previous_border_color, (f32 *)&previous_border_oklch);
             V4 box_border_oklch = {0};
-            colour_oklch_from_packed(box_border_color, &box_border_oklch.x);
+            colour_oklch_from_packed(box_border_color, (f32 *)&box_border_oklch);
             bool previous_border_is_darker = previous_is_segment && previous_border_oklch.x < box_border_oklch.x;
             bool darker_border_wins = previous_border_is_darker && !shows_focus_ring && !is_pushed_in;
             bool previous_owns_shared_border = previous_is_focused || darker_border_wins;
@@ -13539,8 +13535,8 @@ static void base_ui__render_box_look(Platform *platform, ui_Box *box, Base_UI_Bo
                     .phase = is_vertical ? 1.f - stripe_phase : stripe_phase,
                     .radius = inside_radius,
                 };
-                colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_LIGHT], &stripe_arguments.light_color.x);
-                colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_DARK], &stripe_arguments.dark_color.x);
+                colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_LIGHT], (f32 *)&stripe_arguments.light_color);
+                colour_float_from_packed(base_ui_theme->colors[Base_UI_Color_PROGRESS_STRIPE_DARK], (f32 *)&stripe_arguments.dark_color);
                 GPU_Draw stripes = {
                     .target = platform->gpu_draw_target,
                     .clip = clip.rectangle,

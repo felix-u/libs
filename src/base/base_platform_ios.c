@@ -282,7 +282,7 @@ static _Bool platform__did_launch(id self, SEL command, id app, id options) {
     // TODO(felix): Remove.
     if (false) {
         V4 rgba = {0};
-        colour_float_from_packed(platform__.base.clear_color, &rgba.x);
+        colour_float_from_packed(platform__.base.clear_color, (f32 *)&rgba);
         CGColorRef color = CGColorCreateSRGB(rgba.x, rgba.y, rgba.z, rgba.w);
 
         id layer = ((id(*)(id, SEL))objc_msgSend)(platform__.view, sel_registerName("layer"));
@@ -510,7 +510,7 @@ static void platform__tick(id self, SEL command, id link) {
             ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setLoadAction:"), MTLLoadActionClear);
             ((void(*)(id, SEL, unsigned long))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setStoreAction:"), MTLStoreActionStore);
             V4 clear_rgba = {0};
-            colour_float_from_packed(platform__.base.clear_color, &clear_rgba.x);
+            colour_float_from_packed(platform__.base.clear_color, (f32 *)&clear_rgba);
             MTLClearColor clear = { .red = clear_rgba.x, .green = clear_rgba.y, .blue = clear_rgba.z, .alpha = clear_rgba.w };
             ((void(*)(id, SEL, MTLClearColor))(void *)objc_msgSend)(color_attachment_0, sel_registerName("setClearColor:"), clear);
 

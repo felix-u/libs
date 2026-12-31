@@ -22,7 +22,7 @@
     META(applies_to = memset: allow_ignored_result)
 #endif
 
-#if COMPILER_CLANG || COMPILER_GCC
+#if COMPILER_CLANG || COMPILER_GCC || COMPILER_TCC
     typedef __builtin_va_list va_list;
     #define va_start(arguments, last_parameter)  __builtin_va_start(arguments, last_parameter)
     #define va_arg(arguments, T)                 __builtin_va_arg(arguments, T)
@@ -100,9 +100,7 @@ _Static_assert(sizeof(f64) == 8, "");
     #define BASE_APP_NAME "App"
 #endif
 
-#if BASE_OS == BASE_OS_LINUX
-    #error "TODO(felix)"
-#elif BASE_OS & BASE_OS_ANY_APPLE
+#if BASE_OS & BASE_OS_ANY_POSIX
     #define _WSTATUS(x)    ((x) & 0177)
     #define	_WSTOPPED      0177
     #define WEXITSTATUS(x) (int)(((unsigned)(x) >> 8) & 0xff)
@@ -110,59 +108,85 @@ _Static_assert(sizeof(f64) == 8, "");
     #define WIFSIGNALED(x) (_WSTATUS(x) != _WSTOPPED && _WSTATUS(x) != 0)
     #define WTERMSIG(x)	   (_WSTATUS(x))
 
-    extern int errno;
-
     META(indistinct) typedef unsigned long uintptr_t;
 
-    META(indistinct) typedef i64 __darwin_blkcnt_t;
-    META(indistinct) typedef i32 __darwin_blksize_t;
-    META(indistinct) typedef i32 __darwin_dev_t;
-    META(indistinct) typedef u32 __darwin_gid_t;
-    META(indistinct) typedef u64 __darwin_ino_t; // assumes __DARWIN_64_BIT_INO_T
-    META(indistinct) typedef u16 __darwin_mode_t;
-    META(indistinct) typedef i64 __darwin_off_t;
-    META(indistinct) typedef i32 __darwin_pid_t;
-    #define __PTHREAD_ATTR_SIZE__ 56 // assumes __LP64__, meaning we're building for 64-bit
-    typedef struct {
-        long sig;
-        char opaque[__PTHREAD_ATTR_SIZE__];
-    } __darwin_pthread_attr_t;
-    typedef struct __darwin_pthread_handler_rec {
-        void (*routine)(void *);
-        void *arg;
-        struct __darwin_pthread_handler_rec *next;
-    } __darwin_pthread_handler_rec;
-    #define __PTHREAD_SIZE__ 8176 // assumes __LP64__, meaning we're building for 64-bit
-    struct _opaque_pthread_t {
-        long sig;
-        struct __darwin_pthread_handler_rec *cleanup_stack;
-        char opaque[__PTHREAD_SIZE__];
-    };
-    typedef struct _opaque_pthread_t *__darwin_pthread_t;
-    META(indistinct) typedef unsigned long __darwin_size_t; _Static_assert(sizeof(__darwin_size_t) == 8, "assumes 64-bit");
-    META(indistinct) typedef long __darwin_ssize_t; _Static_assert(sizeof(__darwin_ssize_t) == 8, "assumes 64-bit");
-    META(indistinct) typedef u32 __darwin_uid_t;
-    META(indistinct) typedef long __darwin_time_t;
+    #if BASE_OS == BASE_OS_LINUX
+        #if BASE_ARCH != BASE_ARCH_X86_64
+            #error "UNIMPLEMENTED: libc types on Linux outside x86-64"
+        #endif
 
-    typedef void                    FILE;
-    META(indistinct) typedef __darwin_blkcnt_t       blkcnt_t;
-    META(indistinct) typedef __darwin_blksize_t      blksize_t;
-    META(indistinct) typedef int                     clockid_t; // system enum
-    META(indistinct) typedef __darwin_dev_t          dev_t;
-    META(indistinct) typedef __darwin_gid_t          gid_t;
-    META(indistinct) typedef __darwin_ino_t          ino_t;
-    META(indistinct) typedef __darwin_mode_t         mode_t;
-    META(indistinct) typedef u16                     nlink_t;
-    META(indistinct) typedef __darwin_off_t          off_t;
-    META(indistinct) typedef __darwin_pid_t          pid_t;
-    typedef __darwin_pthread_attr_t pthread_attr_t;
-    typedef __darwin_pthread_t      pthread_t;
-    META(indistinct) typedef __darwin_size_t         size_t;
-    META(indistinct) typedef __darwin_ssize_t        ssize_t;
-    META(indistinct) typedef __darwin_time_t         time_t;
-    META(indistinct) typedef __darwin_uid_t          uid_t;
+        int *__errno_location(void);
+        #define errno (*__errno_location())
+
+        META(indistinct) typedef i64           blkcnt_t;
+        META(indistinct) typedef i64           blksize_t;
+        META(indistinct) typedef u64           dev_t;
+        META(indistinct) typedef u32           gid_t;
+        META(indistinct) typedef u64           ino_t;
+        META(indistinct) typedef u32           mode_t;
+        META(indistinct) typedef u64           nlink_t;
+        META(indistinct) typedef i64           off_t;
+        META(indistinct) typedef i32           pid_t;
+        typedef union { char opaque[56]; long align; } pthread_attr_t;
+        META(indistinct) typedef unsigned long pthread_t;
+        META(indistinct) typedef unsigned long size_t; _Static_assert(sizeof(size_t) == 8, "assumes 64-bit");
+        META(indistinct) typedef long          ssize_t; _Static_assert(sizeof(ssize_t) == 8, "assumes 64-bit");
+        META(indistinct) typedef long          time_t;
+        META(indistinct) typedef u32           uid_t;
+    #else
+        extern int errno;
+
+        META(indistinct) typedef i64 __darwin_blkcnt_t;
+        META(indistinct) typedef i32 __darwin_blksize_t;
+        META(indistinct) typedef i32 __darwin_dev_t;
+        META(indistinct) typedef u32 __darwin_gid_t;
+        META(indistinct) typedef u64 __darwin_ino_t; // assumes __DARWIN_64_BIT_INO_T
+        META(indistinct) typedef u16 __darwin_mode_t;
+        META(indistinct) typedef i64 __darwin_off_t;
+        META(indistinct) typedef i32 __darwin_pid_t;
+        #define __PTHREAD_ATTR_SIZE__ 56 // assumes __LP64__, meaning we're building for 64-bit
+        typedef struct {
+            long sig;
+            char opaque[__PTHREAD_ATTR_SIZE__];
+        } __darwin_pthread_attr_t;
+        typedef struct __darwin_pthread_handler_rec {
+            void (*routine)(void *);
+            void *arg;
+            struct __darwin_pthread_handler_rec *next;
+        } __darwin_pthread_handler_rec;
+        #define __PTHREAD_SIZE__ 8176 // assumes __LP64__, meaning we're building for 64-bit
+        struct _opaque_pthread_t {
+            long sig;
+            struct __darwin_pthread_handler_rec *cleanup_stack;
+            char opaque[__PTHREAD_SIZE__];
+        };
+        typedef struct _opaque_pthread_t *__darwin_pthread_t;
+        META(indistinct) typedef unsigned long __darwin_size_t; _Static_assert(sizeof(__darwin_size_t) == 8, "assumes 64-bit");
+        META(indistinct) typedef long __darwin_ssize_t; _Static_assert(sizeof(__darwin_ssize_t) == 8, "assumes 64-bit");
+        META(indistinct) typedef u32 __darwin_uid_t;
+        META(indistinct) typedef long __darwin_time_t;
+
+        META(indistinct) typedef __darwin_blkcnt_t       blkcnt_t;
+        META(indistinct) typedef __darwin_blksize_t      blksize_t;
+        META(indistinct) typedef __darwin_dev_t          dev_t;
+        META(indistinct) typedef __darwin_gid_t          gid_t;
+        META(indistinct) typedef __darwin_ino_t          ino_t;
+        META(indistinct) typedef __darwin_mode_t         mode_t;
+        META(indistinct) typedef u16                     nlink_t;
+        META(indistinct) typedef __darwin_off_t          off_t;
+        META(indistinct) typedef __darwin_pid_t          pid_t;
+        typedef __darwin_pthread_attr_t pthread_attr_t;
+        typedef __darwin_pthread_t      pthread_t;
+        META(indistinct) typedef __darwin_size_t         size_t;
+        META(indistinct) typedef __darwin_ssize_t        ssize_t;
+        META(indistinct) typedef __darwin_time_t         time_t;
+        META(indistinct) typedef __darwin_uid_t          uid_t;
+    #endif
+
+    META(indistinct) typedef int clockid_t; // system enum
+    typedef void FILE;
     struct timespec {
-        __darwin_time_t tv_sec;
+        time_t tv_sec;
         long tv_nsec;
     };
     struct tm {
@@ -178,26 +202,47 @@ _Static_assert(sizeof(f64) == 8, "");
         long tm_gmtoff;
         char *tm_zone;
     };
-    struct stat { // assume _DARWIN_FEATURE_64_BIT_INODE
-        dev_t           st_dev;           /* ID of device containing file */
-        mode_t          st_mode;          /* Mode of file (see below) */
-        nlink_t         st_nlink;         /* Number of hard links */
-        ino_t           st_ino;           /* File serial number */
-        uid_t           st_uid;           /* User ID of the file */
-        gid_t           st_gid;           /* Group ID of the file */
-        dev_t           st_rdev;          /* Device ID */
-        struct timespec st_atimespec;     /* time of last access */
-        struct timespec st_mtimespec;     /* time of last data modification */
-        struct timespec st_ctimespec;     /* time of last status change */
-        struct timespec st_birthtimespec; /* time of file creation(birth) */
-        off_t           st_size;          /* file size, in bytes */
-        blkcnt_t        st_blocks;        /* blocks allocated for file */
-        blksize_t       st_blksize;       /* optimal blocksize for I/O */
-        u32             st_flags;         /* user defined flags for file */
-        u32             st_gen;           /* file generation number */
-        i32             st_lspare;        /* RESERVED: DO NOT USE! */
-        i64             st_qspare[2];     /* RESERVED: DO NOT USE! */
-    };
+    #if BASE_OS == BASE_OS_LINUX
+        struct stat {
+            dev_t           st_dev;
+            ino_t           st_ino;
+            nlink_t         st_nlink;
+            mode_t          st_mode;
+            uid_t           st_uid;
+            gid_t           st_gid;
+            i32             st_padding;
+            dev_t           st_rdev;
+            off_t           st_size;
+            blksize_t       st_blksize;
+            blkcnt_t        st_blocks;
+            struct timespec st_atim;
+            struct timespec st_mtim;
+            struct timespec st_ctim;
+            i64             st_reserved[3];
+        };
+        _Static_assert(sizeof(struct stat) == 144, "must match libc");
+    #else
+        struct stat { // assume _DARWIN_FEATURE_64_BIT_INODE
+            dev_t           st_dev;           /* ID of device containing file */
+            mode_t          st_mode;          /* Mode of file (see below) */
+            nlink_t         st_nlink;         /* Number of hard links */
+            ino_t           st_ino;           /* File serial number */
+            uid_t           st_uid;           /* User ID of the file */
+            gid_t           st_gid;           /* Group ID of the file */
+            dev_t           st_rdev;          /* Device ID */
+            struct timespec st_atimespec;     /* time of last access */
+            struct timespec st_mtimespec;     /* time of last data modification */
+            struct timespec st_ctimespec;     /* time of last status change */
+            struct timespec st_birthtimespec; /* time of file creation(birth) */
+            off_t           st_size;          /* file size, in bytes */
+            blkcnt_t        st_blocks;        /* blocks allocated for file */
+            blksize_t       st_blksize;       /* optimal blocksize for I/O */
+            u32             st_flags;         /* user defined flags for file */
+            u32             st_gen;           /* file generation number */
+            i32             st_lspare;        /* RESERVED: DO NOT USE! */
+            i64             st_qspare[2];     /* RESERVED: DO NOT USE! */
+        };
+    #endif
 
     void    abort(void);
     int     chdir(const char *path);
@@ -213,10 +258,14 @@ _Static_assert(sizeof(f64) == 8, "");
     struct tm *localtime_r(const time_t *clock, struct tm *result);
     int     lstat(const char *path, struct stat *buffer);
     int     mkdir(const char *path, mode_t mode);
-    int     pthread_create(pthread_t *, const pthread_attr_t *, void *(*start_routine)(void *), void *argument);
+    META(called_by_os)
+    typedef void *(*pthread_start_routine)(void *parameter);
+    int     pthread_create(pthread_t *, const pthread_attr_t *, pthread_start_routine start_routine, void *argument);
+    int     pthread_join(pthread_t, void **result);
     char   *realpath(const char *file_name, char *resolved_name); //  __DARWIN_EXTSN(realpath); // NOTE(felix): `__DARWIN_EXTSN` needed to silence "error: cannot apply asm label to function after its first use"
     int     close(int descriptor);
     int     dup2(int descriptor, int new_descriptor);
+    int     kill(pid_t, int signal);
     int     pipe(int descriptors[2]);
     ssize_t read(int descriptor, void *buffer, size_t number_of_bytes);
     int     remove(const char *path);
@@ -226,9 +275,11 @@ _Static_assert(sizeof(f64) == 8, "");
     pid_t   waitpid(pid_t, int *status, int options);
     ssize_t write(int descriptor, const void *buffer, size_t number_of_bytes);
 
-    void *memcpy(void *destination, const void *source, size_t number_of_bytes);
-    void *memset(void *destination, int byte, size_t length);
-    int   memcmp(const void *s1, const void *s2, size_t number_of_bytes);
+    #if LINK_CRT
+        void *memcpy(void *destination, const void *source, size_t number_of_bytes);
+        void *memset(void *destination, int byte, size_t length);
+        int   memcmp(const void *s1, const void *s2, size_t number_of_bytes);
+    #endif
 
     #define os_abort() abort()
     #define os_exit(code) exit(code)
@@ -282,6 +333,7 @@ _Static_assert(sizeof(f64) == 8, "");
         unsigned long dwThreadId;
     } PROCESS_INFORMATION;
     int  CreatePipe(void **read_pipe, void **write_pipe, struct _SECURITY_ATTRIBUTES *pipe_attributes, unsigned long size);
+    int  TerminateProcess(void *process, unsigned exit_code);
     int  CreateProcessW(const unsigned short *application_name, unsigned short *command_line, struct _SECURITY_ATTRIBUTES *process_attributes, struct _SECURITY_ATTRIBUTES *thread_attributes, int should_inherit_handles, unsigned long creation_flags, void *environment, const unsigned short *current_directory, STARTUPINFOW *, PROCESS_INFORMATION *);
     int  SetHandleInformation(void *object, unsigned long mask, unsigned long flags);
     void OutputDebugStringW(const unsigned short *output_string);
@@ -406,7 +458,7 @@ _Static_assert(sizeof(f64) == 8, "");
 #elif COMPILER_MSVC
     #define builtin_assume(expr) __assume(expr)
     #define breakpoint __debugbreak()
-    #define builtin_unreachable assert(false)
+    #define builtin_unreachable __assume(0)
 
     long      _InterlockedCompareExchange(volatile long *target, long desired, long expected);
     long long _InterlockedCompareExchange64(volatile long long *target, long long desired, long long expected);
@@ -418,6 +470,11 @@ _Static_assert(sizeof(f64) == 8, "");
     long long _InterlockedExchangeAdd64(volatile long long *target, long long value);
     void      _ReadWriteBarrier(void);
     #pragma intrinsic(_InterlockedCompareExchange, _InterlockedCompareExchange64, _InterlockedExchange, _InterlockedExchange64, _InterlockedExchangeAdd, _InterlockedExchangeAdd64, _ReadWriteBarrier)
+
+#elif COMPILER_TCC
+    #define builtin_assume(expr) { if (!(expr)) unreachable; }
+    #define builtin_unreachable __builtin_unreachable()
+    #define breakpoint __asm__ volatile("ud2")
 
 #elif COMPILER_STANDARD
     // NOTE(felix): Not tested at all.
@@ -476,10 +533,15 @@ _Static_assert(sizeof(f64) == 8, "");
 #include "base/atomic.h"
 
 META(applies_to = Thread_Entry: called_by_os)
-#if BASE_OS == BASE_OS_WINDOWS || defined(__wasm_atomics__)
+#if BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_LINUX || defined(__wasm_atomics__)
     META(applies_to = thread_address_wait_while_equal: may_never_end)
 #endif
 META(applies_to = thread_barrier_wait: allow_ignored_result)
+#if COMPILER_TCC
+    #define THREAD_ATOMIC_ADD_U32(target, value) atomic_add_u32((target), (value))
+    #define THREAD_ATOMIC_LOAD_U32(target) atomic_load_u32(target)
+    #define THREAD_ATOMIC_STORE_U32(target, value) atomic_store_u32((target), (value))
+#endif
 #define THREAD_FUNCTION static
 #define THREAD_NO_SYSTEM_INCLUDE
 #include "base/thread.h"
@@ -514,6 +576,9 @@ typedef arena_Scratch Scratch;
 static void log_internal_with_location(const char *file, u64 line, const char *func, const char *format, ...);
 static void log_internal_with_location_v(const char *file, u64 line, const char *func, const char *format, va_list arguments);
 static void os_show_fatal_error(const char *file, u64 line, const char *function, const char *format, ...);
+#if BASE_OS == BASE_OS_LINUX && !PLATFORM_NONE
+    static void linux__fatal_error_notify(const char *text);
+#endif
 
 #define panic(...) do { \
     os_show_fatal_error(__FILE__, __LINE__, __func__, "panic: " __VA_ARGS__); \
@@ -534,7 +599,7 @@ static void *arena_array_reserve_(Arena *arena, META(invalidates) void *data, si
 #define CLAMP_HIGH MIN
 #define CLAMP(value, low, high) CLAMP_HIGH(CLAMP_LOW((value), (low)), (high))
 #define COUNT_OF(array) (sizeof (array) / sizeof (array)[0])
-#if COMPILER_CLANG || COMPILER_GCC
+#if COMPILER_CLANG || COMPILER_GCC || COMPILER_TCC
     #define OFFSET_OF(type, member) __builtin_offsetof(type, member)
 #else
     #define OFFSET_OF(type, member) ((u64)&(((type *)0)->member))
@@ -556,11 +621,13 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
 }
 
 #if !LINK_CRT && BASE_OS != BASE_OS_WASM
-    #pragma function(memcmp)
-    #pragma function(memcpy)
-    #pragma function(memset)
+    #if BASE_OS == BASE_OS_WINDOWS
+        #pragma function(memcmp)
+        #pragma function(memcpy)
+        #pragma function(memset)
+    #endif
 
-    int memcmp(const void *a, const void *b, u64 byte_count) {
+    int memcmp(const void *a, const void *b, size_t byte_count) {
         return memcmp_(a, b, byte_count);
     }
 
@@ -573,14 +640,14 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
         #pragma intrinsic(__movsb, __stosb)
     #endif
 
-    void *memcpy(void *destination, const void *source, u64 byte_count) {
+    void *memcpy(void *destination, const void *source, size_t byte_count) {
         if (byte_count != 0) assert(destination != 0 && source != 0);
 
         #if COMPILER_MSVC && BASE_ARCH == BASE_ARCH_X86_64
         {
             __movsb(destination, source, size_t_from_u64(byte_count));
         }
-        #elif (COMPILER_CLANG || COMPILER_GCC) && BASE_ARCH == BASE_ARCH_X86_64
+        #elif (COMPILER_CLANG || COMPILER_GCC || COMPILER_TCC) && BASE_ARCH == BASE_ARCH_X86_64
         {
             void *destination_cursor = destination;
             __asm__ volatile("rep movsb" : "+D"(destination_cursor), "+S"(source), "+c"(byte_count) : : "memory");
@@ -596,14 +663,14 @@ static inline int memcmp_(const void *a_, const void *b_, u64 byte_count) {
         return destination;
     }
 
-    void *memset(void *destination, int byte, u64 byte_count) {
+    void *memset(void *destination, int byte, size_t byte_count) {
         assert(byte_count == 0 || destination != 0);
 
         #if COMPILER_MSVC && BASE_ARCH == BASE_ARCH_X86_64
         {
             __stosb(destination, (u8)byte, size_t_from_u64(byte_count));
         }
-        #elif (COMPILER_CLANG || COMPILER_GCC) && BASE_ARCH == BASE_ARCH_X86_64
+        #elif (COMPILER_CLANG || COMPILER_GCC || COMPILER_TCC) && BASE_ARCH == BASE_ARCH_X86_64
         {
             void *destination_cursor = destination;
             __asm__ volatile("rep stosb" : "+D"(destination_cursor), "+c"(byte_count) : "a"(byte) : "memory");
@@ -658,6 +725,12 @@ typedef struct { u32 x, y; } V2_u32;
 typedef struct { i32 x, y, z, w; } V4_i32;
 typedef struct { u32 x, y, z, w; } V4_u32;
 
+META(applies_to = simd_f32x1_eq: allow_float_equality)
+META(applies_to = simd_f32x1_ne: allow_float_equality)
+#if !COMPILER_MSVC
+    META(applies_to = simd_f32x4_eq: allow_float_equality)
+    META(applies_to = simd_f32x4_ne: allow_float_equality)
+#endif
 #define SIMD_FUNCTION static inline
 #define SIMD_SQRTF sqrtf
 #include "base/simd.h"
@@ -771,6 +844,15 @@ typedef struct { V2 size; f32 ascent; } Text_Measurement;
         #define pow(x, e)    __builtin_pow((x), (e))
         #define powf(x, e)   __builtin_powf((x), (e))
     #endif
+#elif COMPILER_TCC
+    static inline int abs(int x) { return x < 0 ? -x : x; }
+    static inline f64 fabs(f64 x) { return x < 0 ? -x : x; }
+    static inline f32 fabsf(f32 x) { return x < 0 ? -x : x; }
+    #define atanf  calc_atanf
+    #define atan2f calc_atan2f
+    #define pow    calc_pow
+    #define powf(x, e) ((f32)calc_pow((f64)(x), (f64)(e)))
+    #define roundf calc_roundf
 #endif
 
 #define COLOUR_FUNCTION static
@@ -830,14 +912,31 @@ typedef enum {
     OS_Process_Flag_PRINT_EXECUTION_TIME = 1 << 1,
     OS_Process_Flag_PRINT_EXIT_CODE = 1 << 2,
     OS_Process_Flag_CAPTURE_OUTPUT = 1 << 3,
+    OS_Process_Flag_CAPTURE_ERRORS = 1 << 4,
 } OS_Process_Flags;
+
+typedef struct {
+    const char *name;
+    OS_Process_Flags flags;
+    f64 start_time;
+    bool is_started;
+    #if BASE_OS == BASE_OS_WINDOWS
+        void *handle;
+        void *output_read_pipe;
+    #elif BASE_OS & BASE_OS_ANY_POSIX
+        pid_t id;
+        int output_read_file;
+    #endif
+} OS_Process;
 
 typedef struct {
     u32 exit_code;
     String output;
 } OS_Process_Result;
 
+static OS_Process_Result os_process_finish(Arena *arena, OS_Process *process, bool stops_it);
 static OS_Process_Result os_process_run(Arena *arena, const char **arguments, const char *directory, OS_Process_Flags flags);
+static OS_Process os_process_start(Arena *arena, const char **arguments, const char *directory, OS_Process_Flags flags);
 static void  os_write_console(const char *bytes, u64 count);
 
 static void print(const char *format, ...);
@@ -867,12 +966,16 @@ META(applies_to = object__memcpy: allow_ignored_result)
 typedef enum {
     Build_Compiler_MSVC,
     Build_Compiler_CLANG,
+    Build_Compiler_GCC,
+    Build_Compiler_TCC,
     Build_Compiler_COUNT,
 } Build_Compiler;
 
 typedef enum {
     Build_Linker_MSVC,
     Build_Linker_CLANG,
+    Build_Linker_GCC,
+    Build_Linker_TCC,
     Build_Linker_COUNT,
 } Build_Linker;
 
@@ -1549,10 +1652,35 @@ typedef struct Platform {
     static void app_update_lanes(Platform *);
 #endif
 
+enum { BASE_CAMERA_SLOT_COUNT = 3, BASE_CAMERA_SLOT_MASK = 3, BASE_CAMERA_SLOT_IS_NEW = 4, BASE_CAMERA_PIXEL_COUNT_MAX = 4096 * 3072, BASE_CAMERA_YUV_WIDTH_MIN = 16 };
+typedef struct {
+    Thread thread;
+    bool thread_is_running;
+    volatile u32 thread_has_ended;
+    volatile u32 should_stop;
+    volatile u32 status;
+    volatile u32 ready_slot;
+    u32 back_slot;
+    u32 front_slot;
+    u32 width;
+    u32 height;
+    bool is_front_facing;
+    Arena slot_arena;
+    u8 *slot_pixels[BASE_CAMERA_SLOT_COUNT];
+    u64 slot_index[BASE_CAMERA_SLOT_COUNT];
+    u64 image_index;
+    Platform *platform;
+} Base_Camera;
+
 static void base_platform__wake(Platform *platform);
 static void base_platform_begin_frame(Platform *platform);
+static u64  base_platform_camera_format_score(u32 width, u32 height, u32 frames_per_second);
+static u64  base_platform_camera_image_byte_count(Platform *platform, const Base_Camera *camera, Camera_Status camera_thread_status);
+static void base_platform_camera_image_publish(Base_Camera *camera);
+static void base_platform_camera_rgba8_from_yuv_row(u8 *rgba, const u8 *luma, const u8 *chroma, u32 width, bool is_bt601, bool is_full_range);
 static bool base_platform_camera_should_be_on(Platform *platform);
 static void base_platform_camera_still_copy(Platform *platform, Camera_Image image);
+static void base_platform_camera_update(Platform *platform, Base_Camera *camera, Camera_Status camera_thread_status, Thread_Entry *camera_thread);
 static bool base_platform_memory_get(Platform *platform, Arena *persistent_arena, Arena *frame_arena, u64 camera_image_byte_count);
 static bool base_platform_mouse_is_resting(Platform *platform);
 static V2 base_platform_mouse_position(Platform *platform);
@@ -2142,23 +2270,25 @@ static inline void string_builder_null_terminate(Arena *arena, String_Builder *b
     #include "base/filesystem.h"
 #endif
 
-extern const char embedded_files[];
+#if !PLATFORM_NONE
+    extern const char embedded_files[];
 
-static String base_embedded_files_get(String name) {
-    u64 file_count;
-    memcpy(&file_count, embedded_files, sizeof file_count);
+    static String base_embedded_files_get(String name) {
+        u64 file_count;
+        memcpy(&file_count, embedded_files, sizeof file_count);
 
-    String result = {0};
-    for (u64 i = 0; i < file_count && result.data == 0; i += 1) {
-        Embedded_File_Entry entry;
-        memcpy(&entry, embedded_files + sizeof file_count + i * sizeof entry, sizeof entry);
+        String result = {0};
+        for (u64 i = 0; i < file_count && result.data == 0; i += 1) {
+            Embedded_File_Entry entry;
+            memcpy(&entry, embedded_files + sizeof file_count + i * sizeof entry, sizeof entry);
 
-        String entry_name = string_from_cstring(embedded_files + entry.name_offset);
-        if (string_equals(entry_name, name)) result = (String){ .data = embedded_files + entry.data_offset, .count = entry.data_size };
+            String entry_name = string_from_cstring(embedded_files + entry.name_offset);
+            if (string_equals(entry_name, name)) result = (String){ .data = embedded_files + entry.data_offset, .count = entry.data_size };
+        }
+
+        return result;
     }
-
-    return result;
-}
+#endif
 
 static String os_read_entire_file(Arena *arena, const char *path, bool *ok) {
     String result = {0};
@@ -2252,7 +2382,117 @@ static String os_environment_variable(Arena *arena, const char *name) {
     return value;
 }
 
+static OS_Process_Result os_process_finish(Arena *arena, OS_Process *process, bool stops_it) {
+    char *output_data = 0;
+    u64 output_count = 0;
+    u32 exit_code = 1;
+    f64 seconds = 0;
+    bool capture_output = !!(process->flags & OS_Process_Flag_CAPTURE_OUTPUT);
+    u64 output_capacity = 0;
+    u64 output_read_size = 4096;
+    #if BASE_OS == BASE_OS_WINDOWS
+    {
+        if (process->is_started) {
+            bool stop_ok = !stops_it || TerminateProcess(process->handle, 1);
+            if (!stop_ok) log_error("unable to stop '%s' (error %u)", process->name, RtlGetLastWin32Error());
+
+            enum { READ_COUNT_MAX = 1 << 30 };
+            bool reading = capture_output;
+            for (u32 read_number = 0; reading && read_number < READ_COUNT_MAX; read_number += 1) {
+                output_data = arena_array_reserve(arena, output_data, output_count, &output_capacity, output_count + output_read_size);
+                IO_STATUS_BLOCK status_block = {0};
+                unsigned long unused_capacity = (unsigned long)MIN(output_capacity - output_count, UINT32_MAX);
+                long read_status = NtReadFile(process->output_read_pipe, 0, 0, 0, &status_block, output_data + output_count, unused_capacity, 0, 0);
+                reading = read_status >= 0 && status_block.Information > 0;
+                if (reading) output_count += status_block.Information;
+            }
+            ensure(!reading);
+
+            int wait_status = NtWaitForSingleObject(process->handle, false, 0);
+
+            enum { ProcessBasicInformation = 0, ProcessTimes = 4 };
+            PROCESS_BASIC_INFORMATION information = {0};
+            int query_status = wait_status >= 0 ? NtQueryInformationProcess(process->handle, ProcessBasicInformation, &information, sizeof information, 0) : wait_status;
+            if (query_status >= 0) exit_code = (u32)information.ExitStatus;
+            else log_error("unable to get the exit code of '%s' (status 0x%x)", process->name, (u32)query_status);
+
+            struct {
+                i64 creation;
+                i64 exit;
+                i64 in_kernel;
+                i64 in_program;
+            } times = {0};
+            int times_status = NtQueryInformationProcess(process->handle, ProcessTimes, &times, sizeof times, 0);
+            enum { TIME_UNITS_PER_SECOND = 10 * 1000 * 1000 };
+            if (times_status >= 0) seconds = (f64)(times.exit - times.creation) / (f64)TIME_UNITS_PER_SECOND;
+
+            NtClose(process->handle);
+            process->handle = 0;
+        }
+        if (process->output_read_pipe != 0) {
+            NtClose(process->output_read_pipe);
+            process->output_read_pipe = 0;
+        }
+    }
+    #elif BASE_OS & BASE_OS_ANY_POSIX
+    {
+        if (process->is_started) {
+            enum { SIGKILL = 9 };
+            if (stops_it) (void)kill(process->id, SIGKILL);
+
+            enum { READ_COUNT_MAX = 1 << 30 };
+            bool reading = capture_output;
+            for (u32 read_number = 0; reading && read_number < READ_COUNT_MAX; read_number += 1) {
+                output_data = arena_array_reserve(arena, output_data, output_count, &output_capacity, output_count + output_read_size);
+                ssize_t read_count = read(process->output_read_file, output_data + output_count, output_capacity - output_count);
+                reading = read_count > 0;
+                if (reading) output_count += (u64)read_count;
+            }
+            ensure(!reading);
+            if (capture_output) (void)close(process->output_read_file);
+
+            int status = 0;
+            pid_t result = waitpid(process->id, &status, 0);
+            if (result == -1) log_error("unable to wait on '%s' (errno=%d)", process->name, errno);
+
+            bool wait_ok = result != -1;
+            if (wait_ok) {
+                if (WIFEXITED(status)) exit_code = (u32)WEXITSTATUS(status);
+                else if (WIFSIGNALED(status)) exit_code = 128 + WTERMSIG(status);
+            }
+            seconds = time_seconds_between_relative_timestamps(process->start_time, time_relative_timestamp());
+        }
+    }
+    #else
+    {
+        (void)arena;
+        (void)capture_output;
+        (void)output_capacity;
+        (void)output_read_size;
+        (void)stops_it;
+        panic("unimplemented");
+    }
+    #endif
+
+    bool prints = !stops_it && !!(process->flags & (OS_Process_Flag_PRINT_EXECUTION_TIME | OS_Process_Flag_PRINT_EXIT_CODE));
+    if (prints) {
+        print("'%s' exited", process->name);
+        if (process->flags & OS_Process_Flag_PRINT_EXECUTION_TIME) print(" after %.2lf seconds", seconds);
+        if (process->flags & OS_Process_Flag_PRINT_EXIT_CODE) print(": %u", exit_code);
+        print("\n");
+    }
+
+    *process = (OS_Process){0};
+    OS_Process_Result result = { .exit_code = exit_code, .output = { .data = output_data, .count = output_count } };
+    return result;
+}
+
 static OS_Process_Result os_process_run(Arena *arena, const char **arguments, const char *directory, OS_Process_Flags flags) {
+    OS_Process process = os_process_start(arena, arguments, directory, flags);
+    return os_process_finish(arena, &process, false);
+}
+
+static OS_Process os_process_start(Arena *arena, const char **arguments, const char *directory, OS_Process_Flags flags) {
     enum { ARGUMENT_COUNT_MAX = 1 << 16 };
     u64 argument_count = 0;
     while (argument_count < ARGUMENT_COUNT_MAX && arguments[argument_count] != 0) argument_count += 1;
@@ -2264,17 +2504,9 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
         print("\n");
     }
 
-    f64 start_time = 0;
-    if (flags & OS_Process_Flag_PRINT_EXECUTION_TIME) {
-        start_time = time_relative_timestamp();
-    }
-
-    char *output_data = 0;
-    u64 output_count = 0;
-    u32 exit_code = 1;
+    OS_Process process = { .name = arguments[0], .flags = flags, .start_time = time_relative_timestamp() };
     bool capture_output = !!(flags & OS_Process_Flag_CAPTURE_OUTPUT);
-    u64 output_capacity = 0;
-    u64 output_read_size = 4096;
+    bool capture_errors = capture_output && !!(flags & OS_Process_Flag_CAPTURE_ERRORS);
     #if BASE_OS == BASE_OS_WINDOWS
     {
         Scratch scratch = scratch_begin(arena);
@@ -2332,8 +2564,9 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
         bool pipe_ok = true;
         if (capture_output) {
             enum { HANDLE_FLAG_INHERIT = 0x1 };
+            enum { PIPE_SIZE = 1024 * 1024 };
             struct _SECURITY_ATTRIBUTES pipe_attributes = { .nLength = sizeof pipe_attributes, .bInheritHandle = true };
-            pipe_ok = CreatePipe(&output_read_pipe, &output_write_pipe, &pipe_attributes, 0);
+            pipe_ok = CreatePipe(&output_read_pipe, &output_write_pipe, &pipe_attributes, PIPE_SIZE);
             pipe_ok = pipe_ok && SetHandleInformation(output_read_pipe, HANDLE_FLAG_INHERIT, 0);
             if (!pipe_ok) log_error("unable to create an output pipe for '%s' (error %u)", arguments[0], RtlGetLastWin32Error());
         }
@@ -2345,7 +2578,7 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
             startup_info.dwFlags = STARTF_USESTDHANDLES;
             startup_info.hStdInput = parameters->StandardInput;
             startup_info.hStdOutput = output_write_pipe;
-            startup_info.hStdError = parameters->StandardError;
+            startup_info.hStdError = capture_errors ? output_write_pipe : parameters->StandardError;
         }
 
         const u16 *application_name = 0;
@@ -2370,38 +2603,18 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
         scratch_end(scratch);
         if (output_write_pipe != 0) NtClose(output_write_pipe);
 
-        if (pipe_ok && !ok) {
-            log_error("unable to start process '%s'; CreateProcessW() failed with error %u", arguments[0], RtlGetLastWin32Error());
-        } else if (ok) {
-            enum { READ_COUNT_MAX = 1 << 30 };
-            bool reading = capture_output;
-            for (u32 read_number = 0; reading && read_number < READ_COUNT_MAX; read_number += 1) {
-                output_data = arena_array_reserve(arena, output_data, output_count, &output_capacity, output_count + output_read_size);
-                IO_STATUS_BLOCK status_block = {0};
-                unsigned long unused_capacity = (unsigned long)MIN(output_capacity - output_count, UINT32_MAX);
-                long read_status = NtReadFile(output_read_pipe, 0, 0, 0, &status_block, output_data + output_count, unused_capacity, 0, 0);
-                reading = read_status >= 0 && status_block.Information > 0;
-                if (reading) output_count += status_block.Information;
-            }
-            ensure(!reading);
+        if (pipe_ok && !ok) log_error("unable to start process '%s'; CreateProcessW() failed with error %u", arguments[0], RtlGetLastWin32Error());
+        if (ok) NtClose(process_info.hThread);
 
-            int wait_status = NtWaitForSingleObject(process_info.hProcess, false, 0);
-
-            enum { ProcessBasicInformation = 0 };
-            PROCESS_BASIC_INFORMATION information = {0};
-            int query_status = wait_status >= 0 ? NtQueryInformationProcess(process_info.hProcess, ProcessBasicInformation, &information, sizeof information, 0) : wait_status;
-            if (query_status >= 0) exit_code = (u32)information.ExitStatus;
-            else log_error("unable to get the exit code of '%s' (status 0x%x)", arguments[0], (u32)query_status);
-
-            NtClose(process_info.hProcess);
-            NtClose(process_info.hThread);
-        }
-        if (output_read_pipe != 0) NtClose(output_read_pipe);
+        process.is_started = ok;
+        process.handle = process_info.hProcess;
+        process.output_read_pipe = output_read_pipe;
     }
     #elif BASE_OS & BASE_OS_ANY_POSIX
     {
+        (void)arena;
+        enum { PIPE_READ_END = 0, PIPE_WRITE_END = 1, STANDARD_OUTPUT = 1, STANDARD_ERROR = 2 };
         int output_pipe[2] = { -1, -1 };
-        enum { PIPE_READ_END = 0, PIPE_WRITE_END = 1, STANDARD_OUTPUT = 1 };
         bool pipe_ok = !capture_output || pipe(output_pipe) == 0;
         if (!pipe_ok) log_error("unable to create an output pipe for '%s' (errno=%d)", arguments[0], errno);
 
@@ -2410,9 +2623,10 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
             log_error("unable to fork() to start process '%s' (errno=%d)", arguments[0], errno);
         } else if (pid == 0) {
             if (capture_output) {
-                dup2(output_pipe[PIPE_WRITE_END], STANDARD_OUTPUT);
-                close(output_pipe[PIPE_READ_END]);
-                close(output_pipe[PIPE_WRITE_END]);
+                (void)dup2(output_pipe[PIPE_WRITE_END], STANDARD_OUTPUT);
+                if (capture_errors) (void)dup2(output_pipe[PIPE_WRITE_END], STANDARD_ERROR);
+                (void)close(output_pipe[PIPE_READ_END]);
+                (void)close(output_pipe[PIPE_WRITE_END]);
             }
 
             bool directory_ok = directory == 0;
@@ -2423,61 +2637,27 @@ static OS_Process_Result os_process_run(Arena *arena, const char **arguments, co
             }
 
             if (directory_ok) {
-                execvp(arguments[0], (char *const *)arguments);
+                (void)execvp(arguments[0], (char *const *)arguments);
                 log_error("unable to execvp '%s' (errno=%d)", arguments[0], errno);
             }
 
             os_exit(1);
         } else if (pid > 0) { // parent
-            if (capture_output) close(output_pipe[PIPE_WRITE_END]);
-            enum { READ_COUNT_MAX = 1 << 30 };
-            bool reading = capture_output;
-            for (u32 read_number = 0; reading && read_number < READ_COUNT_MAX; read_number += 1) {
-                output_data = arena_array_reserve(arena, output_data, output_count, &output_capacity, output_count + output_read_size);
-                ssize_t read_count = read(output_pipe[PIPE_READ_END], output_data + output_count, output_capacity - output_count);
-                reading = read_count > 0;
-                if (reading) output_count += (u64)read_count;
-            }
-            ensure(!reading);
-            if (capture_output) close(output_pipe[PIPE_READ_END]);
-
-            int status = 0;
-            pid_t result = waitpid(pid, &status, 0);
-            bool wait_ok = result != -1;
-            if (result == -1) log_error("unable to wait on '%s' (errno=%d)", arguments[0], errno);
-
-            if (wait_ok) {
-                if (WIFEXITED(status)) exit_code = (u32)WEXITSTATUS(status);
-                else if (WIFSIGNALED(status)) exit_code = 128 + WTERMSIG(status);
-            }
+            if (capture_output) (void)close(output_pipe[PIPE_WRITE_END]);
+            process.is_started = true;
+            process.id = pid;
+            process.output_read_file = output_pipe[PIPE_READ_END];
         }
     }
     #else
     {
         (void)arena;
-        (void)capture_output;
-        (void)output_capacity;
-        (void)output_read_size;
+        (void)capture_errors;
         panic("unimplemented");
     }
     #endif
 
-    if (flags & (OS_Process_Flag_PRINT_EXECUTION_TIME | OS_Process_Flag_PRINT_EXIT_CODE)) {
-        print("'%s' exited", arguments[0]);
-
-        if (flags & OS_Process_Flag_PRINT_EXECUTION_TIME) {
-            f64 end_time = time_relative_timestamp();
-            f64 seconds = time_seconds_between_relative_timestamps(start_time, end_time);
-            print(" after %.2lf seconds", seconds);
-        }
-
-        if (flags & OS_Process_Flag_PRINT_EXIT_CODE) print(": %u", exit_code);
-
-        print("\n");
-    }
-
-    OS_Process_Result result = { .exit_code = exit_code, .output = { .data = output_data, .count = output_count } };
-    return result;
+    return process;
 }
 
 static void os_write_console(const char *bytes, u64 count) {
@@ -2546,10 +2726,10 @@ static void os_write_console(const char *bytes, u64 count) {
     #elif BASE_OS & BASE_OS_ANY_POSIX
     {
         int stdout_handle = 1;
+        META(may_never_end)
         for (u64 total_written = 0; total_written < count;) {
-            i64 bytes_written = write(stdout_handle, bytes + total_written, count - total_written);
-
             enum { os_write_console__EINTR = 4 };
+            i64 bytes_written = write(stdout_handle, bytes + total_written, count - total_written);
             bool interrupted = bytes_written < 0 && errno == os_write_console__EINTR;
             if (bytes_written <= 0 && !interrupted) {
                 breakpoint;
@@ -2618,6 +2798,12 @@ static void os_show_fatal_error(const char *file, u64 line, const char *function
         enum { MB_ICONERROR = 0x10, MB_TASKMODAL = 0x2000, MB_SETFOREGROUND = 0x10000 };
         (void)MessageBoxW(0, message_utf16, L"panic", MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND);
     }
+    #elif BASE_OS == BASE_OS_LINUX && !PLATFORM_NONE
+    {
+        char message[TEXT_CAPACITY] = {0};
+        (void)small_snprintf(message, sizeof message, "%s\n\n%s:%llu in %s()", text, file, line, function);
+        linux__fatal_error_notify(message);
+    }
     #endif
 }
 
@@ -2671,24 +2857,6 @@ static void build_push_argument(Build_Arguments *arguments, const char *argument
 static void build_push_arguments(Build_Arguments *arguments, const char **list) {
     if (list == 0) return;
     for (u32 i = 0; i < BUILD_ARGUMENTS_MAX && list[i] != 0; i += 1) build_push_argument(arguments, list[i]);
-}
-
-typedef struct {
-    const char *code_path, *object_path;
-    const char **extra_flags;
-    bool no_extra_errors;
-} Build_Object;
-
-#define BUILD_OBJECTS_MAX 64
-typedef struct {
-    Build_Object items[BUILD_OBJECTS_MAX];
-    u32 count;
-} Build_Objects;
-
-static void build_objects_push(Build_Objects *objects, Build_Object object) {
-    assert(objects->count < BUILD_OBJECTS_MAX);
-    objects->items[objects->count] = object;
-    objects->count += 1;
 }
 
 enum {
@@ -2898,6 +3066,13 @@ typedef struct {
     bool is_static;
     bool is_in_wrong_block;
 } Build_Local;
+
+enum {
+    Build_Report_Group_PROGRAM,
+    Build_Report_Group_DECLARATION,
+    Build_Report_Group_FUNCTION,
+    Build_Report_Group_COUNT,
+};
 
 typedef struct {
     u32 order;
@@ -3911,6 +4086,8 @@ typedef struct {
     bool has_clang_folders;
     bool has_windows_folders;
     bool system_folders_are_known;
+    bool writes_checks;
+    bool has_undefined_name;
 } Build_Source;
 
 static u64 build_source_current_file_index(const Build_Source *source, const cparse_Lexer *lexer) {
@@ -4007,16 +4184,28 @@ static u64 build_source_file_find(META(invalidates) Build_Source *source, const 
     return found_index;
 }
 
-static long long build_source_answer(void *user_data, const cparse_Lexer *lexer, cparse_String name, cparse_String argument) {
-    Build_Source *source = user_data;
-    bool has_argument = argument.start != 0;
-    String argument_string = has_argument ? base_string_from_cparse_string(argument) : (String){0};
+static bool build_rules_apply(String path) {
+    bool result = string_starts_with(path, S("src"));
+    for (u64 i = 0; i < path.count; i += 1) result = result && !string_starts_with(string_range(path, i, path.count), S("third_party"));
+    return result;
+}
 
-    i64 value = 0;
+static long long build_source_answer(void *user_data, const cparse_Lexer *lexer, cparse_String name, cparse_String argument) {
+
     String name_string = base_string_from_cparse_string(name);
+    bool has_argument = argument.start != 0;
+    bool is_undefined = !has_argument && !string_equals(name_string, S("defined"));
+    bool rules_apply = is_undefined && build_rules_apply(base_string_from_cparse_string(lexer->paths[cparse_location_current(lexer).buffer_index]));
+    Build_Source *source = user_data;
+    String argument_string = has_argument ? base_string_from_cparse_string(argument) : (String){0};
+    if (rules_apply) {
+        build_log_error(lexer, "`%S` is not defined here. Define it as 0 or 1", name_string);
+        source->has_undefined_name = true;
+    }
     bool is_include_next = string_equals(name_string, S("__has_include_next"));
     bool is_file_question = is_include_next || string_equals(name_string, S("__has_include"));
     bool asks_for_file = has_argument && is_file_question;
+    i64 value = 0;
     if (asks_for_file) value = build_source_file_find(source, lexer, argument, is_include_next) != 0;
 
     for (u64 i = 0; has_argument && i < source->compiler_answer_count; i += 1) {
@@ -4027,7 +4216,8 @@ static long long build_source_answer(void *user_data, const cparse_Lexer *lexer,
 
     bool is_system_file = !is_include_next && string_starts_with(argument_string, S("<"));
     bool compiler_can_check = !asks_for_file || is_system_file;
-    if (compiler_can_check) {
+    bool writes_check = source->writes_checks && compiler_can_check;
+    if (writes_check) {
         String_Builder *generated_code = &source->generated_code;
         const char *question = has_argument ? cstring_print(source->arena, "%S(%S)", name_string, argument_string) : cstring_print(source->arena, "defined(%S)", name_string);
         string_builder_print(source->arena, generated_code, "#if %s != %lld\n    #error the metaprogram thinks `%s` is %lld\n#endif\n", question, value, question, value);
@@ -4142,6 +4332,7 @@ static bool build_declaration_may_be_absent(const Build_Preprocessor_Branch *bra
 
 typedef enum {
     Build_Meta_ALLOCATES,
+    Build_Meta_ALLOW_FLOAT_EQUALITY,
     Build_Meta_ALLOW_IGNORED_RESULT,
     Build_Meta_APPLIES_TO,
     Build_Meta_CALLED_BY_OS,
@@ -4238,9 +4429,11 @@ typedef struct {
 
 enum {
     BUILD_LEXED_TOKEN_COUNT_MIN = 2048,
+    BUILD_SYMBOLS_MEMORY_SIZE = 2 * CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT,
     BUILD_LEXED_COUNT_MAX = CPARSE_NODE_TOKEN_INDEX_MAX / BUILD_LEXED_TOKEN_COUNT_MIN + 2,
-    BUILD_LEXING_PROGRESS_FINISHED = 1 << 0,
-    BUILD_LEXING_PROGRESS_COUNT_SHIFT = 1,
+    BUILD_PARSED_COUNT_MAX = 2 * BUILD_LEXED_COUNT_MAX,
+    BUILD_PROGRESS_FINISHED = 1 << 0,
+    BUILD_PROGRESS_COUNT_SHIFT = 1,
 };
 
 typedef enum {
@@ -4308,6 +4501,10 @@ typedef struct {
     bool link_crt_from_meta;
     bool subsystem_is_windows_from_meta;
     bool settings_changed;
+    Build_Shader_Language shader_language;
+    bool shader_language_is_known;
+    bool reads_only_settings;
+    u64 compiler_extra_flag_count_known;
     bool parse_ok;
     bool rules_apply_from_buffer_index[CPARSE_BUFFER_COUNT_MAX];
     cparse_Location include_location_from_buffer_index[CPARSE_BUFFER_COUNT_MAX];
@@ -4322,19 +4519,253 @@ static Build_Lexed build_lexed_wait(Build_Lexing *lexing, u32 token_index) {
     META(may_never_end)
     while (waiting) {
         u32 progress = atomic_load_u32(&lexing->progress);
-        u32 snapshot_count = progress >> BUILD_LEXING_PROGRESS_COUNT_SHIFT;
+        u32 snapshot_count = progress >> BUILD_PROGRESS_COUNT_SHIFT;
         if (snapshot_count > 0) result = lexing->snapshots[snapshot_count - 1];
-        waiting = result.token_count <= token_index && !(progress & BUILD_LEXING_PROGRESS_FINISHED);
+        waiting = result.token_count <= token_index && !(progress & BUILD_PROGRESS_FINISHED);
         if (waiting) thread_address_wait_while_equal(&lexing->progress, progress);
     }
     return result;
 }
 
 typedef struct {
-    cparse_Parser parser;
-    cparse_Target target;
+    u32 index;
+    cparse_Struct value;
+} Build_Struct_Change;
+
+typedef struct {
+    u32 index;
+    cparse_Symbol value;
+} Build_Symbol_Change;
+
+typedef struct {
+    cparse_Node *nodes;
+    u32 *symbol_or_type_index_from_node_index;
+    cparse_Symbol *local_symbols;
+    Build_Struct_Change *struct_changes;
+    Build_Symbol_Change *symbol_changes;
+    u32 node_count;
+    u32 local_symbol_count;
+    u32 struct_change_count;
+    u32 symbol_change_count;
+    u32 end_token_index;
+    u32 field_count;
+    u32 file_symbol_count;
+    u32 struct_count;
+    u32 type_count;
+} Build_Declaration;
+
+typedef struct {
+    const Build_Declaration *declarations;
+    const Build_Lexed *lexed;
+    u32 declaration_count;
+} Build_Parsed;
+
+typedef struct {
+    Arena *arena;
     Build_Lexing *lexing;
+    cparse_Parser parser;
+    cparse_Symbols symbols;
+    const Build_Lexed *lexed;
+    Build_Parsed *snapshots;
+    volatile u32 progress;
+} Build_Parsing;
+
+typedef struct {
+    Build_Parsing *parsing;
+    Build_Parsed parsed;
+    u32 snapshots_read_count;
+    u32 declarations_read_count;
+} Build_Declaration_Reader;
+
+static bool build_declaration_next(Build_Declaration_Reader *reader, cparse_Parser *parser) {
+    bool needs_snapshot = reader->declarations_read_count == reader->parsed.declaration_count;
+    bool has_declaration = !needs_snapshot;
+    if (needs_snapshot) {
+        Build_Parsing *parsing = reader->parsing;
+        u32 progress = atomic_load_u32(&parsing->progress);
+        META(may_never_end)
+        while (progress >> BUILD_PROGRESS_COUNT_SHIFT == reader->snapshots_read_count && !(progress & BUILD_PROGRESS_FINISHED)) {
+            thread_address_wait_while_equal(&parsing->progress, progress);
+            progress = atomic_load_u32(&parsing->progress);
+        }
+        has_declaration = progress >> BUILD_PROGRESS_COUNT_SHIFT > reader->snapshots_read_count;
+        if (has_declaration) {
+            reader->parsed = parsing->snapshots[reader->snapshots_read_count];
+            reader->snapshots_read_count += 1;
+            reader->declarations_read_count = 0;
+        }
+        if (!has_declaration) {
+            reader->parsed = (Build_Parsed){ .lexed = parsing->lexed };
+            parser->error = parsing->parser.error;
+            parser->nodes = parsing->parser.nodes;
+            parser->token_index = parsing->parser.token_index;
+        }
+        const Build_Lexed *lexed = reader->parsed.lexed;
+        parser->tokens = lexed->tokens;
+        parser->token_sources = lexed->token_sources;
+        parser->token_count = lexed->token_count;
+        parser->macro_uses = lexed->macro_uses;
+        parser->macro_use_count = lexed->macro_use_count;
+    }
+
+    if (has_declaration) {
+        Build_Declaration declaration = reader->parsed.declarations[reader->declarations_read_count];
+        reader->declarations_read_count += 1;
+        parser->nodes = declaration.nodes;
+        parser->node_count = declaration.node_count;
+        parser->nodes_read = 0;
+        parser->token_index = declaration.end_token_index;
+
+        cparse_Symbols *symbols = parser->symbols;
+        for (u32 i = 0; i < declaration.symbol_change_count; i += 1) {
+            Build_Symbol_Change change = declaration.symbol_changes[i];
+            symbols->symbols[change.index] = change.value;
+            bool is_new = change.index >= symbols->file_symbol_count;
+            if (is_new) symbols->symbol_index_from_identifier_index[change.value.identifier_index] = change.index;
+        }
+        for (u32 i = 0; i < declaration.struct_change_count; i += 1) symbols->structs[declaration.struct_changes[i].index] = declaration.struct_changes[i].value;
+        memcpy(symbols->symbols + symbols->symbol_capacity - declaration.local_symbol_count, declaration.local_symbols, declaration.local_symbol_count * sizeof(cparse_Symbol));
+        symbols->symbol_or_type_index_from_node_index = declaration.symbol_or_type_index_from_node_index;
+        symbols->field_count = declaration.field_count;
+        symbols->file_symbol_count = declaration.file_symbol_count;
+        symbols->local_symbol_count = declaration.local_symbol_count;
+        symbols->struct_count = declaration.struct_count;
+        symbols->types.type_count = declaration.type_count;
+    }
+    return has_declaration;
+}
+
+static cparse_Symbols build_declaration_reader_symbols(Arena *arena, const cparse_Lexer *lexer, const cparse_Symbols *symbols_before_parsing) {
+    cparse_Symbols symbols = *symbols_before_parsing;
+    symbols.symbols = arena_make(arena, symbols.symbol_capacity, cparse_Symbol);
+    symbols.structs = arena_make(arena, symbols.struct_capacity, cparse_Struct);
+    symbols.symbol_index_from_identifier_index = arena_make(arena, lexer->identifier_capacity, u32);
+    symbols.field_count = 1;
+    symbols.file_symbol_count = 1;
+    symbols.struct_count = 1;
+    return symbols;
+}
+
+static Thread_Result build_parse(void *thread) {
+    Build_Parsing *parsing = thread_entry_start(thread);
+    cparse_Parser *parser = &parsing->parser;
+    cparse_Symbols *symbols = &parsing->symbols;
+    Arena *arena = parsing->arena;
+    const Build_Lexed *lexed = arena_make(arena, 1, Build_Lexed);
+    Build_Declaration *declarations = 0;
+    u32 declaration_count = 0;
+    u64 declaration_capacity = 0;
+    Build_Struct_Change *struct_changes = 0;
+    u64 struct_change_capacity = 0;
+    Build_Symbol_Change *symbol_changes = 0;
+    u64 symbol_change_capacity = 0;
+    u32 snapshot_count = 0;
+    u32 published_token_index = 0;
+    bool parses = true;
+    for (u32 parsed_declaration_number = 0; parses && parsed_declaration_number < CPARSE_NODE_TOKEN_INDEX_MAX; parsed_declaration_number += 1) {
+        if (parser->token_index >= lexed->token_count) {
+            Build_Lexed next_lexed = build_lexed_wait(parsing->lexing, parser->token_index);
+            lexed = arena_push(arena, &next_lexed, sizeof next_lexed);
+            parser->tokens = lexed->tokens;
+            parser->token_sources = lexed->token_sources;
+            parser->token_count = lexed->token_count;
+            parser->macro_uses = lexed->macro_uses;
+            parser->macro_use_count = lexed->macro_use_count;
+        }
+
+        u32 file_symbol_count_before = symbols->file_symbol_count;
+        u32 struct_count_before = symbols->struct_count;
+        parser->node_count = 0;
+        parses = parser->token_index < lexed->token_count && cparse_parse(parser);
+
+        if (parses) {
+            u32 node_count = parser->node_count;
+            struct_changes = arena_array_reserve(arena, struct_changes, 0, &struct_change_capacity, (u64)symbols->struct_count - struct_count_before + node_count);
+            symbol_changes = arena_array_reserve(arena, symbol_changes, 0, &symbol_change_capacity, (u64)symbols->file_symbol_count - file_symbol_count_before + node_count);
+            u32 struct_count = symbols->struct_count;
+            u32 struct_change_count = 0;
+            for (u32 i = struct_count_before; i < struct_count; i += 1) {
+                struct_changes[struct_change_count] = (Build_Struct_Change){ .index = i, .value = symbols->structs[i] };
+                struct_change_count += 1;
+            }
+            u32 file_symbol_count = symbols->file_symbol_count;
+            u32 symbol_change_count = 0;
+            for (u32 i = file_symbol_count_before; i < file_symbol_count; i += 1) {
+                symbol_changes[symbol_change_count] = (Build_Symbol_Change){ .index = i, .value = symbols->symbols[i] };
+                symbol_change_count += 1;
+            }
+            for (u32 i = 0; i < node_count; i += 1) {
+                u32 symbol_or_type_index = symbols->symbol_or_type_index_from_node_index[i];
+                cparse_Node node = parser->nodes[i];
+                cparse_Node_Kind kind = cparse_node_kind(node);
+                bool is_enum = kind == cparse_Node_ENUM;
+                bool is_tag = is_enum || kind == cparse_Node_STRUCT || kind == cparse_Node_UNION;
+                u32 struct_index = is_tag ? symbols->types.types[symbol_or_type_index].detail : 0;
+                bool struct_may_change = struct_index != 0 && struct_index < struct_count_before;
+                if (struct_may_change) {
+                    struct_changes[struct_change_count] = (Build_Struct_Change){ .index = struct_index, .value = symbols->structs[struct_index] };
+                    struct_change_count += 1;
+                }
+
+                u32 symbol_index = kind == cparse_Node_DECLARATOR ? symbol_or_type_index : 0;
+                if (is_enum) symbol_index = cparse_symbol_index(symbols, cparse_token_identifier_index(parser, cparse_node_token_index(node)), true);
+                bool symbol_may_change = symbol_index != 0 && symbol_index < file_symbol_count_before;
+                if (symbol_may_change) {
+                    symbol_changes[symbol_change_count] = (Build_Symbol_Change){ .index = symbol_index, .value = symbols->symbols[symbol_index] };
+                    symbol_change_count += 1;
+                }
+            }
+
+            const cparse_Symbol *local_symbols = symbols->symbols + symbols->symbol_capacity - symbols->local_symbol_count;
+            declarations = arena_array_reserve(arena, declarations, declaration_count, &declaration_capacity, (u64)declaration_count + 1);
+            declarations[declaration_count] = (Build_Declaration){
+                .nodes = arena_push(arena, parser->nodes, node_count * sizeof(cparse_Node)),
+                .symbol_or_type_index_from_node_index = arena_push(arena, symbols->symbol_or_type_index_from_node_index, node_count * sizeof(u32)),
+                .local_symbols = arena_push(arena, local_symbols, symbols->local_symbol_count * sizeof(cparse_Symbol)),
+                .struct_changes = arena_push(arena, struct_changes, struct_change_count * sizeof(Build_Struct_Change)),
+                .symbol_changes = arena_push(arena, symbol_changes, symbol_change_count * sizeof(Build_Symbol_Change)),
+                .node_count = node_count,
+                .local_symbol_count = symbols->local_symbol_count,
+                .struct_change_count = struct_change_count,
+                .symbol_change_count = symbol_change_count,
+                .end_token_index = parser->token_index,
+                .field_count = symbols->field_count,
+                .file_symbol_count = symbols->file_symbol_count,
+                .struct_count = symbols->struct_count,
+                .type_count = symbols->types.type_count,
+            };
+            declaration_count += 1;
+        }
+
+        bool must_wait = parser->token_index >= lexed->token_count;
+        bool has_enough_tokens = parser->token_index >= published_token_index + BUILD_LEXED_TOKEN_COUNT_MIN;
+        bool must_publish = !parses || must_wait || has_enough_tokens;
+        if (must_publish && declaration_count > 0) {
+            assert(snapshot_count < BUILD_PARSED_COUNT_MAX);
+            parsing->snapshots[snapshot_count] = (Build_Parsed){
+                .declarations = arena_push(arena, declarations, declaration_count * sizeof(Build_Declaration)),
+                .lexed = lexed,
+                .declaration_count = declaration_count,
+            };
+            snapshot_count += 1;
+            declaration_count = 0;
+            published_token_index = parser->token_index;
+            atomic_store_u32(&parsing->progress, snapshot_count << BUILD_PROGRESS_COUNT_SHIFT);
+            thread_address_wake_all(&parsing->progress);
+        }
+    }
+
+    parsing->lexed = lexed;
+    atomic_store_u32(&parsing->progress, snapshot_count << BUILD_PROGRESS_COUNT_SHIFT | BUILD_PROGRESS_FINISHED);
+    thread_address_wake_all(&parsing->progress);
+    return thread_entry_finish(thread);
+}
+
+typedef struct {
+    Build_Parsing *parsing;
+    cparse_Symbols symbols_before_parsing;
     const bool *rules_apply_from_buffer_index;
+    volatile u32 declaration_count_taken;
     volatile u32 function_count_taken;
 } Build_Function_Rules;
 
@@ -4343,42 +4774,292 @@ typedef struct {
     Arena *arena;
     Build_Mark *marks;
     u64 mark_count;
+    const Build_Shader_Code *shader_codes;
+    u32 shader_code_count;
     Build_Reports *reports;
     Thread thread;
     bool is_on_thread;
 } Build_Function_Rules_Lane;
 
+typedef struct {
+    u64 value;
+    u64 bits_max;
+    u8 bit_count;
+    u8 bit_count_in_small;
+    cparse_Node_Kind kind;
+    bool may_be_negative;
+    bool may_be_negative_in_small;
+    bool is_constant;
+    bool is_zero;
+    bool is_never_zero;
+} Build_Number_Range;
+
+static u8 build_bit_count(u64 value) {
+    u8 bit_count = 0;
+    while (value != 0) {
+        value /= 2;
+        bit_count += 1;
+    }
+    return bit_count;
+}
+
+typedef struct {
+    u64 digits;
+    int exponent;
+    int power;
+    bool digits_fit;
+    bool is_hexadecimal;
+} Build_Float_Text;
+
+static Build_Float_Text build_float_text_read(String text) {
+    bool is_x = text.count > 1 && text.data[1] == 'x';
+    Build_Float_Text result = { .digits_fit = true, .is_hexadecimal = is_x || string_starts_with(text, S("0X")) };
+    int digit_count = 0;
+    int written_exponent = 0;
+    bool is_after_point = false;
+    bool is_after_exponent = false;
+    bool exponent_is_negative = false;
+    for (u64 i = 0; i < text.count && !result.is_hexadecimal; i += 1) {
+        enum { WRITTEN_EXPONENT_MAX = 100000 };
+        char character = text.data[i];
+        bool is_digit = '0' <= character && character <= '9';
+        int digit = is_digit ? character - '0' : 0;
+        if (is_digit && is_after_exponent) written_exponent = MIN(written_exponent * 10 + digit, WRITTEN_EXPONENT_MAX);
+        if (is_digit && !is_after_exponent) {
+            static const u64 DIGITS_MAX = ((u64)-1 - 9) / 10;
+            result.digits_fit = result.digits_fit && result.digits <= DIGITS_MAX;
+            if (result.digits_fit) result.digits = result.digits * 10 + (u64)digit;
+            digit_count += result.digits != 0;
+            result.exponent -= is_after_point;
+        }
+        is_after_point = is_after_point || character == '.';
+        is_after_exponent = is_after_exponent || character == 'e' || character == 'E';
+        exponent_is_negative = exponent_is_negative || character == '-';
+    }
+    result.exponent += exponent_is_negative ? -written_exponent : written_exponent;
+    result.power = digit_count - 1 + result.exponent;
+    return result;
+}
+
+static bool build_float_text_fits(String text, u32 bit_count) {
+    Build_Float_Text number = build_float_text_read(text);
+    u64 digits = number.digits;
+    int exponent = number.exponent;
+    while (digits != 0 && digits % 10 == 0) {
+        digits /= 10;
+        exponent += 1;
+    }
+    while (digits != 0 && digits % 5 == 0 && exponent < 0) {
+        digits /= 5;
+        exponent += 1;
+    }
+    bool fits = number.digits_fit;
+    while (digits != 0 && exponent > 0 && fits) {
+        fits = digits <= (u64)-1 / 5;
+        digits *= 5;
+        exponent -= 1;
+    }
+    while (digits != 0 && digits % 2 == 0) digits /= 2;
+    bool is_exact = fits && exponent == 0 && digits >> bit_count == 0;
+    return number.is_hexadecimal || digits == 0 || is_exact;
+}
+
+static bool build_kind_is_character(cparse_Node_Kind kind) {
+    return kind == cparse_Node_CHAR || kind == cparse_Node_CHAR_SIGNED || kind == cparse_Node_CHAR_UNSIGNED;
+}
+
+static bool build_kind_is_float(cparse_Node_Kind kind) {
+    return cparse_Node_FLOAT <= kind && kind <= cparse_Node_LONG_DOUBLE;
+}
+
+static String build_node_text(const cparse_Parser *parser, u32 node_index) {
+    return base_string_from_cparse_string(cparse_token_string_at(parser, cparse_node_token_index(parser->nodes[node_index])));
+}
+
+static cparse_Type build_node_type(const cparse_Parser *parser, u32 node_index) {
+    return cparse_type_plain(&parser->symbols->types, cparse_node_type_index(parser, node_index));
+}
+
+static const char *build_conversion_problem(cparse_Parser *parser, const Build_Number_Range *range_from_node_index, const Build_Number_Range *range_from_kind, u32 value_index, u32 target_type_index) {
+    const cparse_Symbols *symbols = parser->symbols;
+    Build_Number_Range target = range_from_kind[(u32)cparse__type_arithmetic_kind(symbols, target_type_index)];
+    Build_Number_Range value = range_from_node_index[value_index];
+
+    const cparse_Types *types = &symbols->types;
+    cparse_Type target_type = cparse_type_plain(types, target_type_index);
+    cparse_Type value_type = build_node_type(parser, value_index);
+    bool one_is_enum = cparse_type_kind(target_type) == cparse_Node_ENUM || cparse_type_kind(value_type) == cparse_Node_ENUM;
+    bool both_are_numbers = target.kind != 0 && value.kind != 0 && !one_is_enum;
+    bool target_is_float = build_kind_is_float(target.kind);
+    bool value_is_float = build_kind_is_float(value.kind);
+    const char *problem = 0;
+
+    if (target.kind == cparse_Node_BOOL) {
+        if (value.is_never_zero) problem = "this address is never 0, so the `bool` is always true";
+    } else if (both_are_numbers && value_is_float) {
+        bool loses_precision = value.bit_count > target.bit_count;
+        if (loses_precision && target_is_float) {
+            bool is_sign = cparse_node_is(parser, value_index, cparse_Node_PREFIX, '-');
+            u32 literal_index = value_index - is_sign;
+            bool is_literal = cparse_node_kind(parser->nodes[literal_index]) == cparse_Node_LITERAL;
+            String text = is_literal ? build_node_text(parser, literal_index) : (String){0};
+            loses_precision = !is_literal || !build_float_text_fits(text, target.bit_count);
+        }
+        if (!target_is_float) problem = "this drops the part after the point. Cast if you mean it";
+        else if (loses_precision) problem = "this `double` gets rounded to a `float`. Write `f` after the number, or cast if you mean it";
+    } else if (both_are_numbers && target_is_float) {
+        u32 bit_count = value.bit_count;
+        if (value.is_constant && value.value != 0) {
+            u64 magnitude = value.may_be_negative ? 0 - value.value : value.value;
+            for (u32 halving_count = 0; halving_count < value.bit_count && magnitude % 2 == 0; halving_count += 1) magnitude /= 2;
+            bit_count = build_bit_count(magnitude);
+        }
+        if (bit_count > target.bit_count) problem = "this number can be too large for a `float` to hold exactly. Cast if you mean it";
+    } else if (both_are_numbers) {
+        enum { INT_BIT_COUNT = 31 };
+        bool is_small = target.bit_count < INT_BIT_COUNT && !value.is_constant;
+        u32 bit_count = is_small ? value.bit_count_in_small : value.bit_count;
+        bool may_be_negative = is_small ? value.may_be_negative_in_small : value.may_be_negative;
+        bool loses_sign = may_be_negative && !target.may_be_negative;
+        if (bit_count > target.bit_count) problem = value.is_constant ? "this number doesn't fit in its new type" : "this can be too large for its new type. Cast if you mean it";
+        else if (loses_sign) problem = value.is_constant ? "this number is negative, but its new type can't be" : "this can be negative, but its new type can't. Cast if you mean it";
+    } else if (cparse_type_kind(target_type) == cparse_Node_POINTER) {
+
+        enum { UNSIGNED = (int)cparse_Node_INT_UNSIGNED - (int)cparse_Node_INT };
+        cparse_Type target_inner = cparse_type_plain(types, cparse_type_inner_type_index(target_type));
+        cparse_Node_Kind target_inner_kind = cparse_type_kind(target_inner);
+        bool target_is_whole_number = cparse_Node_CHAR_SIGNED <= target_inner_kind && target_inner_kind <= cparse_Node_INT128_UNSIGNED;
+        cparse_Node_Kind value_kind = cparse_type_kind(value_type);
+        bool value_is_address = value_kind == cparse_Node_POINTER || value_kind == cparse_Node_ARRAY;
+        cparse_Type value_inner = value_is_address ? cparse_type_plain(types, cparse_type_inner_type_index(value_type)) : value_type;
+        cparse_Node_Kind value_inner_kind = cparse_type_kind(value_inner);
+        bool differs_in_sign = target_is_whole_number && ((u32)target_inner_kind ^ (u32)value_inner_kind) == UNSIGNED;
+        bool characters_differ = build_kind_is_character(target_inner_kind) && build_kind_is_character(value_inner_kind) && target_inner_kind != value_inner_kind;
+        bool signs_differ = differs_in_sign || characters_differ;
+        bool changes_sign = value_is_address && signs_differ;
+
+        bool is_literal = cparse_node_kind(parser->nodes[value_index]) == cparse_Node_LITERAL && cparse_node_token_kind(parser, value_index) >= cparse_Token_INTEGER;
+        bool is_zero = is_literal && value.is_zero;
+        if (value.kind != 0 && !is_zero) problem = "this number is not a pointer. Use `0` for no pointer";
+        else if (changes_sign) problem = "these pointers differ in signedness. Cast if you mean it";
+        else if (target_inner_kind == cparse_Node_VOID && value_inner_kind == cparse_Node_FUNCTION) problem = "a pointer to a function doesn't always fit in a `void *`. Use a pointer to a function";
+        else if (target_inner_kind == cparse_Node_FUNCTION && value_inner_kind == cparse_Node_VOID) problem = "a `void *` can't always hold a function. Cast if you mean it";
+    }
+    return problem;
+}
+
+static bool build_token_is_from_macro(const cparse_Parser *parser, u32 token_index) {
+    cparse_Location written = cparse_token_location(parser, token_index);
+    cparse_Location used = cparse_token_use_location(parser, token_index);
+    return written.buffer_index != used.buffer_index || written.byte_index != used.byte_index;
+}
+
+static void build_report_problem(Build_Function_Rules_Lane *lane, const cparse_Parser *parser, u32 token_index, const char *problem) {
+    bool must_report = problem != 0 && lane->rules->rules_apply_from_buffer_index[cparse_token_location(parser, token_index).buffer_index];
+    for (u32 i = 0; must_report && i < lane->shader_code_count; i += 1) must_report = token_index < lane->shader_codes[i].first_token_index || lane->shader_codes[i].end_token_index <= token_index;
+    if (must_report) build_report(lane->reports, parser->lexer, cparse_token_use_location(parser, token_index), "%s\n", problem);
+}
+
+static void build_report_conversion(Build_Function_Rules_Lane *lane, cparse_Parser *parser, const Build_Number_Range *range_from_node_index, const Build_Number_Range *range_from_kind, u32 value_index, u32 target_type_index) {
+    build_report_problem(lane, parser, cparse_node_token_index(parser->nodes[value_index]), build_conversion_problem(parser, range_from_node_index, range_from_kind, value_index, target_type_index));
+}
+
+static u32 build_line_start(const char *text, u32 byte_index) {
+    while (byte_index > 0 && text[byte_index - 1] != '\n') byte_index -= 1;
+    return byte_index;
+}
+
+static u32 build_node_first_token_index(const cparse_Node *nodes, u32 node_index) {
+    u32 token_index = cparse_node_token_index(nodes[node_index]);
+    for (u32 i = node_index + 1 - nodes[node_index].subtree_size; i < node_index; i += 1) token_index = MIN(token_index, cparse_node_token_index(nodes[i]));
+    return token_index;
+}
+
+static u32 *build_parents(Arena *arena, const cparse_Node *nodes, u32 node_count) {
+    u32 *parents = arena_make(arena, node_count, u32);
+    u32 ancestor_index = node_count - 1;
+    for (u32 i = node_count - 1; i > 0;) {
+        i -= 1;
+        u32 ancestor_number = 0;
+        while (i < ancestor_index + 1 - nodes[ancestor_index].subtree_size && ancestor_number < node_count) {
+            ancestor_number += 1;
+            ancestor_index = parents[ancestor_index];
+        }
+        assert(ancestor_number < node_count);
+        parents[i] = ancestor_index;
+        ancestor_index = i;
+    }
+    return parents;
+}
+
+static bool build_token_is_comparison(cparse_Token_Kind kind) {
+    bool is_equality = kind == cparse_Token_EQUALITY_CHECK || kind == cparse_Token_NOT_EQUALS;
+    return is_equality || kind == '<' || kind == '>' || kind == cparse_Token_LESS_THAN_OR_EQUAL || kind == cparse_Token_GREATER_THAN_OR_EQUAL;
+}
+
+static cparse_Type build_type_pointed_to(const cparse_Types *types, cparse_Type type) {
+    return cparse_type_kind(type) == cparse_Node_POINTER ? cparse_type_plain(types, cparse_type_inner_type_index(type)) : type;
+}
+
 static Thread_Result build_function_rules_check(void *thread) {
     Build_Function_Rules_Lane *lane = thread_entry_start(thread);
     Build_Function_Rules *rules = lane->rules;
-    cparse_Parser parser = rules->parser;
-    void *symbols_memory = arena_make_(lane->arena, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT / sizeof(u64), sizeof(u64), false);
-    cparse_Symbols symbols = cparse_symbols_init(parser.lexer, parser.node_capacity, symbols_memory, CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT, rules->target);
-    parser.symbols = &symbols;
-    parser.nodes = arena_make(lane->arena, parser.node_capacity, cparse_Node);
-    const cparse_Node *nodes = parser.nodes;
+    Build_Declaration_Reader reader = { .parsing = rules->parsing };
+    const cparse_Lexer *lexer = rules->parsing->parser.lexer;
+    cparse_Symbols symbols = build_declaration_reader_symbols(lane->arena, lexer, &rules->symbols_before_parsing);
     u32 *local_index_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, u32);
     bool *is_pointed_to_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, bool);
+    bool *is_array_parameter_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, bool);
+    bool *is_static_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, bool);
+    u32 *read_count_from_symbol_index = arena_make(lane->arena, symbols.symbol_capacity, u32);
+    u32 *switch_type_index_from_depth = arena_make(lane->arena, CPARSE_PARSER_DEPTH_MAX, u32);
 
+    Build_Number_Range *range_from_kind = arena_make(lane->arena, (u32)cparse_Node__VALUE_COUNT, Build_Number_Range);
+    for (u32 type_index = (u32)CPARSE_NODE_BASIC_TYPE_FIRST; type_index < (u32)cparse_Node__VALUE_COUNT; type_index += 1) {
+        enum { FLOAT_BIT_COUNT = 24, DOUBLE_BIT_COUNT = 53, WHOLE_NUMBER_BIT_COUNT_MAX = 64, BYTE_BIT_COUNT = 8 };
+        u64 full_size = cparse_type_layout(&symbols, type_index).size;
+        u32 size = (u32)MIN(full_size, 8);
+        cparse_Node_Kind kind = (cparse_Node_Kind)type_index;
+        bool is_signed = kind == cparse_Node_CHAR || kind <= cparse_Node_INT128;
+        u32 bit_count = size * BYTE_BIT_COUNT - is_signed;
+        if (kind == cparse_Node_BOOL) bit_count = 1;
+        bool is_float = build_kind_is_float(kind);
+        if (kind == cparse_Node_FLOAT) bit_count = FLOAT_BIT_COUNT;
+        else if (is_float) bit_count = DOUBLE_BIT_COUNT;
+        bool fits = is_float || full_size <= 8;
+        bool is_number = size != 0 && fits && kind != cparse_Node_VOID;
+        if (is_number) range_from_kind[type_index] = (Build_Number_Range){
+            .bits_max = (u64)-1 >> (WHOLE_NUMBER_BIT_COUNT_MAX - bit_count),
+            .bit_count = (u8)bit_count,
+            .bit_count_in_small = (u8)bit_count,
+            .kind = kind,
+            .may_be_negative = is_float || is_signed,
+            .may_be_negative_in_small = is_float || is_signed,
+        };
+    }
+
+    typedef struct {
+        u32 node_index;
+        u32 type_index;
+    } Build_Typed_List;
+    u32 declaration_number = 0;
+    u32 function_number = 0;
+    bool parsing = true;
+    u32 switch_depth = 0;
     Build_Invalidation *invalidations = 0;
     u64 invalidation_count = 0;
     u64 invalidation_capacity = 0;
-    Build_Lexed lexed = {0};
     Build_Mark *marks = 0;
     u64 mark_count = 0;
     u64 mark_capacity = 0;
-    u32 function_number = 0;
-    bool parsing = true;
+    cparse_Parser parser = { .lexer = lexer, .symbols = &symbols };
     for (u32 parsed_declaration_number = 0; parsing && parsed_declaration_number < CPARSE_NODE_TOKEN_INDEX_MAX; parsed_declaration_number += 1) {
-        if (parser.token_index >= lexed.token_count) {
-            lexed = build_lexed_wait(rules->lexing, parser.token_index);
-            parser.tokens = lexed.tokens;
-            parser.token_sources = lexed.token_sources;
-            parser.token_count = lexed.token_count;
-            parser.macro_uses = lexed.macro_uses;
-            parser.macro_use_count = lexed.macro_use_count;
-        }
-        parsing = parser.token_index < lexed.token_count && cparse_parse(&parser);
+        u32 struct_count_before = symbols.struct_count;
+        parsing = build_declaration_next(&reader, &parser);
+        const cparse_Node *nodes = parser.nodes;
+        Build_Lexed lexed = *reader.parsed.lexed;
+        lane->shader_codes = lexed.shader_codes;
+        lane->shader_code_count = lexed.shader_code_count;
 
         for (; mark_count < lexed.mark_count && lexed.marks[mark_count].token_index < parser.token_index; mark_count += 1) {
             marks = arena_array_reserve(lane->arena, marks, mark_count, &mark_capacity, mark_count + 1);
@@ -4423,12 +5104,1094 @@ static Thread_Result build_function_rules_check(void *thread) {
         u32 node_index = parsed_node_count > 0 ? parsed_node_count - 1 : 0;
         cparse_Node node = nodes[node_index];
         u32 token_index = cparse_node_token_index(node);
+        bool rules_apply_to_declaration = parsed_node_count > 0 && rules->rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
+        bool declaration_is_taken_here = rules_apply_to_declaration && atomic_compare_exchange_u32(&rules->declaration_count_taken, declaration_number, declaration_number + 1) == declaration_number;
+        declaration_number += rules_apply_to_declaration;
+        if (declaration_is_taken_here) {
+            Scratch scratch = scratch_begin(lane->arena);
+            lane->reports->order = parser.token_index * Build_Report_Group_COUNT + Build_Report_Group_DECLARATION;
+
+            u32 *parents = build_parents(scratch.arena, nodes, parsed_node_count);
+            u32 *local_indices = arena_make(scratch.arena, parsed_node_count, u32);
+            u32 local_index_count = 0;
+            Build_Number_Range *ranges = arena_make(scratch.arena, parsed_node_count, Build_Number_Range);
+            u32 *children = arena_make(scratch.arena, parsed_node_count, u32);
+            Build_Typed_List *lists = 0;
+            u64 list_capacity = 0;
+            cparse_Initializer_Value *list_values = 0;
+            u64 list_value_capacity = 0;
+            u32 return_type_index = 0;
+            u32 function_token_index = 0;
+
+            bool is_definition = cparse_node_kind(node) == cparse_Node_FUNCTION_DEFINITION;
+            for (u32 i = 0; i < parsed_node_count; i += 1) {
+                u32 part_token_index = cparse_node_token_index(nodes[i]);
+                cparse_Token_Kind token_kind = cparse_token_kind(parser.tokens[part_token_index]);
+                u32 symbol_or_type_index = symbols.symbol_or_type_index_from_node_index[i];
+                cparse_Node_Kind kind = cparse_node_kind(nodes[i]);
+                bool is_expression = cparse_Node_NAME <= kind && kind <= cparse_Node_STATEMENT_EXPRESSION && kind != cparse_Node_GENERIC_CASE;
+                u32 type_index = is_expression ? cparse_node_type_index(&parser, i) : 0;
+                cparse_Type type = cparse_type_plain(&symbols.types, type_index);
+                u32 parent_index = parents[i];
+                cparse_Node_Kind parent_kind = cparse_node_kind(nodes[parent_index]);
+                cparse_Token_Kind parent_token_kind = cparse_node_token_kind(&parser, parent_index);
+                bool parent_is_sizeof = parent_kind == cparse_Node_PREFIX && parent_token_kind == cparse_Token_SIZEOF;
+                Build_Number_Range range = range_from_kind[is_expression ? (u32)cparse__type_arithmetic_kind(&symbols, type_index) : 0];
+                bool is_float = build_kind_is_float(range.kind);
+                bool may_be_constant = false;
+                bool is_truth_value = false;
+                const char *problem = 0;
+
+                switch (kind) {
+                    case cparse_Node_LITERAL: {
+                        bool is_string = cparse_Token_STRING <= token_kind && token_kind <= cparse_Token__STRING_LAST;
+                        may_be_constant = !is_string && !is_float;
+                        range.is_never_zero = is_string;
+                        String text = base_string_from_cparse_string(cparse_token_string_at(&parser, part_token_index));
+                        bool is_escaped = false;
+                        for (u64 at = 0; is_string && at + 2 < text.count; at += 1) {
+                            char next = text.data[at + 1];
+                            char character = text.data[at];
+                            bool is_escape = character == '\\' && !is_escaped;
+                            if (is_escape && next == 'x') {
+                                u64 digit_count = 0;
+                                while (at + 2 + digit_count < text.count && cparse__digit_value(text.data[at + 2 + digit_count]) < 16) digit_count += 1;
+                                enum { BYTE_DIGIT_COUNT = 2 };
+                                if (digit_count > BYTE_DIGIT_COUNT) problem = "this `\\x` has more than 2 digits, so it doesn't fit in a byte. Split the string after the byte";
+                            }
+                            if (character == '?' && !is_escaped && next == '?' && string_has(S("=/'()!<>-"), (String){ .data = &text.data[at + 2], .count = 1 }).ok) problem = "this is a trigraph. Write one `?` as `\\?`";
+                            is_escaped = is_escape;
+                        }
+                        bool is_base_2 = token_kind >= cparse_Token_INTEGER && ((u32)token_kind & (u32)cparse_Token_Flag_BASE_MASK) == (u32)cparse_Token_Flag_BASE_2;
+                        if (is_base_2) problem = "C11 has no base 2 numbers. Write it in base 16";
+
+                        Build_Float_Text number = is_float ? build_float_text_read(text) : (Build_Float_Text){0};
+                        if (number.digits != 0) {
+                            enum { FLOAT_POWER_MAX = 38, FLOAT_POWER_MIN = -45, DOUBLE_POWER_MAX = 308, DOUBLE_POWER_MIN = -324 };
+                            bool is_single = range.kind == cparse_Node_FLOAT;
+                            if (number.power > (is_single ? FLOAT_POWER_MAX : DOUBLE_POWER_MAX)) problem = "this number is too large for its type, so it becomes infinity";
+                            else if (number.power < (is_single ? FLOAT_POWER_MIN : DOUBLE_POWER_MIN)) problem = "this number is too small for its type, so it becomes 0";
+                        }
+                    } break;
+                    case cparse_Node_NAME: {
+                        cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                        may_be_constant = symbol.kind == cparse_Symbol_ENUM_CONSTANT;
+                        range.is_never_zero = symbol.kind == cparse_Symbol_FUNCTION || cparse_type_kind(type) == cparse_Node_ARRAY;
+
+                        u32 place_index = i;
+                        bool searching = true;
+                        for (u32 outer_number = 0; searching && outer_number < parsed_node_count; outer_number += 1) {
+                            u32 outer_index = parents[place_index];
+                            bool is_array = cparse_type_kind(build_node_type(&parser, place_index)) == cparse_Node_ARRAY;
+                            bool is_array_part = cparse_node_kind(nodes[outer_index]) == cparse_Node_INDEX && place_index != outer_index - 1 && is_array;
+                            bool is_field = cparse_node_kind(nodes[outer_index]) == cparse_Node_MEMBER && cparse_token_kind(parser.tokens[cparse_node_token_index(nodes[outer_index]) - 1]) == '.';
+                            searching = is_array_part || is_field;
+                            if (searching) place_index = outer_index;
+                        }
+                        u32 set_index = parents[place_index];
+                        bool is_left = cparse_node_kind(nodes[set_index]) != cparse_Node_INFIX || place_index != set_index - 1;
+                        bool is_set = is_left && build_effect(&parser, set_index) == Build_Effect_SETS && cparse_node_kind(nodes[set_index]) != cparse_Node_CALL;
+                        cparse_Node_Kind set_parent_kind = cparse_node_kind(nodes[parents[set_index]]);
+                        bool drops_value = set_parent_kind == cparse_Node_STATEMENT || set_parent_kind == cparse_Node_FOR;
+                        bool is_only_set = is_set && drops_value;
+                        read_count_from_symbol_index[symbol_or_type_index] += !is_only_set;
+                    } break;
+                    case cparse_Node_PREFIX: {
+                        u32 operand_index = i - 1;
+                        Build_Number_Range operand = ranges[operand_index];
+                        cparse_Node_Kind operand_kind = cparse_node_kind(nodes[operand_index]);
+                        switch (token_kind) {
+                            case '+': may_be_constant = operand.is_constant; break;
+                            case cparse_Token_EXTENSION: range = operand; break;
+                            case '-': {
+                                may_be_constant = operand.is_constant;
+                                bool stays_signed = range.may_be_negative && !is_float;
+                                if (stays_signed) {
+                                    range.bit_count = MIN(range.bit_count, operand.bit_count);
+                                    range.bit_count_in_small = range.bit_count;
+                                }
+                            } break;
+                            case '~': {
+                                may_be_constant = operand.is_constant;
+                                if (operand.kind == cparse_Node_BOOL) problem = "`~` on a `bool` is never 0. Use `!`";
+                            } break;
+                            case '!': {
+                                may_be_constant = operand.is_constant;
+                                is_truth_value = true;
+                                if (operand.is_never_zero) problem = "this address is never 0, so this is always false";
+                            } break;
+                            case '&': {
+                                range.is_never_zero = operand_kind == cparse_Node_NAME;
+                                bool is_place = operand_kind == cparse_Node_NAME || operand_kind == cparse_Node_MEMBER || operand_kind == cparse_Node_INDEX;
+                                if (operand_kind == cparse_Node_MEMBER && is_place) {
+                                    cparse_Type owner = build_type_pointed_to(&symbols.types, build_node_type(&parser, operand_index - 1));
+                                    cparse_Struct owner_struct = symbols.structs[cparse_type_kind(owner) == cparse_Node_STRUCT ? owner.detail : 0];
+                                    bool owner_is_known = owner_struct.alignment != 0;
+                                    cparse_Field field = symbols.fields[cparse_member_field_index(&parser, operand_index)];
+                                    u32 field_alignment = cparse_type_layout(&symbols, field.type_index).alignment;
+                                    bool is_packed = owner_is_known && field_alignment > owner_struct.alignment;
+                                    bool is_unknown = !owner_is_known && owner_struct.field_count > 0 && field_alignment > 1;
+                                    if (is_packed || is_unknown) problem = "this field may not be aligned, because its struct is packed. Copy the value instead of taking its address";
+                                }
+                            } break;
+                            case '*': {
+                                bool is_null = operand_kind == cparse_Node_CAST && ranges[operand_index - 1].is_zero;
+                                if (is_null && !parent_is_sizeof && parent_kind != cparse_Node_TYPEOF) problem = "this reads address 0. Use `builtin_unreachable` or `breakpoint`";
+                            } break;
+                            case cparse_Token_SIZEOF: {
+                                may_be_constant = true;
+                                cparse_Node_Kind measured_kind = cparse_type_kind(build_node_type(&parser, operand_index));
+                                bool moves_pointer = operand_kind == cparse_Node_INFIX && measured_kind == cparse_Node_POINTER;
+                                u32 measured_symbol_index = operand_kind == cparse_Node_NAME ? symbols.symbol_or_type_index_from_node_index[operand_index] : 0;
+                                if (measured_kind == cparse_Node_VOID || measured_kind == cparse_Node_FUNCTION) problem = "this has no size";
+                                else if (moves_pointer) problem = "this is the size of a pointer, not of the array";
+                                else if (measured_symbol_index != 0 && is_array_parameter_from_symbol_index[measured_symbol_index]) problem = "a parameter is never an array, so this is the size of a pointer";
+                            } break;
+                            case cparse_Token_ALIGNOF: may_be_constant = true; break;
+                            default: break;
+                        }
+                    } break;
+                    case cparse_Node_POSTFIX: break;
+                    case cparse_Node_CAST: {
+                        u32 value_index = i - 1;
+                        Build_Number_Range value = ranges[value_index];
+                        may_be_constant = value.is_constant;
+                        bool value_is_whole_number = value.kind != 0 && !build_kind_is_float(value.kind);
+                        bool keeps_value = value_is_whole_number && !value.may_be_negative && range.kind != 0 && !is_float && value.bit_count <= range.bit_count;
+                        if (keeps_value) {
+                            range.bits_max = value.bits_max;
+                            range.bit_count = value.bit_count;
+                            range.bit_count_in_small = value.bit_count;
+                            range.may_be_negative = false;
+                            range.may_be_negative_in_small = false;
+                        }
+
+                        cparse_Type value_type = build_node_type(&parser, value_index);
+                        bool both_are_functions = cparse_type_kind(build_type_pointed_to(&symbols.types, type)) == cparse_Node_FUNCTION && cparse_type_kind(build_type_pointed_to(&symbols.types, value_type)) == cparse_Node_FUNCTION;
+                        if (both_are_functions) {
+                            u32 function_type_indices[] = { cparse_type_inner_type_index(type), cparse_type_kind(value_type) == cparse_Node_POINTER ? cparse_type_inner_type_index(value_type) : cparse_node_type_index(&parser, value_index) };
+                            bool is_same = symbols.types.types[function_type_indices[0]].type_index_without_typedefs == symbols.types.types[function_type_indices[1]].type_index_without_typedefs;
+                            for (u32 side = 0; side < COUNT_OF(function_type_indices); side += 1) {
+                                cparse_Type function = cparse_type_plain(&symbols.types, function_type_indices[side]);
+                                cparse_Type parameter = symbols.types.types[function.detail];
+                                bool has_no_parameter = parameter.detail == 0 && cparse_type_kind(cparse_type_plain(&symbols.types, cparse_type_inner_type_index(parameter))) == cparse_Node_VOID;
+                                bool returns_nothing = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_type_inner_type_index(function))) == cparse_Node_VOID;
+                                bool is_any_function = has_no_parameter && returns_nothing;
+                                is_same = is_same || is_any_function;
+                            }
+                            if (!is_same) problem = "these functions have different parameters or results, so a call through this pointer breaks. Change the function";
+                        }
+                    } break;
+                    case cparse_Node_INDEX: {
+                        u32 index_index = i - 1;
+                        Build_Number_Range index = ranges[index_index];
+                        u32 array_index = index_index - nodes[index_index].subtree_size;
+                        cparse_Type array = build_node_type(&parser, array_index);
+                        bool is_known_count = cparse_type_kind(array) == cparse_Node_ARRAY && array.detail <= CPARSE_ARRAY_COUNT_MAX;
+                        bool only_takes_address = parent_kind == cparse_Node_PREFIX && parent_token_kind == '&';
+                        bool is_outside = index.is_constant && is_known_count && index.value >= (u64)array.detail + only_takes_address;
+                        if (index.kind == cparse_Node_CHAR) problem = "a `char` can be negative. Cast the index to an unsigned type";
+                        else if (is_outside && !parent_is_sizeof) problem = "this index is outside the array";
+                    } break;
+                    case cparse_Node_CALL: {
+                        cparse_Type function = cparse_called_function_type(&parser, i);
+                        bool is_known = cparse_type_kind(function) == cparse_Node_FUNCTION;
+                        u32 last_parameter_type_index = is_known ? function.detail : 0;
+                        if (cparse_type_kind(symbols.types.types[last_parameter_type_index]) == cparse_Node_ELLIPSIS) last_parameter_type_index = symbols.types.types[last_parameter_type_index].detail;
+                        u32 parameter_count = 0;
+                        for (u32 parameter_index = last_parameter_type_index; parameter_index != 0 && parameter_count < symbols.types.type_count; parameter_index = symbols.types.types[parameter_index].detail) parameter_count += 1;
+
+                        u32 child_count = cparse_node_children(nodes, i, children, parsed_node_count);
+                        u32 parameter_type_index = last_parameter_type_index;
+                        for (u32 argument_number = MIN(child_count - 1, parameter_count); argument_number > 0; argument_number -= 1) {
+                            if (child_count - 1 >= parameter_count) {
+                                cparse_Type parameter = symbols.types.types[parameter_type_index];
+                                u32 argument_index = children[argument_number];
+                                build_report_conversion(lane, &parser, ranges, range_from_kind, argument_index, cparse_type_inner_type_index(parameter));
+                                parameter_type_index = parameter.detail;
+                            }
+                        }
+
+                        enum { FILL_DESTINATION = 1, FILL_VALUE, FILL_SIZE, FILL_CHILD_COUNT };
+                        String name = build_node_text(&parser, children[0]);
+                        bool is_memset = child_count == FILL_CHILD_COUNT && string_equals(name, S("memset"));
+                        bool names_memory_function = string_equals(name, S("memcpy")) || string_equals(name, S("memmove")) || string_equals(name, S("memcmp"));
+                        bool uses_two_pointers = child_count == FILL_CHILD_COUNT && names_memory_function;
+                        bool is_memory_call = is_memset || uses_two_pointers;
+                        if (is_memory_call) {
+                            u32 pointer_count = is_memset ? 1 : 2;
+                            bool has_null = false;
+                            for (u32 argument_number = FILL_DESTINATION; argument_number <= pointer_count; argument_number += 1) {
+                                has_null = has_null || ranges[children[argument_number]].is_zero;
+                            }
+                            u32 size_index = children[FILL_SIZE];
+                            bool is_sizeof = cparse_node_is(&parser, size_index, cparse_Node_PREFIX, cparse_Token_SIZEOF);
+                            u32 measured_type_index = is_sizeof ? cparse_node_type_index(&parser, size_index - 1) : 0;
+                            bool measures_pointer = cparse_type_kind(cparse_type_plain(&symbols.types, measured_type_index)) == cparse_Node_POINTER;
+                            cparse_Type destination = build_node_type(&parser, children[FILL_DESTINATION]);
+                            u32 pointed_type_index = cparse_type_kind(destination) == cparse_Node_POINTER ? cparse_type_inner_type_index(destination) : 0;
+                            cparse_Node_Kind pointed_kind = cparse_type_kind(cparse_type_plain(&symbols.types, pointed_type_index));
+                            bool fills_pointers = pointed_kind == cparse_Node_POINTER || pointed_kind == cparse_Node_VOID || pointed_type_index == 0;
+                            if (has_null) problem = "this function can't take address 0";
+                            else if (ranges[size_index].is_zero) problem = "this size is 0. Did you swap the arguments?";
+                            else if (measures_pointer && !fills_pointers) problem = "this is the size of the pointer, not of what it points to";
+                        }
+                    } break;
+                    case cparse_Node_COMPOUND_LITERAL: case cparse_Node_INITIALIZER: {
+
+                        bool is_variable = kind == cparse_Node_INITIALIZER;
+                        u32 variable_index = i - nodes[i].subtree_size;
+                        u32 variable_symbol_index = is_variable ? symbols.symbol_or_type_index_from_node_index[variable_index] : 0;
+                        for (u32 part_index = i - 1; is_variable && variable_symbol_index != 0 && part_index > variable_index; part_index -= 1) {
+                            bool is_same = cparse_node_kind(nodes[part_index]) == cparse_Node_NAME && symbols.symbol_or_type_index_from_node_index[part_index] == variable_symbol_index;
+                            bool is_measured = false;
+                            for (u32 outer_index = part_index + 1; is_same && !is_measured && outer_index < i; outer_index += 1) {
+                                bool is_around = outer_index - nodes[outer_index].subtree_size < part_index;
+                                is_measured = is_around && cparse_node_is(&parser, outer_index, cparse_Node_PREFIX, cparse_Token_SIZEOF);
+                            }
+                            bool is_address = cparse_node_is(&parser, parents[part_index], cparse_Node_PREFIX, '&');
+                            if (is_same && !is_measured && !is_address) problem = "this variable is read before it has a value";
+                        }
+
+                        u32 variable_type_index = is_variable ? symbols.symbols[variable_symbol_index].data.type_index : symbol_or_type_index;
+                        cparse_Type variable_type = cparse_type_plain(&symbols.types, variable_type_index);
+                        u32 value_index = i - 1;
+                        bool is_list = cparse_node_kind(nodes[value_index]) == cparse_Node_INITIALIZER_LIST;
+                        bool is_string = !is_list && cparse_type_kind(variable_type) == cparse_Node_ARRAY;
+                        cparse_Type value_type = cparse_type_plain(&symbols.types, is_string ? cparse_node_type_index(&parser, value_index) : 0);
+                        bool is_cut = cparse_type_kind(value_type) == cparse_Node_ARRAY && variable_type.detail < value_type.detail;
+                        if (is_cut) problem = "this string doesn't fit with its 0 at the end";
+                        if (!is_list) build_report_conversion(lane, &parser, ranges, range_from_kind, value_index, variable_type_index);
+
+                        u32 list_count = 0;
+                        if (is_list) {
+                            lists = arena_array_reserve(scratch.arena, lists, 0, &list_capacity, 1);
+                            lists[0] = (Build_Typed_List){ .node_index = value_index, .type_index = variable_type_index };
+                            list_count = 1;
+                        }
+                        for (u32 list_number = 0; list_number < parsed_node_count && list_count > 0; list_number += 1) {
+                            list_count -= 1;
+                            Build_Typed_List list = lists[list_count];
+                            u32 list_token_index = cparse_node_token_index(nodes[list.node_index]);
+                            u32 child_count = cparse_node_child_count(nodes, list.node_index);
+                            cparse_Type list_type = cparse_type_plain(&symbols.types, list.type_index);
+                            list_values = arena_array_reserve(scratch.arena, list_values, 0, &list_value_capacity, (u64)child_count + 1);
+                            u32 value_count = cparse_initializer_list_values(&parser, list.node_index, list.type_index, list_values);
+
+                            if (value_count == 0) build_report_problem(lane, &parser, list_token_index, "C11 has no empty braces. Write `{0}`");
+                            Build_Number_Range first = value_count == 1 ? ranges[list_values[0].value_node_index] : (Build_Number_Range){0};
+                            bool is_all_zero = first.is_zero && list_values[0].designator_node_index == 0;
+
+                            bool has_designator = false;
+                            bool has_unbraced = false;
+                            u32 string_count = 0;
+                            u32 joined_string_count = 0;
+                            u32 joined_string_token_index = 0;
+                            u32 offset_end = 0;
+                            for (u32 value_number = 0; value_number < value_count; value_number += 1) {
+                                cparse_Initializer_Value value = list_values[value_number];
+                                has_designator = has_designator || value.designator_node_index != 0;
+                                bool is_unbraced = !has_designator && !value.sets_whole_position;
+                                has_unbraced = has_unbraced || is_unbraced;
+
+                                if (value.error_kind == 0) {
+                                    bool may_repeat = value_number > 0 && value.offset < offset_end;
+                                    bool is_repeated = false;
+                                    for (u32 other_number = 0; may_repeat && other_number < value_number; other_number += 1) {
+                                        cparse_Initializer_Value other = list_values[other_number];
+                                        bool is_same_place = other.error_kind == 0 && other.offset == value.offset && other.position == value.position;
+                                        is_repeated = is_repeated || is_same_place;
+                                    }
+                                    u32 value_token_index = cparse_node_token_index(nodes[value.value_node_index]);
+                                    if (is_repeated) build_report_problem(lane, &parser, value_token_index, "this replaces a value set above it. Delete one of them");
+                                    offset_end = MAX(offset_end, value.offset + 1);
+
+                                    bool is_inner_list = cparse_node_kind(nodes[value.value_node_index]) == cparse_Node_INITIALIZER_LIST;
+                                    if (is_inner_list) {
+                                        lists = arena_array_reserve(scratch.arena, lists, list_count, &list_capacity, (u64)list_count + 1);
+                                        lists[list_count] = (Build_Typed_List){ .node_index = value.value_node_index, .type_index = value.type_index };
+                                        list_count += 1;
+                                    } else {
+                                        build_report_conversion(lane, &parser, ranges, range_from_kind, value.value_node_index, value.type_index);
+                                    }
+
+                                    cparse_Token_Kind value_token_kind = cparse_token_kind(parser.tokens[value_token_index]);
+                                    bool value_is_string = !is_inner_list && cparse_Token_STRING <= value_token_kind && value_token_kind <= cparse_Token__STRING_LAST;
+                                    cparse_Token_Kind next_kind = cparse_token_kind(parser.tokens[value_token_index + 1]);
+                                    bool is_joined = value_is_string && cparse_Token_STRING <= next_kind && next_kind <= cparse_Token__STRING_LAST;
+                                    is_joined = is_joined && !build_token_is_from_macro(&parser, value_token_index) && !build_token_is_from_macro(&parser, value_token_index + 1);
+                                    string_count += value_is_string;
+                                    joined_string_count += is_joined;
+                                    if (is_joined) joined_string_token_index = value_token_index;
+                                }
+                            }
+
+                            enum { STRING_COUNT_MIN = 3 };
+                            bool is_struct = cparse_type_kind(list_type) == cparse_Node_STRUCT;
+                            u32 field_count = is_struct ? symbols.structs[list_type.detail].field_count : 0;
+                            if (has_unbraced && !is_all_zero) build_report_problem(lane, &parser, list_token_index, "put braces around the values of the inner struct or array");
+                            bool misses_fields = value_count > 0 && !has_designator && !is_all_zero && !has_unbraced && value_count < field_count;
+                            if (misses_fields) build_report_problem(lane, &parser, list_token_index, "this leaves out the last fields. Give them values, or name the fields it sets");
+                            bool may_miss_comma = cparse_type_kind(list_type) == cparse_Node_ARRAY && string_count >= STRING_COUNT_MIN && joined_string_count == 1;
+                            if (may_miss_comma) build_report_problem(lane, &parser, joined_string_token_index, "these strings get joined. Is there a comma missing?");
+                        }
+                    } break;
+                    case cparse_Node_TERNARY: {
+                        u32 right_index = i - 1;
+                        u32 left_index = right_index - nodes[right_index].subtree_size - 1;
+                        bool has_middle = cparse_node_kind(nodes[left_index]) != cparse_Node_TERNARY_CONDITION;
+                        if (!has_middle) problem = "C11 has no `?:`. Write the value between `?` and `:`";
+                        else {
+                            Build_Number_Range left = ranges[left_index];
+                            Build_Number_Range right = ranges[right_index];
+                            Build_Number_Range condition = ranges[left_index - nodes[left_index].subtree_size - 1];
+                            may_be_constant = left.is_constant && right.is_constant && condition.is_constant;
+                            bool both_are_numbers = left.kind != 0 && right.kind != 0;
+                            if (both_are_numbers) {
+                                build_report_conversion(lane, &parser, ranges, range_from_kind, left_index, type_index);
+                                build_report_conversion(lane, &parser, ranges, range_from_kind, right_index, type_index);
+                            }
+                            if (both_are_numbers && !is_float) {
+                                range.bits_max &= left.bits_max | right.bits_max;
+                                range.bit_count = MIN(range.bit_count, MAX(left.bit_count, right.bit_count));
+                                range.bit_count_in_small = MIN(range.bit_count, MAX(left.bit_count_in_small, right.bit_count_in_small));
+                                bool side_may_be_negative = left.may_be_negative || right.may_be_negative;
+                                range.may_be_negative = range.may_be_negative && side_may_be_negative;
+                                bool side_may_be_negative_in_small = left.may_be_negative_in_small || right.may_be_negative_in_small;
+                                range.may_be_negative_in_small = range.may_be_negative && side_may_be_negative_in_small;
+                                range.is_never_zero = left.is_constant && right.is_constant && left.value != 0 && right.value != 0;
+                            }
+                        }
+                    } break;
+                    case cparse_Node_INFIX: {
+
+                        bool is_comma = token_kind == ',';
+                        bool is_logic = token_kind == cparse_Token_AND || token_kind == cparse_Token_OR;
+                        u32 right_index = i - 1;
+                        u32 left_index = right_index - nodes[right_index].subtree_size - is_logic;
+                        Build_Number_Range left = ranges[left_index];
+                        Build_Number_Range right = ranges[right_index];
+                        bool both_are_constant = left.is_constant && right.is_constant;
+                        bool sets_left = build_effect(&parser, i) == Build_Effect_SETS;
+                        may_be_constant = both_are_constant && !sets_left && !is_comma;
+
+                        bool is_comparison = build_token_is_comparison(token_kind);
+                        is_truth_value = is_comparison || is_logic;
+                        for (u32 side = 0; side < 2; side += 1) {
+                            u32 inner_index = side == 0 ? left_index : right_index;
+                            bool inner_is_not = side == 0 && cparse_node_is(&parser, inner_index, cparse_Node_PREFIX, '!');
+                            bool inner_is_infix = cparse_node_kind(nodes[inner_index]) == cparse_Node_INFIX;
+                            cparse_Token_Kind inner_kind = cparse_node_token_kind(&parser, inner_index);
+                            bool inner_is_sum = inner_kind == '+' || inner_kind == '-';
+                            bool inner_adds = inner_is_infix && inner_is_sum;
+                            bool inner_is_and = inner_is_infix && inner_kind == '&';
+                            bool inner_compares = inner_is_infix && build_token_is_comparison(inner_kind);
+                            bool is_unclear = false;
+                            switch (token_kind) {
+                                case '&': is_unclear = inner_compares || inner_adds || inner_is_not; break;
+                                case '^': is_unclear = inner_compares || inner_adds || inner_is_and; break;
+                                case '|': is_unclear = inner_compares || inner_adds || inner_is_and || cparse_node_is(&parser, inner_index, cparse_Node_INFIX, '^'); break;
+                                case cparse_Token_LEFT_SHIFT: case cparse_Token_RIGHT_SHIFT: is_unclear = inner_adds; break;
+                                default: {
+                                    bool inner_changes_result = inner_compares || inner_is_not;
+                                    is_unclear = is_comparison && inner_changes_result;
+                                } break;
+                            }
+                            if (is_unclear) {
+                                int depth = 0;
+                                u32 inner_token_index = cparse_node_token_index(nodes[inner_index]);
+                                u32 between_end = MAX(inner_token_index, part_token_index);
+                                for (u32 between_index = MIN(inner_token_index, part_token_index) + 1; between_index < between_end; between_index += 1) {
+                                    cparse_Token_Kind between_kind = cparse_token_kind(parser.tokens[between_index]);
+                                    depth += between_kind == '(' || between_kind == '[' || between_kind == '{';
+                                    depth -= between_kind == ')' || between_kind == ']' || between_kind == '}';
+                                }
+                                bool is_grouped = depth != 0;
+                                if (!is_grouped) problem = inner_is_not ? "`!` applies only to the left side here. Add parentheses" : "add parentheses to show which operator goes first";
+                            }
+                        }
+
+                        cparse_Node_Kind common_kind = cparse__arithmetic_type_common(symbols.target, left.kind, right.kind);
+                        bool common_is_float = build_kind_is_float(common_kind);
+                        bool is_same = nodes[left_index].subtree_size == nodes[right_index].subtree_size && !common_is_float && !both_are_constant;
+                        bool sides_should_differ = is_comparison || is_logic || token_kind == '=' || token_kind == '-' || token_kind == '/' || token_kind == '&' || token_kind == '|' || token_kind == '^';
+                        is_same = is_same && sides_should_differ;
+                        for (u32 part = 0; is_same && part < nodes[left_index].subtree_size; part += 1) {
+                            u32 left_part = left_index - part;
+                            u32 right_part = right_index - part;
+                            is_same = cparse_node_kind(nodes[left_part]) == cparse_node_kind(nodes[right_part]) && cparse_node_kind(nodes[left_part]) != cparse_Node_CALL;
+                            String left_text = build_node_text(&parser, left_part);
+                            is_same = is_same && string_equals(left_text, build_node_text(&parser, right_part));
+                            is_same = is_same && build_effect(&parser, left_part) == Build_Effect_NONE;
+                        }
+                        bool is_assignment = token_kind == '=';
+                        if (is_same) problem = is_assignment ? "this sets a variable to itself" : "both sides are the same";
+
+                        u32 left_type_index = cparse_node_type_index(&parser, left_index);
+                        cparse_Type left_type = cparse_type_plain(&symbols.types, left_type_index);
+                        u32 right_type_index = cparse_node_type_index(&parser, right_index);
+                        cparse_Type right_type = cparse_type_plain(&symbols.types, right_type_index);
+                        Build_Number_Range common = range_from_kind[(u32)common_kind];
+                        bool both_are_numbers = left.kind != 0 && right.kind != 0;
+                        bool is_left_shift = token_kind == cparse_Token_LEFT_SHIFT || token_kind == cparse_Token_LEFT_SHIFT_ASSIGN;
+                        bool is_shift = is_left_shift || token_kind == cparse_Token_RIGHT_SHIFT || token_kind == cparse_Token_RIGHT_SHIFT_ASSIGN;
+                        if (is_assignment) {
+                            problem = problem != 0 ? problem : build_conversion_problem(&parser, ranges, range_from_kind, right_index, left_type_index);
+                            u32 value_token_index = part_token_index + 1;
+                            cparse_Token_Kind value_token_kind = cparse_token_kind(parser.tokens[value_token_index]);
+                            bool is_sign = value_token_kind == '-' || value_token_kind == '+' || value_token_kind == '*' || value_token_kind == '&' || value_token_kind == '!';
+                            cparse_Location equals_location = cparse_token_location(&parser, part_token_index);
+                            cparse_Location value_location = cparse_token_location(&parser, value_token_index);
+                            bool is_joined = is_sign && equals_location.buffer_index == value_location.buffer_index && equals_location.byte_index + 1 == value_location.byte_index;
+                            if (is_joined && parser.lexer->buffers[value_location.buffer_index][value_location.byte_index + 1] == ' ') problem = "is the operator the wrong way around? Put a space after `=` if not";
+                        } else if (sets_left && !is_shift && both_are_numbers) {
+                            problem = problem != 0 ? problem : build_conversion_problem(&parser, ranges, range_from_kind, right_index, left_type_index);
+                        } else if (both_are_numbers && !is_shift && !is_logic && !is_comma && !both_are_constant) {
+                            build_report_conversion(lane, &parser, ranges, range_from_kind, left_index, (u32)common_kind);
+                            build_report_conversion(lane, &parser, ranges, range_from_kind, right_index, (u32)common_kind);
+                        }
+
+                        bool is_value_nested = parent_kind == cparse_Node_INFIX && build_effect(&parser, parent_index) == Build_Effect_SETS;
+                        bool is_in_comma = parent_kind == cparse_Node_INFIX && parent_token_kind == ',';
+                        bool is_step = parent_kind == cparse_Node_STATEMENT || parent_kind == cparse_Node_FOR || parent_kind == cparse_Node_CAST || is_in_comma;
+                        if (is_assignment && !is_value_nested && !is_step) problem = "don't assign inside an expression. Put it on its own line";
+
+                        if (is_comma) {
+                            bool drops_value = build_effect(&parser, left_index) == Build_Effect_NONE && cparse_node_kind(nodes[left_index]) != cparse_Node_CALL;
+                            bool is_discarded = cparse_type_kind(left_type) == cparse_Node_VOID;
+                            if (drops_value && !is_discarded) problem = "the value before this comma is never used";
+                            range = right;
+                            range.is_constant = false;
+                            range.is_zero = false;
+                        }
+
+                        bool is_equality = token_kind == cparse_Token_EQUALITY_CHECK || token_kind == cparse_Token_NOT_EQUALS;
+                        bool compares_float = is_equality && common_is_float;
+                        for (u32 side = 0; side < 2 && compares_float; side += 1) {
+                            u32 literal_index = side == 0 ? left_index : right_index;
+                            literal_index -= cparse_node_is(&parser, literal_index, cparse_Node_PREFIX, '-');
+                            bool is_literal = cparse_node_kind(nodes[literal_index]) == cparse_Node_LITERAL && ranges[literal_index].kind >= cparse_Node_FLOAT;
+                            compares_float = !is_literal || !build_float_text_fits(build_node_text(&parser, literal_index), common.bit_count);
+                        }
+                        u32 function_identifier_index = compares_float && function_token_index != 0 ? cparse_token_identifier_index(&parser, function_token_index) : 0;
+                        for (u64 mark_index = 0; function_identifier_index != 0 && mark_index < mark_count; mark_index += 1) {
+                            bool allows = marks[mark_index].meta == Build_Meta_ALLOW_FLOAT_EQUALITY && marks[mark_index].applies_to_identifier_index == function_identifier_index;
+                            if (allows) compares_float = false;
+                        }
+                        if (compares_float) problem = "`float`s are rarely equal. Compare their distance, or use `<` or `>`. Use `META(allow_float_equality)` if the function must compare exactly";
+
+                        bool left_is_pointer = cparse_type_kind(left_type) == cparse_Node_POINTER || cparse_type_kind(left_type) == cparse_Node_ARRAY;
+                        bool left_is_string = cparse_node_kind(nodes[left_index]) == cparse_Node_LITERAL && left_is_pointer;
+                        bool right_is_pointer = cparse_type_kind(right_type) == cparse_Node_POINTER || cparse_type_kind(right_type) == cparse_Node_ARRAY;
+                        bool right_is_string = cparse_node_kind(nodes[right_index]) == cparse_Node_LITERAL && right_is_pointer;
+                                                bool both_are_whole_numbers = both_are_numbers && !common_is_float;
+                        if (is_comparison) {
+                            for (u32 side = 0; side < 2 && !common.may_be_negative && both_are_whole_numbers; side += 1) {
+                                u32 side_index = side == 0 ? left_index : right_index;
+                                Build_Number_Range side_type = range_from_kind[(u32)ranges[side_index].kind];
+                                bool may_overflow = cparse_node_is(&parser, side_index, cparse_Node_INFIX, '+') || cparse_node_is(&parser, side_index, cparse_Node_INFIX, '*');
+                                bool is_signed_sum = may_overflow && side_type.may_be_negative && !ranges[side_index].is_constant && !ranges[side_index].may_be_negative;
+                                if (is_signed_sum) problem = "this compares an `int` with an unsigned number. Cast it to the unsigned type";
+                            }
+                            u32 zero_index = left.is_zero ? left_index : right_index;
+                            cparse_Node_Kind address_kind = cparse_type_kind(left.is_zero ? right_type : left_type);
+                            bool has_address = address_kind == cparse_Node_POINTER || address_kind == cparse_Node_ARRAY || address_kind == cparse_Node_FUNCTION;
+                            bool compares_with_zero = ranges[zero_index].is_zero && has_address;
+                            bool compares_address = compares_with_zero && ranges[left.is_zero ? right_index : left_index].is_never_zero;
+                            bool both_are_arrays = cparse_type_kind(left_type) == cparse_Node_ARRAY && cparse_type_kind(right_type) == cparse_Node_ARRAY;
+                            if (left_is_string || right_is_string) problem = "this compares addresses, not text. Use `string_equals`";
+                            else if (both_are_arrays) problem = "this compares the addresses of two arrays, not their values";
+                            else if (compares_address) problem = "this address is never 0, so the result is always the same";
+                            else if (compares_with_zero && !is_equality) problem = "every pointer is above 0. Use `!=`";
+                            else if (compares_with_zero && cparse_node_token_kind(&parser, zero_index) == cparse_Token_CHARACTER) problem = "this compares a pointer with a character. Dereference it, or use `0`";
+
+                            cparse_Type constant_other_type = left.is_constant ? right_type : left_type;
+                            bool has_one_constant = left.is_constant != right.is_constant;
+                            bool can_check = has_one_constant && both_are_whole_numbers && cparse_type_kind(constant_other_type) != cparse_Node_ENUM;
+                            if (can_check) {
+                                Build_Number_Range value = left.is_constant ? right : left;
+                                Build_Number_Range constant = left.is_constant ? left : right;
+                                bool is_below = constant.may_be_negative;
+                                if (constant.may_be_negative && value.may_be_negative) is_below = constant.bit_count > value.bit_count && 0 - constant.value != (u64)1 << value.bit_count;
+                                u32 value_index = left.is_constant ? right_index : left_index;
+                                bool always_has_bits = false;
+                                if (cparse_node_is(&parser, value_index, cparse_Node_INFIX, '|')) {
+                                    Build_Number_Range set_bits = ranges[value_index - 1];
+                                    if (!set_bits.is_constant) set_bits = ranges[value_index - 1 - nodes[value_index - 1].subtree_size];
+                                    always_has_bits = set_bits.is_constant && !!(set_bits.value & ~constant.value);
+                                }
+                                bool is_above = !constant.may_be_negative && constant.value > value.bits_max;
+                                bool never_has_bits = !value.may_be_negative && !constant.may_be_negative && !!(constant.value & ~value.bits_max);
+                                bool bits_never_match = never_has_bits || always_has_bits;
+                                bool is_never_equal = is_equality && bits_never_match;
+                                bool is_always_same = is_below || is_above || is_never_equal;
+                                bool is_lowest = !value.may_be_negative && constant.is_zero;
+                                bool splits_at_lowest = token_kind == '<' || token_kind == cparse_Token_GREATER_THAN_OR_EQUAL;
+                                bool asks_lowest = !is_equality && splits_at_lowest == right.is_constant;
+                                bool lowest_is_same = is_lowest && asks_lowest;
+                                bool is_highest = value.bit_count < common.bit_count && !constant.may_be_negative && constant.value == value.bits_max;
+                                bool asks_highest = !is_equality && !asks_lowest;
+                                bool highest_is_same = is_highest && asks_highest;
+                                is_always_same = is_always_same || lowest_is_same || highest_is_same;
+                                if (is_always_same) problem = "this can't be anything else, so the result is always the same";
+                            }
+                        }
+
+                        if (is_logic) {
+                            for (u32 side = 0; side < 2; side += 1) {
+                                Build_Number_Range value = side == 0 ? left : right;
+                                bool is_message = side == 1 && right_is_string;
+                                if (value.is_constant && value.value > 1) problem = "this number is always true here. Did you mean `&` or `|`?";
+                                else if (value.is_never_zero && !is_message) problem = "this is never 0, so it's always true";
+                            }
+                            bool both_compare = cparse_node_is(&parser, left_index, cparse_Node_INFIX, cparse_Token_NOT_EQUALS) && cparse_node_is(&parser, right_index, cparse_Node_INFIX, cparse_Token_NOT_EQUALS);
+                            bool is_always_true = token_kind == cparse_Token_OR && both_compare;
+                            bool both_equal = cparse_node_is(&parser, left_index, cparse_Node_INFIX, cparse_Token_EQUALITY_CHECK) && cparse_node_is(&parser, right_index, cparse_Node_INFIX, cparse_Token_EQUALITY_CHECK);
+                            bool is_always_false = token_kind == cparse_Token_AND && both_equal;
+                            bool may_be_always_same = is_always_true || is_always_false;
+                            if (may_be_always_same) {
+                                Build_Number_Range left_constant = ranges[left_index - 1];
+                                Build_Number_Range right_constant = ranges[right_index - 1];
+                                may_be_always_same = left_constant.is_constant && right_constant.is_constant && left_constant.value != right_constant.value;
+                                u32 left_value_index = left_index - 1 - nodes[left_index - 1].subtree_size;
+                                u32 right_value_index = right_index - 1 - nodes[right_index - 1].subtree_size;
+                                may_be_always_same = may_be_always_same && build_pointer_expression_is_same(&parser, left_value_index, right_value_index);
+                            }
+                            if (may_be_always_same) problem = both_compare ? "one of these is always true. Did you mean `&&`?" : "these can't both be true. Did you mean `||`?";
+                        }
+
+                        bool is_add = token_kind == '+' || token_kind == cparse_Token_PLUS_ASSIGN;
+                        bool is_subtract = token_kind == '-' || token_kind == cparse_Token_MINUS_ASSIGN;
+                        bool moves_pointer = is_add || is_subtract;
+                        bool side_is_pointer = left_is_pointer || right_is_pointer;
+                        if (moves_pointer && side_is_pointer) {
+                            cparse_Type pointer = left_is_pointer ? left_type : right_type;
+                            cparse_Node_Kind pointed_kind = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_type_inner_type_index(pointer)));
+                            bool left_is_null = cparse_node_kind(nodes[left_index]) == cparse_Node_CAST && ranges[left_index - 1].is_zero;
+                            bool right_is_null = cparse_node_kind(nodes[right_index]) == cparse_Node_CAST && right_is_pointer && ranges[right_index - 1].is_zero;
+                            u32 moved_by_index = left_is_pointer ? right_index : left_index;
+                            bool moves_by_character = cparse_node_kind(nodes[moved_by_index]) == cparse_Node_LITERAL && cparse_node_token_kind(&parser, moved_by_index) == cparse_Token_CHARACTER;
+                            if (pointed_kind == cparse_Node_VOID || pointed_kind == cparse_Node_FUNCTION) problem = "C11 can't move a `void *`. Cast it to `u8 *`";
+                            else if (left_is_null || right_is_null) problem = "don't do maths with address 0";
+                            else if (left_is_string || right_is_string) problem = "`+` doesn't join strings. It moves the pointer";
+                            else if (moves_by_character) problem = "this moves the pointer by the number of the character. It doesn't add the character";
+                        }
+
+                        bool side_is_function = cparse_type_kind(left_type) == cparse_Node_FUNCTION || cparse_type_kind(right_type) == cparse_Node_FUNCTION;
+                        bool moves_function = moves_pointer && side_is_function;
+                        if (moves_function) problem = "a function has no next element";
+                        bool is_power = token_kind == '^' && cparse_node_kind(nodes[left_index]) == cparse_Node_LITERAL && cparse_node_kind(nodes[right_index]) == cparse_Node_LITERAL;
+                        bool left_is_common_base = left.value == 2 || left.value == 10;
+                        if (is_power && left_is_common_base) problem = "`^` is not a power. It flips bits";
+                        bool is_divide = token_kind == '/' || token_kind == cparse_Token_DIVIDE_ASSIGN;
+                        bool is_modulo = token_kind == '%' || token_kind == cparse_Token_MODULO_ASSIGN;
+                        bool divides = is_divide || is_modulo;
+                        if (divides && right.is_zero) problem = "this divides by 0";
+
+                        bool measures_twice = is_divide && cparse_node_is(&parser, left_index, cparse_Node_PREFIX, cparse_Token_SIZEOF) && cparse_node_is(&parser, right_index, cparse_Node_PREFIX, cparse_Token_SIZEOF);
+                        if (measures_twice) {
+                            u32 part_type_index = symbols.types.types[cparse_node_type_index(&parser, right_index - 1)].plain_type_index;
+                            u32 part_number = 0;
+                            cparse_Type whole = build_node_type(&parser, left_index - 1);
+                            bool is_pointer = cparse_type_kind(whole) == cparse_Node_POINTER;
+                            bool part_is_inside = cparse_type_kind(whole) != cparse_Node_ARRAY && !is_pointer;
+                            while (cparse_type_kind(whole) == cparse_Node_ARRAY && !part_is_inside && part_number < symbols.types.type_count) {
+                                part_number += 1;
+                                part_is_inside = symbols.types.types[cparse_type_inner_type_index(whole)].plain_type_index == part_type_index;
+                                whole = cparse_type_plain(&symbols.types, cparse_type_inner_type_index(whole));
+                            }
+                            if (is_pointer) problem = "this divides the size of a pointer. It doesn't count an array";
+                            else if (!part_is_inside) problem = "this array has elements of another type, so this is not its count";
+                        }
+
+                        if (is_shift && both_are_numbers) {
+                            Build_Number_Range shifted = range_from_kind[(u32)cparse__arithmetic_type_common(symbols.target, left.kind, left.kind)];
+                            u32 width = (u32)shifted.bit_count + shifted.may_be_negative;
+                            bool is_too_far = right.is_constant && !right.may_be_negative && right.value >= width;
+                            bool loses_bits = both_are_constant && is_left_shift && shifted.may_be_negative && !is_too_far && left.bit_count + right.value > width;
+                            if (right.is_constant && right.may_be_negative) problem = "this shifts by a negative count";
+                            else if (is_too_far) problem = "this shifts by more bits than the type has";
+                            else if (left.is_constant && left.may_be_negative && is_left_shift) problem = "a left shift of a negative number is not defined. Multiply instead";
+                            else if (loses_bits) problem = "this shifts bits out of the type";
+                        }
+
+                        bool may_overflow = may_be_constant && both_are_whole_numbers && common.may_be_negative && !is_comparison && !is_logic && !is_shift;
+                        if (may_overflow) {
+                            u64 left_size = left.may_be_negative ? 0 - left.value : left.value;
+                            u64 right_size = right.may_be_negative ? 0 - right.value : right.value;
+                            bool overflows = false;
+                            if (token_kind == '*') {
+                                bool result_is_negative = left.may_be_negative != right.may_be_negative;
+                                u64 size_max = common.bits_max + result_is_negative;
+                                overflows = left_size != 0 && right_size > size_max / left_size;
+                            }
+                            bool subtracts = token_kind == '-';
+                            bool right_adds_negative = subtracts != right.may_be_negative;
+                            bool is_sum = token_kind == '+' || subtracts;
+                            bool grows = is_sum && left.may_be_negative == right_adds_negative;
+                            if (grows) overflows = left_size + right_size > common.bits_max + left.may_be_negative || left_size + right_size < left_size;
+                            if (overflows) problem = "this number doesn't fit in its type. Make one side a larger type first";
+                        }
+
+                        if (both_are_whole_numbers && !sets_left && !is_comma) {
+                            bool both_are_never_negative = !left.may_be_negative && !right.may_be_negative;
+                            switch (token_kind) {
+                                case '&': {
+                                    for (u32 side = 0; side < 2; side += 1) {
+                                        Build_Number_Range value = side == 0 ? left : right;
+                                        if (!value.may_be_negative) {
+                                            range.bits_max &= value.bits_max;
+                                            range.bit_count = MIN(range.bit_count, value.bit_count);
+                                            range.may_be_negative = false;
+                                        }
+                                    }
+                                } break;
+                                case '|': case '^': {
+                                    if (both_are_never_negative) range.bits_max = left.bits_max | right.bits_max;
+                                    range.may_be_negative = range.may_be_negative && !both_are_never_negative;
+                                    range.bit_count = MIN(range.bit_count, MAX(left.bit_count, right.bit_count));
+                                } break;
+                                case cparse_Token_RIGHT_SHIFT: {
+                                    range.may_be_negative = range.may_be_negative && left.may_be_negative;
+                                    u32 dropped_bit_count = right.is_constant ? (u32)MIN(right.value, left.bit_count) : 0;
+                                    range.bit_count = (u8)(left.bit_count - dropped_bit_count);
+                                    enum { BIT_COUNT_MAX = 64 };
+                                    if (!range.may_be_negative) range.bits_max = dropped_bit_count < BIT_COUNT_MAX ? left.bits_max >> dropped_bit_count : 0;
+                                } break;
+                                case '+': case '-': case '*': {
+                                    u64 left_max = left.bits_max;
+                                    u64 right_max = right.bits_max;
+                                    bool fits = token_kind == '*' ? left_max == 0 || right_max <= (u64)-1 / left_max : left_max + right_max >= left_max;
+                                    u64 result_max = token_kind == '*' ? left_max * right_max : left_max + right_max;
+                                    bool only_grows = both_are_never_negative && token_kind != '-';
+                                    bool lower_end_fits = only_grows || range.may_be_negative;
+                                    bool stays_in_type = fits && build_bit_count(result_max) < range.bit_count && lower_end_fits;
+                                    if (stays_in_type) {
+                                        range.bit_count = build_bit_count(result_max);
+                                        range.bits_max = ((u64)1 << range.bit_count) - 1;
+                                    }
+                                    range.may_be_negative = range.may_be_negative && !only_grows;
+                                } break;
+                                case '/': case '%': {
+                                    enum { BIT_COUNT_MAX = 64 };
+                                    range.may_be_negative = range.may_be_negative && !both_are_never_negative;
+                                    u64 result_max = MIN(range.bits_max, left.bits_max);
+                                    bool limits = is_modulo && !right.may_be_negative;
+                                    if (limits) result_max = MIN(result_max, right.is_constant && !right.is_zero ? right.value - 1 : right.bits_max);
+                                    bool divides_known = !is_modulo && right.is_constant && !right.may_be_negative && !right.is_zero;
+                                    if (divides_known) result_max /= right.value;
+                                    range.bit_count = build_bit_count(result_max);
+                                    range.bits_max = range.bit_count == 0 ? 0 : (u64)-1 >> (BIT_COUNT_MAX - range.bit_count);
+                                } break;
+                                default: break;
+                            }
+                            u32 int_bit_count = range_from_kind[(u32)cparse_Node_INT].bit_count;
+                            bool can_wrap_back = token_kind == '+' || token_kind == '-' || token_kind == '*';
+                            bool is_promoted = can_wrap_back && left.bit_count < int_bit_count && right.bit_count < int_bit_count;
+                            range.bit_count_in_small = is_promoted ? MAX(left.bit_count_in_small, right.bit_count_in_small) : range.bit_count;
+                            range.may_be_negative_in_small = is_promoted ? !both_are_never_negative : range.may_be_negative;
+                        }
+                    } break;
+                    case cparse_Node_STATEMENT_EXPRESSION: {
+                        bool is_marked = parent_kind == cparse_Node_PREFIX && parent_token_kind == cparse_Token_EXTENSION;
+                        if (!is_marked) problem = "C11 has no `({ })`. Use a function";
+                    } break;
+                    case cparse_Node_STATEMENT: {
+                        u32 value_index = i - 1;
+                        cparse_Node_Kind value_kind = cparse_node_kind(nodes[value_index]);
+                        bool is_silent = value_kind == cparse_Node_NAME || value_kind == cparse_Node_LITERAL || value_kind == cparse_Node_MEMBER || value_kind == cparse_Node_INDEX || value_kind == cparse_Node_CAST;
+                        cparse_Token_Kind value_token_kind = cparse_node_token_kind(&parser, value_index);
+                        bool is_silent_operator = value_kind == cparse_Node_INFIX || value_kind == cparse_Node_PREFIX;
+                        bool operator_is_silent = is_silent_operator && build_effect(&parser, value_index) != Build_Effect_SETS && value_token_kind != ',' && value_token_kind != cparse_Token_EXTENSION;
+                        is_silent = is_silent || operator_is_silent;
+                        bool has_value = nodes[i].subtree_size > 1;
+                        bool is_discarded = has_value && cparse_type_kind(build_node_type(&parser, value_index)) == cparse_Node_VOID;
+                        bool is_last_in_expression = i + 2 < parsed_node_count && cparse_node_kind(nodes[i + 2]) == cparse_Node_STATEMENT_EXPRESSION;
+                        if (has_value && is_silent && !is_discarded && !is_last_in_expression) problem = "this does nothing with its value. Delete it, or use the value";
+                    } break;
+                    case cparse_Node_IF_CONDITION: case cparse_Node_LOOP_CONDITION: case cparse_Node_TERNARY_CONDITION: {
+                        cparse_Node_Kind condition_kind = cparse_node_kind(nodes[i - 1]);
+                        bool has_condition = i > 0 && cparse_Node_NAME <= condition_kind && condition_kind <= cparse_Node_STATEMENT_EXPRESSION;
+                        bool is_shift = cparse_node_is(&parser, i - 1, cparse_Node_INFIX, cparse_Token_LEFT_SHIFT);
+                        if (has_condition && ranges[i - 1].is_never_zero) problem = "this is never 0, so it's always true";
+                        else if (has_condition && is_shift) problem = "this shifts where a truth value is expected. Did you mean `<`? Compare with 0 if not";
+
+                        bool may_have_extra = has_condition && kind != cparse_Node_TERNARY_CONDITION && cparse_token_kind(parser.tokens[part_token_index + 1]) == '(' && cparse_token_kind(parser.tokens[part_token_index + 2]) == '(';
+                        if (may_have_extra && !build_token_is_from_macro(&parser, part_token_index + 2)) {
+                            u32 depth = 1;
+                            u32 close_index = part_token_index + 2;
+                            for (u32 token_number = 0; depth > 0 && token_number < parser.token_count - part_token_index - 3; token_number += 1) {
+                                close_index += 1;
+                                cparse_Token_Kind close_kind = cparse_token_kind(parser.tokens[close_index]);
+                                depth += close_kind == '(';
+                                depth -= close_kind == ')';
+                            }
+                            if (cparse_token_kind(parser.tokens[close_index + 1]) == ')') problem = "delete the extra parentheses around this condition";
+                        }
+                    } break;
+                    case cparse_Node_EMPTY: {
+                        bool is_in_loop = parent_kind == cparse_Node_FOR || parent_kind == cparse_Node_WHILE;
+                        bool is_loop_body = is_in_loop && i + 1 == parent_index;
+                        bool is_body = is_loop_body || parent_kind == cparse_Node_IF || parent_kind == cparse_Node_DO;
+                        bool is_after_label = parent_kind == cparse_Node_BLOCK && cparse_node_kind(nodes[i - 1]) == cparse_Node_LABEL;
+                        if (i == node_index) problem = "delete this `;`. There is no statement here";
+                        else if (is_body && !is_after_label) problem = "is this `;` a mistake? Write `{ }` for an empty body";
+                    } break;
+                    case cparse_Node_IF: case cparse_Node_FOR: case cparse_Node_WHILE: {
+                        u32 body_index = i - 1;
+                        cparse_Node_Kind body_kind = cparse_node_kind(nodes[body_index]);
+                        bool has_next = i + 1 < parsed_node_count && parent_kind == cparse_Node_BLOCK && i + 1 != parent_index;
+                        if (has_next && body_kind != cparse_Node_BLOCK && body_kind != cparse_Node_EMPTY) {
+                            u32 next_index = i + 1;
+                            while (next_index < parent_index && parents[next_index] != parent_index) next_index += 1;
+                            cparse_Location body_location = cparse_token_use_location(&parser, build_node_first_token_index(nodes, body_index));
+                            u32 next_first_token_index = build_node_first_token_index(nodes, next_index);
+                            cparse_Location next_location = cparse_token_use_location(&parser, next_first_token_index);
+                            cparse_Location start_location = cparse_token_use_location(&parser, part_token_index);
+                            bool is_same_file = body_location.buffer_index == next_location.buffer_index && start_location.buffer_index == next_location.buffer_index;
+                            bool is_same_macro = is_same_file && body_location.byte_index == next_location.byte_index && start_location.byte_index != next_location.byte_index;
+                            if (is_same_macro) problem = "only the first statement of this macro belongs to the body. Add braces";
+                            else if (is_same_file && body_location.byte_index < next_location.byte_index) {
+                                const char *text = parser.lexer->buffers[next_location.buffer_index];
+                                u32 start_line_start = build_line_start(text, start_location.byte_index);
+                                u32 start_column = 0;
+                                while (start_line_start + start_column < start_location.byte_index && text[start_line_start + start_column] == ' ') start_column += 1;
+                                u32 line_start = build_line_start(text, next_location.byte_index);
+                                u32 body_line_start = build_line_start(text, body_location.byte_index);
+                                bool is_on_same_line = line_start == body_line_start && start_line_start == body_line_start && start_line_start + start_column == start_location.byte_index;
+                                u32 next_column = next_location.byte_index - line_start;
+                                bool is_indented = body_line_start != start_line_start && next_column == body_location.byte_index - body_line_start && next_column > start_column;
+                                if (is_on_same_line || is_indented) build_report_problem(lane, &parser, next_first_token_index, "this looks like part of the body above, but it isn't. Add braces, or move it");
+                            }
+                        }
+
+                        bool may_step_twice = kind == cparse_Node_FOR && body_kind == cparse_Node_BLOCK && cparse_node_kind(nodes[body_index - 1]) == cparse_Node_STATEMENT;
+                        if (may_step_twice) {
+                            enum { STEP = 0, LAST, SIDE_COUNT };
+                            u32 set_indices[SIDE_COUNT] = { [STEP] = body_index - nodes[body_index].subtree_size, [LAST] = body_index - 2 };
+                            bool has_step = cparse_node_kind(nodes[set_indices[STEP]]) == cparse_Node_LOOP_STEP;
+                            set_indices[STEP] -= has_step;
+                            u32 set_symbol_indices[SIDE_COUNT] = {0};
+                            for (u32 side = 0; side < SIDE_COUNT && has_step; side += 1) {
+                                u32 set_index = set_indices[side];
+                                u32 place_index = set_index - 1;
+                                if (cparse_node_kind(nodes[set_index]) == cparse_Node_INFIX) place_index -= nodes[place_index].subtree_size;
+                                bool is_step = cparse_node_kind(nodes[set_index]) != cparse_Node_CALL && !cparse_node_is(&parser, set_index, cparse_Node_INFIX, '=') && build_effect(&parser, set_index) == Build_Effect_SETS;
+                                if (is_step && cparse_node_kind(nodes[place_index]) == cparse_Node_NAME) set_symbol_indices[side] = symbols.symbol_or_type_index_from_node_index[place_index];
+                            }
+                            bool steps_twice = set_symbol_indices[STEP] != 0 && set_symbol_indices[STEP] == set_symbol_indices[LAST];
+                            if (steps_twice) problem = "this loop steps the same variable twice, in the `for` and at the end of the body";
+                        }
+                    } break;
+                    case cparse_Node_ELSE: {
+                        u32 inner_if_index = i - 1;
+                        bool has_inner_if = cparse_node_kind(nodes[inner_if_index]) == cparse_Node_IF;
+                        if (has_inner_if) problem = "it's unclear which `if` this `else` belongs to. Add braces";
+                    } break;
+                    case cparse_Node_LABEL: problem = "a label needs `goto`. Delete it"; break;
+                    case cparse_Node_SWITCH: {
+                        u32 body_index = i - 1;
+                        bool has_block = cparse_node_kind(nodes[body_index]) == cparse_Node_BLOCK;
+                        u32 child_count = has_block ? cparse_node_children(nodes, body_index, children, parsed_node_count) : 0;
+                        bool has_default = false;
+                        for (u32 child_number = 1; child_number < child_count; child_number += 1) {
+                            u32 child_index = children[child_number];
+                            cparse_Node_Kind child_kind = cparse_node_kind(nodes[child_index]);
+                            has_default = has_default || child_kind == cparse_Node_DEFAULT;
+                            u32 child_token_index = cparse_node_token_index(nodes[child_index]);
+                            u32 previous_index = children[child_number - 1];
+                            cparse_Node_Kind previous_kind = cparse_node_kind(nodes[previous_index]);
+                            bool is_label = child_kind == cparse_Node_CASE || child_kind == cparse_Node_DEFAULT;
+                            if (is_label) {
+                                u32 last_index = previous_index;
+                                bool searching = true;
+                                for (u32 depth = 0; searching && depth < CPARSE_PARSER_DEPTH_MAX; depth += 1) {
+                                    cparse_Node_Kind last_kind = cparse_node_kind(nodes[last_index]);
+                                    bool is_block = last_kind == cparse_Node_BLOCK && nodes[last_index].subtree_size > 1;
+                                    bool is_do = last_kind == cparse_Node_DO;
+                                    searching = is_block || is_do;
+                                    if (is_block) last_index -= 1;
+                                    if (is_do) {
+                                        u32 step_index = last_index;
+                                        while (step_index > 0 && cparse_node_kind(nodes[step_index]) != cparse_Node_LOOP_STEP) step_index -= 1;
+                                        last_index = step_index - 1;
+                                    }
+                                }
+                                cparse_Node_Kind last_kind = cparse_node_kind(nodes[last_index]);
+                                bool ends = last_kind == cparse_Node_BREAK || last_kind == cparse_Node_RETURN || last_kind == cparse_Node_CONTINUE || last_kind == cparse_Node_GOTO;
+                                ends = ends || last_kind == cparse_Node_BLOCK_OPEN || last_kind == cparse_Node_CASE || last_kind == cparse_Node_DEFAULT;
+                                if (last_kind == cparse_Node_STATEMENT && nodes[last_index].subtree_size > 1) {
+                                    String name = build_node_text(&parser, last_index + 1 - nodes[last_index].subtree_size);
+                                    ends = ends || string_equals(name, S("__builtin_unreachable")) || string_equals(name, S("os_abort"));
+                                }
+                                if (!ends) build_report_problem(lane, &parser, child_token_index, "the `case` above runs into this one. Add a `break`");
+                            } else if (previous_kind == cparse_Node_BLOCK_OPEN) build_report_problem(lane, &parser, child_token_index, "this never runs, because it's above the first `case`");
+                            bool follows_label = previous_kind == cparse_Node_CASE || previous_kind == cparse_Node_DEFAULT;
+                            bool declares_after_label = child_kind == cparse_Node_DECLARATION && follows_label;
+                            if (declares_after_label) build_report_problem(lane, &parser, child_token_index, "C11 can't declare right after a `case`. Add braces");
+                        }
+                        if (!has_default) problem = "this `switch` has no `default`";
+                    } break;
+                    case cparse_Node_SWITCH_OPEN: {
+                        ensure(switch_depth < CPARSE_PARSER_DEPTH_MAX);
+                        switch_type_index_from_depth[switch_depth] = cparse_node_type_index(&parser, i - 1);
+                        switch_depth += 1;
+                        if (ranges[i - 1].kind == cparse_Node_BOOL) problem = "don't `switch` on a `bool`. Use `if`";
+                    } break;
+                    case cparse_Node_CASE: {
+                        u32 child_count = cparse_node_child_count(nodes, i);
+                        bool is_range = child_count > 1;
+                        if (is_range) problem = "C11 has no `case` range. Use `if`";
+                        else if (switch_depth > 0) {
+                            Build_Number_Range switched = range_from_kind[(u32)cparse__type_arithmetic_kind(&symbols, switch_type_index_from_depth[switch_depth - 1])];
+                            Build_Number_Range value = ranges[i - 1];
+                            bool is_below = value.may_be_negative && !switched.may_be_negative;
+                            bool does_not_fit = value.bit_count > switched.bit_count || is_below;
+                            bool is_outside = value.is_constant && switched.kind != 0 && does_not_fit;
+                            if (is_outside) problem = "the value of this `switch` can't be this number";
+                        }
+                    } break;
+                    case cparse_Node_RETURN: {
+                        bool has_value = nodes[i].subtree_size > 1;
+                        bool returns_void = cparse_type_kind(cparse_type_plain(&symbols.types, return_type_index)) == cparse_Node_VOID;
+                        if (has_value && returns_void) problem = "this function returns nothing. Put the call on its own line";
+                        else if (has_value) {
+                            u32 value_index = i - 1;
+                            problem = build_conversion_problem(&parser, ranges, range_from_kind, value_index, return_type_index);
+                            u32 place_index = value_index;
+                            for (u32 cast_number = 0; cast_number < nodes[i].subtree_size && cparse_node_kind(nodes[place_index]) == cparse_Node_CAST; cast_number += 1) place_index -= 1;
+                            bool takes_address = cparse_node_is(&parser, place_index, cparse_Node_PREFIX, '&');
+                            place_index -= takes_address;
+                            bool is_array = cparse_type_kind(build_node_type(&parser, place_index)) == cparse_Node_ARRAY;
+                            u32 root_index = takes_address || is_array ? build_place_root_index(&parser, place_index) : 0;
+                            bool is_in_local = root_index != 0 && cparse_node_kind(nodes[root_index]) == cparse_Node_NAME;
+                            for (u32 part_index = root_index; is_in_local && part_index < place_index; part_index += 1) {
+                                is_in_local = cparse_type_kind(build_node_type(&parser, part_index)) != cparse_Node_POINTER || parents[part_index] == i || cparse_node_kind(nodes[part_index]) == cparse_Node_LITERAL;
+                            }
+                            u32 local_symbol_index = is_in_local ? symbols.symbol_or_type_index_from_node_index[root_index] : 0;
+                            cparse_Symbol local = symbols.symbols[local_symbol_index];
+                            bool is_local = local.kind == cparse_Symbol_VARIABLE && !local.is_global && !local.is_at_file_scope && !is_static_from_symbol_index[local_symbol_index];
+                            bool is_literal = root_index != 0 && cparse_node_kind(nodes[root_index]) == cparse_Node_COMPOUND_LITERAL;
+                            if (is_local || is_literal) problem = "this memory is gone after the function returns";
+                        }
+                    } break;
+                    case cparse_Node_FUNCTION: {
+                        bool has_no_parameters = nodes[i].subtree_size == 2;
+                        if (has_no_parameters) problem = "`()` turns off the checks of the arguments. Write `(void)`";
+                        cparse_Node_Kind result_kind = cparse_type_kind(symbols.types.types[cparse_type_inner_type_index(symbols.types.types[symbol_or_type_index])]);
+                        if (result_kind == cparse_Node_CONST || result_kind == cparse_Node_VOLATILE) problem = "`const` does nothing on a returned value. Delete it";
+                    } break;
+                    case cparse_Node_PARAMETER: {
+                        u32 first_index = i + 1 - nodes[i].subtree_size;
+                        bool is_type_name = cparse_node_kind(nodes[first_index]) == cparse_Node_NAMED_TYPE;
+                        u32 identifier_index = is_type_name ? cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[first_index])) : 0;
+                        bool is_unknown = is_type_name && symbols.symbols[cparse_symbol_index(&symbols, identifier_index, false)].kind != cparse_Symbol_TYPEDEF;
+                        if (is_unknown) problem = "there is no type with this name";
+                    } break;
+                    case cparse_Node_ARRAY: {
+                        u32 count = symbols.types.types[symbol_or_type_index].detail;
+                        if (count == 0) problem = "C11 has no array of 0 elements";
+                    } break;
+                    case cparse_Node_BIT_FIELD: problem = "don't use bit fields. Their layout differs between compilers. Use masks and shifts"; break;
+                    case cparse_Node_DECLARATION: {
+                        bool is_in_struct = parent_kind == cparse_Node_STRUCT || parent_kind == cparse_Node_UNION;
+                        bool is_field = parent_index > i && is_in_struct;
+                        cparse_Node_Kind only_kind = nodes[i].subtree_size == 2 ? cparse_node_kind(nodes[i - 1]) : cparse_Node_ERROR;
+                        bool names_struct = only_kind == cparse_Node_STRUCT || only_kind == cparse_Node_UNION || only_kind == cparse_Node_NAMED_TYPE;
+                        if (is_field && names_struct) problem = "this adds no field. Give it a name";
+                    } break;
+                    case cparse_Node_CONST: case cparse_Node_VOLATILE: {
+                        if (i > 0 && cparse_node_kind(nodes[i - 1]) == kind) problem = "this word is written twice";
+                    } break;
+                    case cparse_Node_SPECIFIER: {
+                        bool follows_type = false;
+                        for (u32 sibling_index = i + 1; sibling_index < parent_index && cparse_node_kind(nodes[sibling_index]) != cparse_Node_DECLARATOR; sibling_index += 1) {
+                            bool is_type = parents[sibling_index] == parent_index && cparse_node_kind(nodes[sibling_index]) != cparse_Node_SPECIFIER;
+                            bool is_type_before = is_type && cparse_node_token_index(nodes[sibling_index]) < part_token_index;
+                            follows_type = follows_type || is_type_before;
+                        }
+                        if (follows_type) problem = "put this word before the type";
+                        if (token_kind == cparse_Token_NORETURN && is_definition) problem = "the compiler doesn't check that this never returns. Use `META(never_returns)`";
+                        bool is_static = false;
+                        for (u32 sibling_index = parent_index + 1 - nodes[parent_index].subtree_size; token_kind == cparse_Token_INLINE && sibling_index < parent_index; sibling_index += 1) {
+                            bool is_static_here = parents[sibling_index] == parent_index && cparse_node_is(&parser, sibling_index, cparse_Node_SPECIFIER, cparse_Token_STATIC);
+                            is_static = is_static || is_static_here;
+                        }
+                        if (token_kind == cparse_Token_INLINE && !is_static) problem = "`inline` without `static` may leave the function undefined. Add `static`";
+                    } break;
+                    case cparse_Node_ENUM: case cparse_Node_STRUCT: case cparse_Node_UNION: {
+                        bool is_new = symbols.types.types[symbol_or_type_index].detail >= struct_count_before;
+                        for (u32 earlier_index = 0; is_new && earlier_index < i; earlier_index += 1) {
+                            bool is_open = cparse_node_kind(nodes[earlier_index]) == cparse_Node_BODY_OPEN;
+                            is_new = !is_open || symbols.symbol_or_type_index_from_node_index[earlier_index] != symbol_or_type_index;
+                        }
+                        cparse_Struct found = symbols.structs[symbols.types.types[symbol_or_type_index].detail];
+                        bool has_body = nodes[i].subtree_size > 1;
+                        bool is_forward_enum = kind == cparse_Node_ENUM && !has_body && found.alignment == 0;
+                        bool is_empty = kind != cparse_Node_ENUM && has_body && cparse_node_kind(nodes[i - 1]) == cparse_Node_BODY_OPEN;
+                        if (is_forward_enum) problem = "C11 can't use an `enum` before its values are known";
+                        else if (is_empty) problem = "C11 has no struct without fields";
+                        else if (parent_kind == cparse_Node_PARAMETER && is_new && !is_definition) problem = "this struct exists only inside this parameter list. Declare it above";
+                    } break;
+                    case cparse_Node_ENUMERATOR: {
+                        bool has_value = nodes[i].subtree_size > 1;
+                        Build_Number_Range value = has_value ? ranges[i - 1] : (Build_Number_Range){0};
+                        if (value.is_constant && value.bit_count > range_from_kind[(u32)cparse_Node_INT].bit_count) problem = "an enum value must fit in an `int`. Use a `static const`";
+                    } break;
+                    case cparse_Node_DECLARATOR: {
+                        cparse_Symbol symbol = symbols.symbols[symbol_or_type_index];
+                        read_count_from_symbol_index[symbol_or_type_index] = 0;
+                        is_array_parameter_from_symbol_index[symbol_or_type_index] = parent_kind == cparse_Node_PARAMETER && nodes[i].subtree_size > 1 && cparse_node_kind(nodes[i - 1]) == cparse_Node_ARRAY;
+                        bool is_first_function = is_definition && parent_index == node_index && symbol.kind == cparse_Symbol_FUNCTION;
+                        if (is_first_function) {
+                            return_type_index = cparse_type_inner_type_index(cparse_type_plain(&symbols.types, symbol.data.type_index));
+                            function_token_index = part_token_index;
+                        }
+
+                        bool is_static = false;
+                        bool is_extern = false;
+                        bool is_inline = false;
+                        for (u32 sibling_index = parent_index + 1 - nodes[parent_index].subtree_size; sibling_index < i && cparse_node_kind(nodes[sibling_index]) == cparse_Node_SPECIFIER; sibling_index += 1) {
+                            cparse_Token_Kind specifier = cparse_node_token_kind(&parser, sibling_index);
+                            is_static = is_static || specifier == cparse_Token_STATIC;
+                            is_extern = is_extern || specifier == cparse_Token_EXTERN;
+                            is_inline = is_inline || specifier == cparse_Token_INLINE;
+                        }
+                        is_static_from_symbol_index[symbol_or_type_index] = is_static;
+
+                        cparse_Type declared = cparse_type_plain(&symbols.types, symbol.data.type_index);
+                        bool is_array = symbol.kind == cparse_Symbol_VARIABLE && cparse_type_kind(declared) == cparse_Node_ARRAY;
+                        bool has_no_count = is_array && declared.detail == CPARSE_ARRAY_COUNT_NONE && nodes[i].subtree_size > 1;
+                        bool has_initialiser = parent_kind == cparse_Node_DECLARATION && cparse_node_kind(nodes[i + 1]) != cparse_Node_DECLARATOR && i + 1 != parent_index;
+                        bool count_is_unknown = is_array && declared.detail == CPARSE_ARRAY_COUNT_UNKNOWN && !symbol.is_at_file_scope && !is_static && !has_initialiser && parent_kind == cparse_Node_DECLARATION;
+                        if (is_extern && has_initialiser) problem = "`extern` with a value defines the variable. Delete one of them";
+                        else if (has_no_count && !is_extern && !has_initialiser && parent_kind == cparse_Node_DECLARATION && symbol.is_at_file_scope) problem = "this array has no count";
+                        else if (count_is_unknown) problem = "the count of an array on the stack must be known when compiling";
+
+                        cparse_Symbol hidden = symbols.symbols[symbol.hidden_symbol_index];
+                        bool is_parameter = is_definition && parent_kind == cparse_Node_PARAMETER && parents[parents[parents[parent_index]]] == node_index;
+                        bool is_declared_here = is_parameter || parent_kind == cparse_Node_DECLARATION;
+                        bool is_local = symbol_or_type_index != 0 && !symbol.is_at_file_scope && !symbol.is_global && is_declared_here;
+                        bool must_be_read = symbol.kind == cparse_Symbol_VARIABLE || symbol.kind == cparse_Symbol_TYPEDEF;
+                        if (is_local && must_be_read) {
+                            local_indices[local_index_count] = i;
+                            local_index_count += 1;
+                        }
+                        bool is_joined_name = cparse_token_source_buffer_index(parser.token_sources[part_token_index]) == cparse__BUFFER_INDEX_GENERATED_TEXT;
+                        bool hides = is_local && symbol.kind == cparse_Symbol_VARIABLE && !is_joined_name && symbol.identifier_index != 0 && symbol.hidden_symbol_index != 0 && hidden.kind == cparse_Symbol_VARIABLE && hidden.identifier_index == symbol.identifier_index;
+                        if (hides) problem = "this hides another variable with the same name. Rename one";
+                    } break;
+                    default: break;
+                }
+                bool sets = kind != cparse_Node_CALL && build_effect(&parser, i) == Build_Effect_SETS;
+                if (sets) {
+                    u32 place_index = i - 1;
+                    if (kind == cparse_Node_INFIX) place_index -= nodes[place_index].subtree_size;
+                    cparse_Type place_type = symbols.types.types[symbols.types.types[cparse_node_type_index(&parser, place_index)].type_index_without_typedefs];
+                    if (cparse_type_kind(place_type) == cparse_Node_CONST) problem = "this is `const`, so it can't change";
+
+                    u32 whole_index = i;
+                    u32 symbol_index = cparse_node_kind(nodes[place_index]) == cparse_Node_NAME ? symbols.symbol_or_type_index_from_node_index[place_index] : 0;
+                    bool searching = symbol_index != 0;
+                    for (u32 depth = 0; searching && depth < parsed_node_count; depth += 1) {
+                        u32 outer_index = parents[whole_index];
+                        cparse_Node_Kind outer_kind = cparse_node_kind(nodes[outer_index]);
+                        cparse_Token_Kind outer_token_kind = cparse_node_token_kind(&parser, outer_index);
+                        bool operator_orders = outer_token_kind == cparse_Token_AND || outer_token_kind == cparse_Token_OR || outer_token_kind == ',';
+                        bool is_ordered = outer_kind == cparse_Node_INFIX && operator_orders;
+                        bool outer_is_expression = cparse_Node_NAME <= outer_kind && outer_kind < cparse_Node_STATEMENT_EXPRESSION;
+                        searching = outer_is_expression && !is_ordered && outer_kind != cparse_Node_TERNARY;
+                        if (searching) whole_index = outer_index;
+                    }
+                    u32 own_first_index = i + 1 - nodes[i].subtree_size;
+                    bool is_used_unordered = false;
+                    for (u32 part_index = whole_index + 1 - nodes[whole_index].subtree_size; !is_used_unordered && symbol_index != 0 && part_index < whole_index; part_index += 1) {
+                        bool is_outside = part_index < own_first_index || part_index > i;
+                        bool is_same = cparse_node_kind(nodes[part_index]) == cparse_Node_NAME && symbols.symbol_or_type_index_from_node_index[part_index] == symbol_index;
+                        bool is_measured = cparse_node_is(&parser, parents[part_index], cparse_Node_PREFIX, cparse_Token_SIZEOF);
+                        is_used_unordered = is_outside && is_same && !is_measured;
+                    }
+                    if (is_used_unordered) build_report_problem(lane, &parser, part_token_index, "this changes a variable that the same expression uses, and the order is not defined. Split it");
+                }
+                switch_depth -= kind == cparse_Node_SWITCH;
+
+                if (is_truth_value) range = (Build_Number_Range){ .bits_max = 1, .bit_count = 1, .bit_count_in_small = 1, .kind = range.kind };
+                if (may_be_constant) {
+                    cparse_Constant constant = cparse_constant_value(&parser, i);
+                    if (!constant.is_known) range = (Build_Number_Range){0};
+                    else {
+                        range.is_constant = true;
+                        range.is_zero = constant.bits == 0;
+                        range.value = constant.bits;
+                        range.may_be_negative = !constant.is_unsigned && (i64)constant.bits < 0;
+                        range.may_be_negative_in_small = range.may_be_negative;
+                        range.bits_max = range.may_be_negative ? ~constant.bits : constant.bits;
+                        range.bit_count = build_bit_count(range.bits_max);
+                        range.bit_count_in_small = range.bit_count;
+                    }
+                }
+                ranges[i] = range;
+                build_report_problem(lane, &parser, part_token_index, problem);
+            }
+
+            for (u32 local_number = 0; local_number < local_index_count; local_number += 1) {
+                u32 declarator_index = local_indices[local_number];
+                u32 symbol_index = symbols.symbol_or_type_index_from_node_index[declarator_index];
+                cparse_Symbol symbol = symbols.symbols[symbol_index];
+                bool is_read = read_count_from_symbol_index[symbol_index] > 0;
+                for (u32 part_index = parents[declarator_index] + 1; !is_read && part_index < parsed_node_count; part_index += 1) {
+                    cparse_Node_Kind part_kind = cparse_node_kind(nodes[part_index]);
+                    bool names_type = part_kind == cparse_Node_NAMED_TYPE && symbol.kind == cparse_Symbol_TYPEDEF;
+                    is_read = names_type && cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[part_index])) == symbol.identifier_index;
+                    cparse_Token_Kind asm_kind = 0;
+                    for (u32 asm_token_index = cparse_node_token_index(nodes[part_index]); part_kind == cparse_Node_ASM && asm_token_index < parser.token_count && !is_read && asm_kind != ';'; asm_token_index += 1) {
+                        asm_kind = cparse_token_kind(parser.tokens[asm_token_index]);
+                        is_read = asm_kind == cparse_Token_IDENTIFIER && cparse_token_identifier_index(&parser, asm_token_index) == symbol.identifier_index;
+                    }
+                }
+                if (!is_read) {
+                    bool is_parameter = cparse_node_kind(nodes[parents[declarator_index]]) == cparse_Node_PARAMETER;
+                    build_report_problem(lane, &parser, cparse_node_token_index(nodes[declarator_index]), is_parameter ? "this parameter is never read. Delete it, or write `(void)name;`" : "this is never read. Delete it");
+                }
+            }
+
+            if (is_definition) {
+                String name = base_string_from_cparse_string(cparse_token_string_at(&parser, function_token_index));
+                bool is_main = string_equals(name, S("main"));
+                if (is_main && return_type_index != (u32)cparse_Node_INT) build_report_problem(lane, &parser, function_token_index, "`main` must return `int`");
+
+                u32 parenthesis_depth = 0;
+                u32 bracket_depth = 0;
+                bool is_same = true;
+                u32 function_symbol_index = cparse_symbol_index(&symbols, cparse_token_identifier_index(&parser, function_token_index), false);
+                u32 declared_token_index = symbols.symbols[function_symbol_index].declaration_token_index;
+                bool is_declared_above = function_symbol_index != 0 && declared_token_index != 0 && declared_token_index < function_token_index;
+                bool comparing = is_declared_above;
+                for (u32 offset = 1; comparing && is_same && function_token_index + offset < parser.token_count; offset += 1) {
+                    cparse_Token_Kind token_kind = cparse_token_kind(parser.tokens[function_token_index + offset]);
+                    bool kind_is_same = token_kind == cparse_token_kind(parser.tokens[declared_token_index + offset]);
+                    if (bracket_depth > 0) {
+                        String text = base_string_from_cparse_string(cparse_token_string_at(&parser, function_token_index + offset));
+                        String declared_text = base_string_from_cparse_string(cparse_token_string_at(&parser, declared_token_index + offset));
+                        is_same = kind_is_same && string_equals(text, declared_text);
+                    }
+                    parenthesis_depth += token_kind == '(';
+                    parenthesis_depth -= token_kind == ')';
+                    bracket_depth += token_kind == '[';
+                    bracket_depth -= token_kind == ']';
+                    comparing = parenthesis_depth > 0 && kind_is_same;
+                }
+                if (!is_same) build_report_problem(lane, &parser, function_token_index, "an array parameter has another count in the declaration above. Make them the same");
+            }
+            scratch_end(scratch);
+        }
+
         bool is_function = parsed_node_count > 0 && cparse_node_kind(node) == cparse_Node_FUNCTION_DEFINITION && rules->rules_apply_from_buffer_index[cparse_token_location(&parser, token_index).buffer_index];
         bool is_taken_here = is_function && atomic_compare_exchange_u32(&rules->function_count_taken, function_number, function_number + 1) == function_number;
         function_number += is_function;
         if (is_taken_here) {
             Scratch scratch = scratch_begin(lane->arena);
-            lane->reports->order = parser.token_index;
+            lane->reports->order = parser.token_index * Build_Report_Group_COUNT + Build_Report_Group_FUNCTION;
 
             bool is_shader_code = false;
             for (u64 i = 0; i < lexed.shader_code_count; i += 1) {
@@ -4439,8 +6202,10 @@ static Thread_Result build_function_rules_check(void *thread) {
             u32 first_node_index = node_index + 1 - node.subtree_size;
             u32 current_global_identifier_index = 0;
             bool function_invalidates = false;
+            u32 local_capacity = 1;
             for (u32 i = first_node_index; i < node_index; i += 1) {
                 cparse_Node_Kind kind = cparse_node_kind(nodes[i]);
+                local_capacity += kind == cparse_Node_DECLARATOR;
                 cparse_Symbol symbol = symbols.symbols[kind == cparse_Node_DECLARATOR ? symbols.symbol_or_type_index_from_node_index[i] : 0];
                 if (symbol.is_at_file_scope && symbol.is_global) current_global_identifier_index = symbol.identifier_index;
                 u32 callee_identifier_index = kind == cparse_Node_CALL ? cparse_token_identifier_index(&parser, cparse_node_token_index(nodes[i]) - 1) : 0;
@@ -4449,22 +6214,7 @@ static Thread_Result build_function_rules_check(void *thread) {
                 }
             }
 
-            u32 *parents = arena_make(scratch.arena, node_index + 1, u32);
-            u32 local_capacity = 1;
-            u32 ancestor_index = node_index;
-            for (u32 i = node_index; i > first_node_index;) {
-                i -= 1;
-                u32 ancestor_number = 0;
-                while (i < ancestor_index + 1 - nodes[ancestor_index].subtree_size && ancestor_number < parser.node_count) {
-                    ancestor_number += 1;
-                    ancestor_index = parents[ancestor_index];
-                }
-                assert(ancestor_number < parser.node_count);
-                parents[i] = ancestor_index;
-                local_capacity += cparse_node_kind(nodes[i]) == cparse_Node_DECLARATOR;
-                ancestor_index = i;
-            }
-
+            u32 *parents = build_parents(scratch.arena, nodes, parsed_node_count);
             u32 *effect_node_indices = arena_make(scratch.arena, node_index + 1, u32);
             u32 *effect_count_before_node_index = arena_make(scratch.arena, node_index + 1, u32);
             for (u32 i = first_node_index; i < node_index; i += 1) {
@@ -4508,7 +6258,7 @@ static Thread_Result build_function_rules_check(void *thread) {
                             u32 value_index = is_address ? parents[place_index] : place_index;
                             u32 use_index = i;
                             bool is_kept = false;
-                            bool is_array = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, place_index))) == cparse_Node_ARRAY;
+                            bool is_array = cparse_type_kind(build_node_type(&parser, place_index)) == cparse_Node_ARRAY;
                             bool is_measured = cparse_node_is(&parser, parents[place_index], cparse_Node_PREFIX, cparse_Token_SIZEOF);
                             bool array_becomes_pointer = is_array && !is_measured;
                             bool searching = is_address || array_becomes_pointer;
@@ -4655,7 +6405,7 @@ static Thread_Result build_function_rules_check(void *thread) {
                                 if (outer_operator == '-' && side_index == parents[side_index] - 1) is_subtracted = !is_subtracted;
                                 side_index = parents[side_index];
                             }
-                            cparse_Node_Kind type_kind = cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, i)));
+                            cparse_Node_Kind type_kind = cparse_type_kind(build_node_type(&parser, i));
                             bool is_unsigned = cparse_Node_CHAR_UNSIGNED <= type_kind && type_kind <= cparse_Node_INT128_UNSIGNED;
                             bool is_signed = cparse_Node_CHAR_SIGNED <= type_kind && type_kind <= cparse_Node_INT128;
                             bool is_whole_number = is_unsigned || type_kind == cparse_Node_ENUM || is_signed;
@@ -4712,7 +6462,7 @@ static Thread_Result build_function_rules_check(void *thread) {
                                     cparse_Type amount_type = {0};
                                     if (is_infix) {
                                         amount = cparse_constant_value(&parser, value_index);
-                                        amount_type = cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, value_index));
+                                        amount_type = build_node_type(&parser, value_index);
                                     }
 
                                     u64 lowest = 0;
@@ -5086,7 +6836,7 @@ static Thread_Result build_function_rules_check(void *thread) {
                             cparse_Node_Kind pointed_to_kind = cparse_node_kind(nodes[pointed_to_index]);
                             bool takes_address = cparse_node_is(&parser, pointed_to_index, cparse_Node_PREFIX, '&');
                             bool is_place = takes_address || pointed_to_kind == cparse_Node_NAME || pointed_to_kind == cparse_Node_INDEX || pointed_to_kind == cparse_Node_MEMBER;
-                            bool is_array = is_place && !takes_address && cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, pointed_to_index))) == cparse_Node_ARRAY;
+                            bool is_array = is_place && !takes_address && cparse_type_kind(build_node_type(&parser, pointed_to_index)) == cparse_Node_ARRAY;
                             bool makes_pointer = takes_address || is_array;
                             bool is_local = makes_pointer && !build_pointer_outlives_function(&pointers, pointed_to_index - takes_address);
                             u32 set_symbol_index = symbols.symbol_or_type_index_from_node_index[set_index];
@@ -5236,7 +6986,7 @@ static Thread_Result build_function_rules_check(void *thread) {
                                             bool takes_address = cparse_node_is(&parser, children[i], cparse_Node_PREFIX, '&');
                                             cparse_Node_Kind argument_kind = cparse_node_kind(nodes[children[i]]);
                                             bool is_place = argument_kind == cparse_Node_NAME || argument_kind == cparse_Node_INDEX || argument_kind == cparse_Node_MEMBER;
-                                            bool is_array = is_place && cparse_type_kind(cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, children[i]))) == cparse_Node_ARRAY;
+                                            bool is_array = is_place && cparse_type_kind(build_node_type(&parser, children[i])) == cparse_Node_ARRAY;
                                             bool can_be_set = takes_address || is_array;
                                             for (u32 path = 0; can_be_set && path < pointer_count; path += 1) {
                                                 if (states[path].outliving_invalid_token_index != 0 && build_pointer_is_inside(&parser, pointers.node_indices[path], children[i] - takes_address)) {
@@ -5485,8 +7235,6 @@ static Thread_Result build_function_rules_check(void *thread) {
             }
             scratch_end(scratch);
         }
-
-        parser.node_count = 0;
     }
 
     lane->marks = marks;
@@ -5576,7 +7324,7 @@ static Thread_Result build_text_rules_check(void *thread) {
         while (parsed_file_index < rules->source_file_count && !string_equals(rules->source_files[parsed_file_index], text)) parsed_file_index += 1;
         const u8 *was_parsed_bits = rules->was_parsed_bits_from_file_index[parsed_file_index];
 
-        cparse_Lexer text_lexer = cparse_init(cparse_string_from_base_string(string_from_cstring(path)), cparse_string_from_base_string(text), 0, 0, 0);
+        cparse_Lexer text_lexer = cparse_init(cparse_string_from_base_string(string_from_cstring(path)), cparse_string_from_base_string(text), 0, 0, cparse_Flag_PARSE_COMMENTS);
         int brace_depth = 0;
         int parenthesis_depth = 0;
         int if_depth = 0;
@@ -5587,13 +7335,27 @@ static Thread_Result build_text_rules_check(void *thread) {
         u64 event_count = 0;
         u64 event_capacity = 0;
         for (u64 token_number = 0; token_number <= text.count && read_ok && depth_ok && cparse_lex(&text_lexer); token_number += 1) {
-            u32 line_indentation = 0;
             cparse_Token_Kind kind = cparse_token_kind(text_lexer.token);
+            for (u64 comment_number = 0; kind == cparse_Token_COMMENT && comment_number <= text.count; comment_number += 1) {
+                String comment = base_string_from_cparse_string(cparse_token_string_current(&text_lexer));
+                cparse_Location comment_location = { .buffer_index = 0, .byte_index = cparse_token_byte_index(text_lexer.token) };
+                bool is_block = text.data[comment_location.byte_index - 1] == '*';
+                bool opens_again = false;
+                for (u64 i = 1; is_block && i + 1 < comment.count; i += 1) {
+                    bool opens_here = comment.data[i] == '/' && comment.data[i + 1] == '*';
+                    opens_again = opens_again || opens_here;
+                }
+                bool goes_on = !is_block && string_has(comment, S("\n")).ok;
+                if (opens_again) build_report(lane->reports, &text_lexer, comment_location, "this comment has `/*` inside. It ends at the first `*/`\n");
+                if (goes_on) build_report(lane->reports, &text_lexer, comment_location, "the `\\` at the end of this comment makes the next line a comment too\n");
+                bool has_next = cparse_lex(&text_lexer);
+                kind = has_next ? cparse_token_kind(text_lexer.token) : cparse_Token_END_OK;
+            }
             bool is_directive = cparse_Token_ERROR < kind && kind <= cparse_Token__DIRECTIVE_LAST;
             cparse_Location location = { .buffer_index = 0, .byte_index = cparse_token_byte_index(text_lexer.token) };
+            u32 line_indentation = 0;
             if (is_directive || kind == '{') {
-                u64 line_start = location.byte_index;
-                while (line_start > 0 && text.data[line_start - 1] != '\n') line_start -= 1;
+                u32 line_start = build_line_start(text.data, location.byte_index);
                 while (line_start + line_indentation < text.count && text.data[line_start + line_indentation] == ' ') line_indentation += 1;
             }
 
@@ -5666,6 +7428,8 @@ static Thread_Result build_text_rules_check(void *thread) {
                 bool closes_scope = if_depth > 0 && brace_depth == ifs[if_depth].brace_depth;
                 if (closes_scope) ifs[if_depth].scope_was_closed = true;
             }
+            bool repeats_semicolon = kind == ';' && previous_kind == ';' && brace_depth > 0 && !braces[brace_depth].holds_statements && parenthesis_depth == 0;
+            if (repeats_semicolon) build_report(lane->reports, &text_lexer, location, "delete this `;`. There is no field here\n");
             bool ends_user = kind == '}' && brace_depth == 0;
             if (ends_user) {
                 events = arena_array_reserve(lane->arena, events, event_count, &event_capacity, event_count + 1);
@@ -5703,11 +7467,16 @@ static Thread_Result build_text_rules_check(void *thread) {
                 macro_count += 1;
                 bool is_in_parameters = macro.start < macro.end && *macro.start == '(';
                 cparse_Token_Kind macro_previous_kind = 0;
+                bool joins_next = false;
                 u64 macro_size = (u64)(macro.end - macro.start);
                 for (u64 macro_token_number = 0; macro_token_number <= macro_size && cparse_lex(&macro_lexer); macro_token_number += 1) {
                     cparse_Token_Kind macro_kind = cparse_token_kind(macro_lexer.token);
                     bool is_name = macro_kind == cparse_Token_IDENTIFIER;
                     u32 identifier_index = is_name ? cparse_identifier_index(rules->lexer, cparse_token_string_current(&macro_lexer)) : 0;
+                    String word = is_name ? base_string_from_cparse_string(cparse_token_string_current(&macro_lexer)) : (String){0};
+                    if (string_equals(word, S("defined"))) build_report(lane->reports, &text_lexer, location, "compilers disagree about `defined` that comes from a macro. Test it in an `#if`, and define this macro as 0 or 1\n");
+                    if (joins_next && string_equals(word, S("__VA_ARGS__"))) build_report(lane->reports, &text_lexer, location, "C11 has no `, ##__VA_ARGS__`. Make the last named parameter part of the `...`\n");
+                    joins_next = macro_previous_kind == '#' && macro_kind == '#';
                     if (is_in_parameters) macro_with_parameter_from_identifier_index[identifier_index] = macro_count;
                     bool is_field = macro_previous_kind == '.' || macro_previous_kind == cparse_Token_ARROW;
                     bool is_parameter = macro_with_parameter_from_identifier_index[identifier_index] == macro_count;
@@ -5991,6 +7760,7 @@ static const struct {
     const char *words[BUILD_META_WORD_COUNT];
 } build_metas[Build_Meta_COUNT] = {
     [Build_Meta_ALLOCATES]             = { "allocates", "META(allocates)", "a function", Build_Meta_Value_NONE, {0} },
+    [Build_Meta_ALLOW_FLOAT_EQUALITY]  = { "allow_float_equality", "META(allow_float_equality)", "a function", Build_Meta_Value_NONE, {0} },
     [Build_Meta_ALLOW_IGNORED_RESULT]  = { "allow_ignored_result", "META(allow_ignored_result)", "a function", Build_Meta_Value_NONE, {0} },
     [Build_Meta_APPLIES_TO]            = { "applies_to", "META(applies_to = name: ...)", 0, Build_Meta_Value_NAME, {0} },
     [Build_Meta_CALLED_BY_OS]          = { "called_by_os", "META(called_by_os)", "a `typedef` of a function", Build_Meta_Value_NONE, {0} },
@@ -6018,12 +7788,6 @@ static const struct {
 };
 #undef BUILD_META_SHADER_FORMAT
 
-static bool build_rules_apply(String path) {
-    bool result = string_starts_with(path, S("src"));
-    for (u64 i = 0; i < path.count; i += 1) result = result && !string_starts_with(string_range(path, i, path.count), S("third_party"));
-    return result;
-}
-
 static void *build_array_grow_keeping_old(Arena *arena, void *items, size_t item_size, u64 count, u64 *capacity) {
     void *result = items;
     if (count == *capacity) {
@@ -6036,6 +7800,13 @@ static void *build_array_grow_keeping_old(Arena *arena, void *items, size_t item
 
 static Thread_Result build_lex(void *thread) {
     Build_Lexing *lexing = thread_entry_start(thread);
+    bool needs_tokens = !lexing->reads_only_settings && lexing->token_capacity == 0;
+    if (needs_tokens) {
+        enum { TOKEN_CAPACITY_FIRST = 2 * 1024 * 1024 };
+        lexing->tokens = arena_make(lexing->arena, TOKEN_CAPACITY_FIRST, cparse_Token);
+        lexing->token_sources = arena_make(lexing->arena, TOKEN_CAPACITY_FIRST, cparse_Token_Source);
+        lexing->token_capacity = TOKEN_CAPACITY_FIRST;
+    }
     u64 token_count = 0;
     u64 published_token_count = 0;
     cparse_Macro_Use *macro_uses = 0;
@@ -6053,7 +7824,6 @@ static Thread_Result build_lex(void *thread) {
     Build_Shader_Code *shader_codes = 0;
     u64 shader_code_count = 0;
     u64 shader_code_capacity = 0;
-    Build_Shader_Language shader_language = 0;
     u32 known_name_identifier_indices[Build_Known_Name_COUNT] = {0};
     bool *is_used_from_identifier_index = arena_make(lexing->arena, lexing->lexer.identifier_capacity, bool);
     u32 bracket_depth = 0;
@@ -6071,6 +7841,8 @@ static Thread_Result build_lex(void *thread) {
 
     cparse_Lexer lexer = lexing->lexer;
     cparse_Lexer *read_lexer = lexing->read_lexer;
+    bool reads_only_settings = lexing->reads_only_settings;
+    cparse_String text_with_setting = {0};
     u32 pass_count = lexing->pass_count;
     u32 target_os = lexing->target_os;
     bool link_crt = lexing->link_crt;
@@ -6086,12 +7858,58 @@ static Thread_Result build_lex(void *thread) {
     cparse_Token *tokens = lexing->tokens;
     cparse_Token_Source *token_sources = lexing->token_sources;
     u64 token_capacity = lexing->token_capacity;
+    Build_Shader_Language shader_language = lexing->shader_language;
+    bool shader_language_is_known = lexing->shader_language_is_known;
     bool link_crt_from_meta = lexing->link_crt_from_meta;
     bool subsystem_is_windows_from_meta = lexing->subsystem_is_windows_from_meta;
     Build_Source *source = lexing->source;
     bool parse_ok = lexing->parse_ok;
     bool reading = parse_ok;
     for (u32 lexed_token_number = 0; reading && lexed_token_number <= CPARSE_NODE_TOKEN_INDEX_MAX; lexed_token_number += 1) {
+        static const bool meta_is_read_first[Build_Meta_COUNT] = {
+            [Build_Meta_COMPILE_AND_LINK_FLAG] = true,
+            [Build_Meta_COMPILE_FLAG] = true,
+            [Build_Meta_LINK_LIBC] = true,
+            [Build_Meta_SHADER_LANGUAGE] = true,
+            [Build_Meta_SUBSYSTEM] = true,
+        };
+        cparse_Cursor *cursor = &lexer.stack[lexer.depth];
+        bool is_in_file = cursor->kind == cparse_Cursor_Kind_FILE && !lexer.has_token_to_read_again;
+        bool is_in_text_with_setting = cursor->c >= text_with_setting.start && cursor->c < text_with_setting.end;
+        bool can_skip_text = reads_only_settings && is_in_file && !is_in_text_with_setting;
+        if (can_skip_text) {
+            cparse_String text_to_directive = cparse_text_before_directive(&lexer);
+            String text = base_string_from_cparse_string(text_to_directive);
+            bool has_setting = false;
+            for (u64 word_start = 0; word_start < text.count && !has_setting; word_start += sizeof(u64)) {
+                u64 word_end = MIN(word_start + sizeof(u64), text.count);
+                u64 word = 0;
+                memcpy(&word, text.data + word_start, size_t_from_u64(word_end - word_start));
+                static const u64 ONES = 0x0101010101010101;
+                u64 difference = word ^ ('M' * ONES);
+                static const u64 HIGH_BITS = 0x8080808080808080;
+                bool word_has_m = !!((difference - ONES) & ~difference & HIGH_BITS);
+                for (u64 i = word_start; word_has_m && i < word_end && !has_setting; i += 1) {
+                    bool is_in_meta = text.data[i] == 'M' && string_starts_with(string_range(text, i, text.count), meta_name);
+                    bool is_in_quotes = false;
+                    bool is_escaped = false;
+                    for (u64 at = i; is_in_meta && !has_setting && at < text.count; at += 1) {
+                        char character = text.data[at];
+                        bool is_quote = character == '"' && !is_escaped;
+                        is_escaped = is_in_quotes && character == '\\' && !is_escaped;
+                        if (is_quote) is_in_quotes = !is_in_quotes;
+                        is_in_meta = is_in_quotes || character != ')';
+                        for (Build_Meta meta = 0; !is_in_quotes && meta < Build_Meta_COUNT; meta = (Build_Meta)((u32)meta + 1)) {
+                            bool is_setting = meta_is_read_first[meta] && string_starts_with(string_range(text, at, text.count), string_from_cstring(build_metas[meta].name));
+                            has_setting = has_setting || is_setting;
+                        }
+                    }
+                }
+            }
+            if (has_setting) text_with_setting = text_to_directive;
+            else cursor->c = text_to_directive.end;
+        }
+
         reading = cparse_lex(&lexer);
         cparse_Token_Kind kind = cparse_token_kind(lexer.token);
         switch (kind) {
@@ -6147,7 +7965,7 @@ static Thread_Result build_lex(void *thread) {
             shader_code_parenthesis_depth -= kind == ')';
         }
 
-        bool token_is_code = parse_ok && kind > cparse_Token__DIRECTIVE_LAST && !token_is_meta && !token_ends_shader_code;
+        bool token_is_code = !reads_only_settings && parse_ok && kind > cparse_Token__DIRECTIVE_LAST && !token_is_meta && !token_ends_shader_code;
         if (token_is_code) {
             if (token_count == token_capacity) {
                 u64 token_source_capacity = token_capacity;
@@ -6175,7 +7993,8 @@ static Thread_Result build_lex(void *thread) {
             }
 
             static const i8 bracket_depth_change_from_kind[256] = { ['('] = 1, ['['] = 1, ['{'] = 1, [')'] = -1, [']'] = -1, ['}'] = -1 };
-            bracket_depth += (u32)bracket_depth_change_from_kind[(u32)kind];
+            i32 bracket_depth_change = bracket_depth_change_from_kind[(u32)kind];
+            bracket_depth += (u32)bracket_depth_change;
 
             bool is_from_macro = lexer.macro_use.end_byte_index != 0;
             if (kind == ',' && !is_from_macro) {
@@ -6279,13 +8098,15 @@ static Thread_Result build_lex(void *thread) {
             for (u32 meta_pair_index = 0; parse_ok && meta_pair_index < meta_pair_count; meta_pair_index += 1) {
                 bool first_is_shader = meta_pairs[0].meta == Build_Meta_SHADER_FRAGMENT || meta_pairs[0].meta == Build_Meta_SHADER_VERTEX;
                 bool belongs_to_first = meta_pair_index > 0 && first_is_shader;
-                if (!belongs_to_first) {
+                bool is_read_in_this_run = !reads_only_settings || meta_is_read_first[meta_pairs[meta_pair_index].meta];
+                bool is_needed = !belongs_to_first && is_read_in_this_run;
+                if (is_needed) {
                     Build_Meta meta = meta_pairs[meta_pair_index].meta;
                     String meta_value = meta_pairs[meta_pair_index].value;
                     u32 meta_word_index = meta_pairs[meta_pair_index].word_index;
                     cparse_Location meta_location = meta_pairs[meta_pair_index].location;
                     switch (meta) {
-                        case Build_Meta_ALLOCATES: case Build_Meta_ALLOW_IGNORED_RESULT: case Build_Meta_CALLED_BY_OS: case Build_Meta_CLOSED_BY: case Build_Meta_COMPACT: case Build_Meta_INDISTINCT: case Build_Meta_INVALIDATES: case Build_Meta_MAY_NEVER_END: case Build_Meta_NEVER_RETURNS: case Build_Meta_PARTIAL: case Build_Meta_UNINITIALISED: {
+                        case Build_Meta_ALLOCATES: case Build_Meta_ALLOW_FLOAT_EQUALITY: case Build_Meta_ALLOW_IGNORED_RESULT: case Build_Meta_CALLED_BY_OS: case Build_Meta_CLOSED_BY: case Build_Meta_COMPACT: case Build_Meta_INDISTINCT: case Build_Meta_INVALIDATES: case Build_Meta_MAY_NEVER_END: case Build_Meta_NEVER_RETURNS: case Build_Meta_PARTIAL: case Build_Meta_UNINITIALISED: {
                             u32 value_identifier_index = meta_value.count > 0 ? cparse_identifier_index(&lexer, cparse_string_from_base_string(meta_value)) : 0;
                             u32 named_identifier_indices[] = { meta_applies_to_identifier_index, value_identifier_index };
                             for (u32 i = 0; i < COUNT_OF(named_identifier_indices); i += 1) {
@@ -6386,7 +8207,10 @@ static Thread_Result build_lex(void *thread) {
                             shaders[shader_count] = shader;
                             shader_count += 1;
                         } break;
-                        case Build_Meta_SHADER_LANGUAGE: shader_language = (Build_Shader_Language)meta_word_index; break;
+                        case Build_Meta_SHADER_LANGUAGE: {
+                            shader_language = (Build_Shader_Language)meta_word_index;
+                            shader_language_is_known = true;
+                        } break;
                         case Build_Meta_SUBSYSTEM: subsystem_is_windows_from_meta = meta_word_index == 1; break;
                         case Build_Meta_COUNT: default: unreachable;
                     }
@@ -6395,6 +8219,7 @@ static Thread_Result build_lex(void *thread) {
         }
 
         settings_changed = link_crt_from_meta != link_crt || subsystem_is_windows_from_meta != subsystem_is_windows;
+        parse_ok = parse_ok && !source->has_undefined_name;
         reading = reading && parse_ok && !settings_changed;
 
         bool may_publish = kind == ';' || kind == cparse_Token_END_OK;
@@ -6403,8 +8228,8 @@ static Thread_Result build_lex(void *thread) {
             bool has_enough_tokens = token_count >= published_token_count + BUILD_LEXED_TOKEN_COUNT_MIN;
             bool must_publish = declaration_has_ended && has_enough_tokens;
             if (kind == cparse_Token_END_OK) must_publish = true;
-            bool shader_language_is_known = shader_code_count == 0 || meta_counts[Build_Meta_SHADER_LANGUAGE] > 0;
-            bool can_publish = parse_ok && !settings_changed && token_is_code && shader_language_is_known && shader_code_parenthesis_depth == 0;
+            bool shader_code_can_be_read = shader_code_count == 0 || shader_language_is_known;
+            bool can_publish = parse_ok && !settings_changed && token_is_code && shader_code_can_be_read && shader_code_parenthesis_depth == 0;
             if (can_publish && must_publish) {
                 published_token_count = token_count;
                 lexing->snapshots[snapshot_count] = (Build_Lexed){
@@ -6448,7 +8273,7 @@ static Thread_Result build_lex(void *thread) {
                 }
                 memcpy(lexing->snapshots[snapshot_count].known_name_identifier_indices, known_name_identifier_indices, sizeof known_name_identifier_indices);
                 snapshot_count += 1;
-                atomic_store_u32(&lexing->progress, snapshot_count << BUILD_LEXING_PROGRESS_COUNT_SHIFT);
+                atomic_store_u32(&lexing->progress, snapshot_count << BUILD_PROGRESS_COUNT_SHIFT);
                 thread_address_wake_all(&lexing->progress);
             }
         }
@@ -6473,12 +8298,19 @@ static Thread_Result build_lex(void *thread) {
     if (read_everything && meta_counts[Build_Meta_SUBSYSTEM] == 0) subsystem_is_windows_from_meta = lexing->subsystem_is_windows_default;
     settings_changed = link_crt_from_meta != link_crt || subsystem_is_windows_from_meta != subsystem_is_windows;
 
-    if (parse_ok && settings_changed && pass_count == lexing->pass_count_max) {
+    if (parse_ok && settings_changed && reads_only_settings && pass_count == lexing->pass_count_max) {
         build_log_error(&lexer, "`META(link_libc)` or `META(subsystem)` is inside an `#if` that depends on it. Move it out");
         parse_ok = false;
     }
 
-    bool shader_language_missing = parse_ok && !settings_changed && shader_count > 0 && meta_counts[Build_Meta_SHADER_LANGUAGE] == 0;
+    bool compile_settings_changed = settings_changed || compiler_extra_flags.count != lexing->compiler_extra_flag_count_known;
+    bool compile_started_with_other_settings = !reads_only_settings && parse_ok && compile_settings_changed;
+    if (compile_started_with_other_settings) {
+        build_log_error(&lexer, "a macro makes a `META(...)` that changes how the program is compiled. Write it without the macro");
+        parse_ok = false;
+    }
+
+    bool shader_language_missing = !reads_only_settings && parse_ok && !settings_changed && shader_count > 0 && meta_counts[Build_Meta_SHADER_LANGUAGE] == 0;
     if (shader_language_missing) {
         build_log_error_start(&lexer, shaders[0].location);
         print("shaders need `META(shader_language = glsl/hlsl)` in the platform file\n");
@@ -6499,9 +8331,11 @@ static Thread_Result build_lex(void *thread) {
     lexing->token_capacity = token_capacity;
     lexing->link_crt_from_meta = link_crt_from_meta;
     lexing->subsystem_is_windows_from_meta = subsystem_is_windows_from_meta;
+    lexing->shader_language = shader_language;
+    lexing->shader_language_is_known = shader_language_is_known;
     lexing->settings_changed = settings_changed;
     lexing->parse_ok = parse_ok;
-    atomic_store_u32(&lexing->progress, snapshot_count << BUILD_LEXING_PROGRESS_COUNT_SHIFT | BUILD_LEXING_PROGRESS_FINISHED);
+    atomic_store_u32(&lexing->progress, snapshot_count << BUILD_PROGRESS_COUNT_SHIFT | BUILD_PROGRESS_FINISHED);
     thread_address_wake_all(&lexing->progress);
     return thread_entry_finish(thread);
 }
@@ -6511,23 +8345,25 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         LANE_COUNT = 4,
         LANE_ARENA_SIZE = 32 * 1024 * 1024,
         LEXING_ARENA_SIZE = 128 * 1024 * 1024,
+        PARSING_ARENA_SIZE = 128 * 1024 * 1024,
         REPORT_ARENA_SIZE = 1024 * 1024,
         SCAN_ARENA_SIZE = 16 * 1024 * 1024,
         TEXT_ARENA_SIZE = 16 * 1024 * 1024,
         REPORTS_COUNT = 1 + LANE_COUNT,
-        THREAD_ARENA_COUNT = 2 + LANE_COUNT + REPORTS_COUNT + 2 * LANE_COUNT,
+        THREAD_ARENA_COUNT = 3 + LANE_COUNT + REPORTS_COUNT + 2 * LANE_COUNT,
     };
     Arena lexing_arena = {0};
     Arena scan_arena = {0};
-    arena_Need thread_arena_needs[THREAD_ARENA_COUNT] = { { &lexing_arena, LEXING_ARENA_SIZE }, { &scan_arena, SCAN_ARENA_SIZE } };
+    Arena parsing_arena = {0};
+    arena_Need thread_arena_needs[THREAD_ARENA_COUNT] = { { &lexing_arena, LEXING_ARENA_SIZE }, { &scan_arena, SCAN_ARENA_SIZE }, { &parsing_arena, PARSING_ARENA_SIZE } };
     Arena lane_arenas[LANE_COUNT] = {0};
-    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[2 + i] = (arena_Need){ &lane_arenas[i], LANE_ARENA_SIZE };
+    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[3 + i] = (arena_Need){ &lane_arenas[i], LANE_ARENA_SIZE };
     Arena report_arenas[REPORTS_COUNT] = {0};
-    for (u32 i = 0; i < REPORTS_COUNT; i += 1) thread_arena_needs[2 + LANE_COUNT + i] = (arena_Need){ &report_arenas[i], REPORT_ARENA_SIZE };
+    for (u32 i = 0; i < REPORTS_COUNT; i += 1) thread_arena_needs[3 + LANE_COUNT + i] = (arena_Need){ &report_arenas[i], REPORT_ARENA_SIZE };
     Arena text_arenas[LANE_COUNT] = {0};
-    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[2 + LANE_COUNT + REPORTS_COUNT + i] = (arena_Need){ &text_arenas[i], TEXT_ARENA_SIZE };
+    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[3 + LANE_COUNT + REPORTS_COUNT + i] = (arena_Need){ &text_arenas[i], TEXT_ARENA_SIZE };
     Arena text_report_arenas[LANE_COUNT] = {0};
-    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[2 + LANE_COUNT + REPORTS_COUNT + LANE_COUNT + i] = (arena_Need){ &text_report_arenas[i], REPORT_ARENA_SIZE };
+    for (u32 i = 0; i < LANE_COUNT; i += 1) thread_arena_needs[3 + LANE_COUNT + REPORTS_COUNT + LANE_COUNT + i] = (arena_Need){ &text_report_arenas[i], REPORT_ARENA_SIZE };
     bool thread_memory_ok = arenas_grow(thread_arena_needs, THREAD_ARENA_COUNT);
     ensure(thread_memory_ok);
 
@@ -6536,15 +8372,15 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
     u64 argument_count = 0;
     const char **arguments = os_get_arguments(scratch.arena, &argument_count);
 
-    #if BASE_OS == BASE_OS_WINDOWS
+    #if BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_LINUX
     {
         char executable_path[4096] = {0};
         bool executable_path_ok = fs_executable_path(executable_path, sizeof executable_path);
-        String_Cut executable_path_parts = string_cut_last(string_from_cstring(executable_path), '\\');
+        String_Cut executable_path_parts = string_cut_last(string_from_cstring(executable_path), FS_PATH_SEPARATOR);
         String executable_folder = executable_path_parts.head;
 
-        const char *build_source_path = cstring_print(scratch.arena, "%S\\build.c", executable_folder);
-        const char *base_folder_path = cstring_print(scratch.arena, "%S\\src\\base", executable_folder);
+        const char *build_source_path = cstring_print(scratch.arena, "%S%cbuild.c", executable_folder, FS_PATH_SEPARATOR);
+        const char *base_folder_path = cstring_print(scratch.arena, "%S%csrc%cbase", executable_folder, FS_PATH_SEPARATOR, FS_PATH_SEPARATOR);
 
         fs_File_Info executable_info = {0};
         bool executable_info_ok = executable_path_ok && fs_file_info(executable_path, &executable_info);
@@ -6578,21 +8414,31 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             print("info: rebuilding '%s' because '%s' is newer\n", executable_path, newest_source_path);
 
             String executable_name = executable_path_parts.tail;
-            String executable_stem = string_cut_last(executable_name, '.').head;
+            String_Cut executable_name_parts = string_cut_last(executable_name, '.');
             const char *executable_folder_cstring = cstring_from_string(scratch.arena, executable_folder);
-            const char *old_executable_path = cstring_print(scratch.arena, "%S\\%S.old.exe", executable_folder, executable_stem);
-            const char *output_flag = cstring_print(scratch.arena, "-Fe:%S", executable_name);
+            const char *old_executable_path = cstring_print(scratch.arena, "%S%c%S.old.%S", executable_folder, FS_PATH_SEPARATOR, executable_name_parts.head, executable_name_parts.tail);
 
             bool renamed = fs_rename(executable_path, old_executable_path);
             if (!renamed) log_error("can't rename '%s' to '%s'", executable_path, old_executable_path);
 
             const char *compile[] = {
-                "cl", "-nologo", "-FC", "-diagnostics:column", "-std:c11", "-Oi", "build.c", "-Z7", "-MTd", "-DBUILD_DEBUG", "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_CONSOLE", "-Isrc",
-                "-link", "-subsystem:console", "-incremental:no", "-entry:entrypoint", "Kernel32.lib", "Ntdll.lib", "Synchronization.lib", output_flag,
+                #if BASE_OS == BASE_OS_WINDOWS
+                    "cl", "-nologo", "-FC", "-diagnostics:column", "-std:c11", "-Oi", "build.c", "-Z7", "-MTd", "-DBUILD_DEBUG", "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_CONSOLE", "-Isrc",
+                    "-link", "-subsystem:console", "-incremental:no", "-entry:entrypoint", "Kernel32.lib", "Ntdll.lib", "Synchronization.lib", cstring_print(scratch.arena, "-Fe:%S", executable_name),
+                #else
+                    "cc", "-std=c11", "-nostdinc", "-g", "-ffunction-sections", "-DBUILD_DEBUG", "-Isrc", "build.c", "-Wl,--gc-sections", "-o", cstring_from_string(scratch.arena, executable_name),
+                #endif
                 0,
             };
+            const char *compile_with_tcc[] = { "tcc", "-std=c11", "-nostdinc", "-g", "-DBUILD_DEBUG", "-Isrc", "build.c", "-o", cstring_from_string(scratch.arena, executable_name), 0 };
+            bool uses_tcc = false;
+            if (BASE_OS == BASE_OS_LINUX) {
+                const char *query[] = { "tcc", "-dumpversion", 0 };
+                uses_tcc = os_process_run(scratch.arena, query, 0, OS_Process_Flag_CAPTURE_OUTPUT | OS_Process_Flag_CAPTURE_ERRORS).exit_code == 0;
+            }
+
             OS_Process_Flags compile_flags = OS_Process_Flag_PRINT_COMMAND_BEFORE_RUNNING | OS_Process_Flag_PRINT_EXIT_CODE | OS_Process_Flag_PRINT_EXECUTION_TIME;
-            u32 rebuild_exit_code = renamed ? os_process_run(scratch.arena, compile, executable_folder_cstring, compile_flags).exit_code : 1;
+            u32 rebuild_exit_code = renamed ? os_process_run(scratch.arena, uses_tcc ? compile_with_tcc : compile, executable_folder_cstring, compile_flags).exit_code : 1;
             bool compiled = renamed && rebuild_exit_code == 0;
 
             if (renamed && !compiled) {
@@ -6617,7 +8463,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 rebuild_exit_code = os_process_run(scratch.arena, rerun_arguments, 0, 0).exit_code;
             }
 
-            os_exit(rebuild_exit_code);
+            os_exit((int)rebuild_exit_code);
         }
     }
     #else
@@ -6644,27 +8490,87 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
     const char *dependency_folder = cstring_print(scratch.arena, "..%cdeps%c", path_separator, path_separator);
     const char *c_file_path = cstring_print(scratch.arena, "%smain.c", source_folder);
 
-    static const Build_Compiler build_default_compiler[BASE_OS_COUNT] = {
-        [BASE_OS_WINDOWS]       = Build_Compiler_MSVC,
-        [BASE_OS_MACOS]         = Build_Compiler_CLANG,
-        [BASE_OS_IOS_DEVICE]    = Build_Compiler_CLANG,
-        [BASE_OS_IOS_SIMULATOR] = Build_Compiler_CLANG,
-        [BASE_OS_WASM]          = Build_Compiler_CLANG,
-    };
-    Build_Compiler compiler = build_default_compiler[target_os];
-
+    Build_Compiler compiler = Build_Compiler_COUNT;
     Build_Mode build_mode = Build_Mode_DEBUG;
     bool is_single_threaded = false;
     for (u64 i = 0; i < argument_count; i += 1) {
         if (cstring_equals(arguments[i], "clang")) compiler = Build_Compiler_CLANG;
+        if (cstring_equals(arguments[i], "gcc")) compiler = Build_Compiler_GCC;
+        if (cstring_equals(arguments[i], "tcc")) compiler = Build_Compiler_TCC;
         if (cstring_equals(arguments[i], "msvc")) compiler = Build_Compiler_MSVC;
         if (cstring_equals(arguments[i], "release")) build_mode = Build_Mode_RELEASE;
         if (cstring_equals(arguments[i], "single_thread")) is_single_threaded = true;
     }
-    bool compiler_supports_target = compiler != Build_Compiler_MSVC || target_os == BASE_OS_WINDOWS;
-    if (!compiler_supports_target) {
-        log_error("msvc can only build for windows; use clang");
+
+    bool compiler_is_chosen = compiler != Build_Compiler_COUNT;
+    bool tcc_may_be_default = !compiler_is_chosen && target_os == BASE_OS_LINUX && build_mode == Build_Mode_DEBUG;
+    const char *tcc_version_macro = 0;
+    if (tcc_may_be_default || compiler == Build_Compiler_TCC) {
+        const char *query[] = { "tcc", "-dumpversion", 0 };
+        OS_Process_Result result = os_process_run(scratch.arena, query, 0, OS_Process_Flag_CAPTURE_OUTPUT | OS_Process_Flag_CAPTURE_ERRORS);
+        enum { TCC_VERSION_PART_COUNT = 3 };
+        i64 version = 0;
+        String version_left = result.output;
+        for (u32 i = 0; i < TCC_VERSION_PART_COUNT; i += 1) {
+            u64 digit_count = 0;
+            while (digit_count < version_left.count && version_left.data[digit_count] >= '0' && version_left.data[digit_count] <= '9') digit_count += 1;
+            version = version * 100 + int_from_string_base(string_range(version_left, 0, digit_count), 10);
+            version_left = string_range(version_left, MIN(digit_count + 1, version_left.count), version_left.count);
+        }
+        bool tcc_is_on_path = result.exit_code == 0 && version > 0;
+        if (tcc_is_on_path) tcc_version_macro = cstring_print(scratch.arena, "%lld", version);
+        if (!tcc_is_on_path && compiler_is_chosen) {
+            log_error("can't get the version of tcc; is it on PATH?");
+            os_exit(1);
+        }
+    }
+    if (!compiler_is_chosen) {
+        static const Build_Compiler build_default_compiler[BASE_OS_COUNT] = {
+            [BASE_OS_WINDOWS]       = Build_Compiler_MSVC,
+            [BASE_OS_MACOS]         = Build_Compiler_CLANG,
+            [BASE_OS_IOS_DEVICE]    = Build_Compiler_CLANG,
+            [BASE_OS_IOS_SIMULATOR] = Build_Compiler_CLANG,
+            [BASE_OS_LINUX]         = Build_Compiler_GCC,
+            [BASE_OS_WASM]          = Build_Compiler_CLANG,
+        };
+        compiler = tcc_version_macro != 0 ? Build_Compiler_TCC : build_default_compiler[target_os];
+    }
+
+    if (compiler == Build_Compiler_TCC && build_mode == Build_Mode_RELEASE) {
+        log_error("tcc does not optimise; use gcc or clang for release");
         os_exit(1);
+    }
+
+    bool compiler_supports_target = true;
+    if (compiler == Build_Compiler_MSVC) compiler_supports_target = target_os == BASE_OS_WINDOWS;
+    if (compiler == Build_Compiler_GCC || compiler == Build_Compiler_TCC) compiler_supports_target = target_os == BASE_OS_LINUX;
+    if (!compiler_supports_target) {
+        static const char *build_compiler_name[Build_Compiler_COUNT] = {
+            [Build_Compiler_MSVC] = "msvc",
+            [Build_Compiler_CLANG] = "clang",
+            [Build_Compiler_GCC] = "gcc",
+            [Build_Compiler_TCC] = "tcc",
+        };
+        log_error("%s can only build for %s; use clang", build_compiler_name[compiler], compiler == Build_Compiler_MSVC ? "windows" : "linux");
+        os_exit(1);
+    }
+
+    String gcc_major_version = {0};
+    bool gcc_has_feature_macros = false;
+    if (compiler == Build_Compiler_GCC) {
+        const char *query[] = { "gcc", "-dumpversion", 0 };
+        OS_Process_Result result = os_process_run(scratch.arena, query, 0, OS_Process_Flag_CAPTURE_OUTPUT);
+        u64 digit_count = 0;
+        while (digit_count < result.output.count && result.output.data[digit_count] >= '0' && result.output.data[digit_count] <= '9') digit_count += 1;
+        gcc_major_version = string_range(result.output, 0, digit_count);
+        bool version_ok = result.exit_code == 0 && digit_count > 0;
+        if (!version_ok) {
+            log_error("can't get the version of gcc; is it on PATH?");
+            os_exit(1);
+        }
+
+        enum { GCC_VERSION_WITH_HAS_FEATURE = 14 };
+        gcc_has_feature_macros = int_from_string_base(gcc_major_version, 10) >= GCC_VERSION_WITH_HAS_FEATURE;
     }
 
     const char *build_folder = "build";
@@ -6694,6 +8600,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
     source.folders[1] = &source_folder[3];
     source.folders[2] = "";
     source.folder_count = 3;
+    source.writes_checks = true;
     source.has_clang_folders = compiler == Build_Compiler_CLANG;
     source.has_windows_folders = target_os == BASE_OS_WINDOWS;
 
@@ -6702,14 +8609,10 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
 
     void *lexer_memory = arena_make_(scratch.arena, CPARSE_MEMORY_SIZE_DEFAULT / sizeof(u64), sizeof(u64), false);
 
-    enum { TOKEN_CAPACITY_FIRST = 2 * 1024 * 1024 };
     Build_Lexing *lexing = arena_make(scratch.arena, 1, Build_Lexing);
     lexing->arena = &lexing_arena;
     lexing->source = &source;
     lexing->target_os = target_os;
-    lexing->tokens = arena_make(&lexing_arena, TOKEN_CAPACITY_FIRST, cparse_Token);
-    lexing->token_sources = arena_make(&lexing_arena, TOKEN_CAPACITY_FIRST, cparse_Token_Source);
-    lexing->token_capacity = TOKEN_CAPACITY_FIRST;
     lexing->snapshots = arena_make_(&lexing_arena, BUILD_LEXED_COUNT_MAX, sizeof(Build_Lexed), false);
     Build_Shader *shaders = 0;
     u64 shader_count = 0;
@@ -6720,12 +8623,34 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
     bool link_crt = link_crt_default;
     bool subsystem_is_windows_default = true;
     bool subsystem_is_windows = subsystem_is_windows_default;
+    static const char *build_object_extension[BASE_OS_COUNT] = {
+        [BASE_OS_WINDOWS]       = "obj",
+        [BASE_OS_MACOS]         = "o",
+        [BASE_OS_IOS_DEVICE]    = "o",
+        [BASE_OS_IOS_SIMULATOR] = "o",
+        [BASE_OS_LINUX]         = "o",
+        [BASE_OS_WASM]          = "o",
+    };
+    const char *object_extension = build_object_extension[target_os];
+    const char *main_object_path = cstring_print(scratch.arena, "main.%s", object_extension);
+    OS_Process_Flags process_flags =
+        OS_Process_Flag_PRINT_COMMAND_BEFORE_RUNNING |
+        OS_Process_Flag_PRINT_EXIT_CODE |
+        OS_Process_Flag_PRINT_EXECUTION_TIME;
+
+    OS_Process compile_process = {0};
+    bool settings_are_known = false;
     u32 pass_count = 0;
     bool parse_ok = build_folder_ok;
     bool parsing = parse_ok;
-    while (parsing && pass_count < BUILD_PASS_COUNT_MAX) {
+    while (parsing && pass_count <= BUILD_PASS_COUNT_MAX) {
         pass_count += 1;
 
+        bool reads_only_settings = !settings_are_known;
+        if (!reads_only_settings) time_at_parse_start = time_relative_timestamp();
+        source.writes_checks = reads_only_settings;
+        lexing->reads_only_settings = reads_only_settings;
+        lexing->compiler_extra_flag_count_known = lexing->compiler_extra_flags.count;
         lexing->compiler_extra_flags = (Build_Arguments){0};
         lexing->linker_extra_flags = (Build_Arguments){0};
         lexing->files_to_embed_count = 0;
@@ -6741,7 +8666,12 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         bool is_apple = !!(target_os & BASE_OS_ANY_APPLE);
         bool is_linux = target_os == BASE_OS_LINUX;
         bool is_clang = compiler == Build_Compiler_CLANG;
+        bool is_gcc = compiler == Build_Compiler_GCC;
+        bool is_gnu = is_clang || is_gcc;
+        bool is_tcc = compiler == Build_Compiler_TCC;
+        bool is_gnu_or_tcc = is_gnu || is_tcc;
         bool is_msvc = compiler == Build_Compiler_MSVC;
+        bool has_feature_macros = is_clang || gcc_has_feature_macros;
         bool use_asan = link_crt && build_mode == Build_Mode_DEBUG;
 
         #define BUILD_VALUE_AS_STRING(value) STRINGIFY(value)
@@ -6756,56 +8686,63 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             { is_windows && is_x64, "_M_X64", 0, "100" },
             { is_windows && is_x64, "_M_AMD64", 0, "100" },
             { is_windows && is_arm64, "_M_ARM64", 0, "1" },
-            { is_clang && !is_windows, "__STDC__", 0, "1" },
+            { !is_msvc && !is_windows, "__STDC__", 0, "1" },
             { true, "__STDC_VERSION__", 0, "201112L" },
             { is_clang, "__clang__", 0, "1" },
             { is_clang && !is_windows, "__GNUC__", 0, "4" },
-            { is_clang && is_x64, "__x86_64__", 0, "1" },
-            { is_clang && is_arm64, "__aarch64__", 0, "1" },
+            { is_gcc, "__GNUC__", 0, cstring_from_string(scratch.arena, gcc_major_version) },
+            { is_gnu_or_tcc && is_x64, "__x86_64__", 0, "1" },
+            { is_tcc, "__TINYC__", 0, tcc_version_macro },
+            { is_gnu && is_arm64, "__aarch64__", 0, "1" },
             { is_wasm, "__wasm__", 0, "1" },
             { is_wasm, "__wasm32__", 0, "1" },
             { is_wasm, "__wasm_simd128__", 0, "1" },
             { is_wasm && !is_single_threaded, "__wasm_atomics__", 0, "1" },
-            { is_clang && is_x64, "__SSE__", 0, "1" },
-            { is_clang && is_x64, "__SSE2__", 0, "1" },
-            { is_clang && is_arm64, "__ARM_NEON", 0, "1" },
+            { is_gnu && is_x64, "__SSE__", 0, "1" },
+            { is_gnu && is_x64, "__SSE2__", 0, "1" },
+            { is_gnu && is_arm64, "__ARM_NEON", 0, "1" },
             { is_clang && is_windows, "__LDBL_MANT_DIG__", 0, "53" },
+            { is_linux && is_gnu && is_x64, "__LDBL_MANT_DIG__", 0, "64" },
+            { is_gcc && is_x64, "__DEC64_MANT_DIG__", 0, "16" },
+            { is_gcc && is_x64, "__DECIMAL_BID_FORMAT__", 0, "1" },
             { is_wasm, "__LDBL_MANT_DIG__", 0, "113" },
             { is_windows, "_MSC_EXTENSIONS", 0, "1" },
             { is_windows, "_MSC_FULL_VER", 0, BUILD_VALUE_AS_STRING(_MSC_FULL_VER) },
             { is_windows, "_INTEGRAL_MAX_BITS", 0, "64" },
             { is_clang && is_windows, "_MSVC_CONSTEXPR_ATTRIBUTE", 0, "1" },
-            { is_clang && !is_windows, "__STRICT_ANSI__", 0, "1" },
-            { is_clang, "__STDC_HOSTED__", 0, "1" },
-            { is_clang, "__INT_WIDTH__", 0, "32" },
-            { is_clang, "__SHRT_WIDTH__", 0, "16" },
-            { is_clang, "defined", "__INT8_TYPE__", "1" },
-            { is_clang, "defined", "__INT16_TYPE__", "1" },
-            { is_clang, "defined", "__INT32_TYPE__", "1" },
-            { is_clang, "defined", "__INT64_TYPE__", "1" },
+            { is_gnu && !is_windows, "__STRICT_ANSI__", 0, "1" },
+            { is_gnu_or_tcc, "__STDC_HOSTED__", 0, "1" },
+            { is_gnu, "__INT_WIDTH__", 0, "32" },
+            { is_gnu, "__SHRT_WIDTH__", 0, "16" },
+            { is_gnu, "defined", "__INT8_TYPE__", "1" },
+            { is_gnu, "defined", "__INT16_TYPE__", "1" },
+            { is_gnu_or_tcc, "defined", "__INT32_TYPE__", "1" },
+            { is_gnu_or_tcc, "defined", "__INT64_TYPE__", "1" },
             { is_clang && is_windows, "__WCHAR_MAX__", 0, "65535" },
             { is_wasm, "__WCHAR_MAX__", 0, "2147483647" },
             { is_clang && is_windows, "__WINT_UNSIGNED__", 0, "1" },
-            { is_clang && is_x64, "__MMX__", 0, "1" },
-            { is_clang && is_x64, "__FXSR__", 0, "1" },
-            { is_clang, "__has_builtin", "__builtin_offsetof", "1" },
-            { is_clang, "__has_builtin", "__builtin_nanf", "1" },
-            { is_clang, "__has_extension", "gnu_asm", "1" },
+            { is_gnu && is_x64, "__MMX__", 0, "1" },
+            { is_gnu && is_x64, "__FXSR__", 0, "1" },
+            { is_gnu, "__has_builtin", "__builtin_offsetof", "1" },
+            { is_gnu, "__has_builtin", "__builtin_nanf", "1" },
+            { has_feature_macros, "__has_extension", "gnu_asm", "1" },
             { is_apple, "__APPLE__", 0, "1" },
             { is_apple, "__MACH__", 0, "1" },
             { is_linux, "__linux__", 0, "1" },
+            { is_linux && is_gnu, "__gnu_linux__", 0, "1" },
             { is_msvc, "_MT", 0, "1" },
             { is_msvc && build_mode == Build_Mode_DEBUG, "_DEBUG", 0, "1" },
             { is_msvc && use_asan, "__SANITIZE_ADDRESS__", 0, "1" },
 
-            { is_clang, "defined", "__has_attribute", "1" },
-            { is_clang, "defined", "__has_builtin", "1" },
-            { is_clang, "defined", "__has_feature", "1" },
+            { is_gnu_or_tcc, "defined", "__has_attribute", "1" },
+            { is_gnu_or_tcc, "defined", "__has_builtin", "1" },
+            { has_feature_macros || is_tcc, "defined", "__has_feature", "1" },
             { true, "defined", "__has_include", "1" },
-            { is_clang && use_asan, "__has_feature", "address_sanitizer", "1" },
-            { is_clang, "__has_attribute", "always_inline", "1" },
+            { has_feature_macros && use_asan, "__has_feature", "address_sanitizer", "1" },
+            { is_gnu, "__has_attribute", "always_inline", "1" },
             { is_clang, "__has_attribute", "fallthrough", "1" },
-            { is_clang, "__has_attribute", "noinline", "1" },
+            { is_gcc, "__has_attribute", "fallthrough", "202311" },
+            { is_gnu, "__has_attribute", "noinline", "1" },
             { is_apple, "__has_builtin", "__is_target_os", "1" },
             { is_apple, "__has_builtin", "__is_target_environment", "1" },
             { !!(target_os & BASE_OS_ANY_IOS), "__is_target_os", "ios", "1" },
@@ -6828,7 +8765,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         }
         string_builder_print(scratch.arena, &predefines, "#define BASE_APP_NAME \"%s\"\n", program_name);
         if (is_windows) string_builder_print(scratch.arena, &predefines, "#define WINDOWS_SUBSYSTEM %s\n", subsystem_is_windows ? "WINDOWS_SUBSYSTEM_WINDOWS" : "WINDOWS_SUBSYSTEM_CONSOLE");
-        if (is_clang) {
+        if (is_gnu_or_tcc) {
             char *size_type = is_windows ? "unsigned long long" : "unsigned long";
             string_builder_print(scratch.arena, &predefines, "#define __SIZE_TYPE__ %s\n", size_type);
             string_builder_print(source.arena, &source.generated_code, "_Static_assert(__builtin_types_compatible_p(__SIZE_TYPE__, %s), \"the metaprogram thinks `__SIZE_TYPE__` is `%s`\");\n", size_type, size_type);
@@ -6862,15 +8799,221 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         memcpy(read_identifiers, lexer.identifiers, lexer.identifier_capacity * sizeof(cparse_Identifier));
         lexer.identifiers = read_identifiers;
 
-        Thread lexing_thread = { .data = lexing };
-        bool lexing_is_on_thread = thread_start(&lexing_thread, build_lex, lexing);
-        if (!lexing_is_on_thread) (void)build_lex(&(Thread){ .data = lexing });
+        if (reads_only_settings) {
+            (void)build_lex(&(Thread){ .data = lexing });
+            parse_ok = lexing->parse_ok;
+            settings_are_known = parse_ok && !lexing->settings_changed;
+            if (settings_are_known) parse_ok = os_write_entire_file(cstring_print(scratch.arena, "%s/meta.generated.c", build_folder), source.generated_code.data, source.generated_code.count);
 
-        bool settings_changed = false;
-        if (parse_ok) {
+            bool can_compile = settings_are_known && parse_ok;
+            if (can_compile) {
+                print("Reading settings took %.2lf seconds.\n", time_seconds_between_relative_timestamps(time_at_parse_start, time_relative_timestamp()));
+
+                // TODO(felix): should be handled by metaprogram
+                const char *include_paths[] = {
+                    cstring_print(scratch.arena, "-I%s", dependency_folder),
+                    cstring_print(scratch.arena, "-I%s", source_folder),
+                    cstring_print(scratch.arena, "-I..%c", path_separator),
+                    0,
+                };
+
+                Build_Arguments compile = {0};
+
+                static const char *build_compiler_initial_command[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                    [Build_Compiler_MSVC] = {
+                        "cl",
+                        "-c",
+                        "-nologo",
+                        "-FC",
+                        "-diagnostics:column",
+                        "-std:c11",
+                        "-Oi",
+                        0,
+                    },
+                    [Build_Compiler_CLANG] = {
+                        "clang",
+                        "-c",
+                        "-std=c11",
+                        "-fdiagnostics-absolute-paths",
+                        "-ferror-limit=1",
+                        "-pedantic",
+                        "-fno-strict-aliasing",
+                        0,
+                    },
+                    [Build_Compiler_GCC] = {
+                        "gcc",
+                        "-c",
+                        "-std=c11",
+                        "-fmax-errors=1",
+                        "-pedantic",
+                        "-fno-strict-aliasing",
+                        0,
+                    },
+                    [Build_Compiler_TCC] = {
+                        "tcc",
+                        "-c",
+                        "-std=c11",
+                        0,
+                    },
+                };
+                build_push_arguments(&compile, build_compiler_initial_command[compiler]);
+
+                build_push_arguments(&compile, lexing->compiler_extra_flags.items);
+
+                // TODO(felix): should be handled by reading META() annotations
+                if (target_os == BASE_OS_WASM) {
+                    assert(compiler == Build_Compiler_CLANG);
+
+                    const char *clang_wasm_flags[BUILD_FLAGS_MAX] = {
+                        "--target=wasm32",
+                        "-msimd128",
+                        "-mbulk-memory",
+                        0,
+                    };
+
+                    build_push_arguments(&compile, clang_wasm_flags);
+                    if (!is_single_threaded) build_push_argument(&compile, "-matomics");
+                }
+
+                if (target_os == BASE_OS_LINUX) {
+                    build_push_argument(&compile, "-nostdinc");
+                    if (compiler == Build_Compiler_CLANG) build_push_argument(&compile, "-Wno-unused-command-line-argument");
+                }
+
+                build_push_arguments(&compile, include_paths);
+                build_push_argument(&compile, link_crt ? "-DLINK_CRT=1" : "-DLINK_CRT=0");
+                build_push_argument(&compile, cstring_print(scratch.arena, "-DBASE_APP_NAME=\"%s\"", program_name));
+                if (target_os == BASE_OS_WINDOWS) {
+                    build_push_argument(&compile, subsystem_is_windows ? "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_WINDOWS" : "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_CONSOLE");
+                }
+
+                static const char *build_compiler_extra_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                    [Build_Compiler_MSVC] = { "-W4", "-WX", 0 },
+                    [Build_Compiler_CLANG] = {
+                        // https://clang.llvm.org/docs/DiagnosticsReference.html
+                        "-Wall",
+                        "-Werror",
+                        "-Wextra",
+                        "-Wshadow",
+                        "-Wconversion",
+                        "-Wfloat-equal",
+                        "-Wswitch-default",
+                        "-Wundef",
+                        "-Wshift-overflow",
+                        0,
+                    },
+                    [Build_Compiler_GCC] = {
+                        "-Wall",
+                        "-Werror",
+                        "-Wextra",
+                        "-Wshadow",
+                        "-Wconversion",
+                        "-Wswitch-default",
+                        "-Wundef",
+                        "-Wshift-overflow",
+                        0,
+                    },
+                    [Build_Compiler_TCC] = { "-Wall", "-Werror", 0 },
+                };
+
+                build_push_arguments(&compile, build_compiler_extra_errors[compiler]);
+                static const char *build_compiler_disabled_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                    [Build_Compiler_MSVC] = {
+                        "-wd4127", // conditional expression is constant
+                        "-wd4210", // function declared inside a function
+                    },
+                    [Build_Compiler_CLANG] = {
+                        "-Wno-dollar-in-identifier-extension", // for raddbg_type_view
+                        "-Wno-unused-function",
+                        "-Wno-assume",
+                        "-Wno-deprecated-declarations",
+                        "-Wno-overlength-strings",
+                    },
+                    [Build_Compiler_GCC] = {
+                        "-Wno-unused-function",
+                        "-Wno-missing-braces",
+                        "-Wno-deprecated-declarations",
+                        "-Wno-overlength-strings",
+                    },
+                    [Build_Compiler_TCC] = { 0 },
+                };
+                build_push_arguments(&compile, build_compiler_disabled_errors[compiler]);
+
+                static const char *build_compiler_mode_flags[Build_Mode_COUNT][Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
+                    [Build_Mode_DEBUG] = {
+                        [Build_Compiler_MSVC] = { "-MTd", "-Z7", 0 },
+                        // NOTE(felix): With clang for wasm, ubsan traps with no stack trace, which at the stage in WASM platform development I'm at while writing this, gets in the way of the stack traces for my `panic()`s in C code.
+                        // TODO(felix): Make this configurable - the sanitisers are helpful too.
+                        [Build_Compiler_CLANG] = {
+                            "-g3",
+                            "-fsanitize=undefined",
+                            "-fsanitize-trap",
+                            "-O0",
+                            0,
+                        },
+                        [Build_Compiler_GCC] = {
+                            "-g3",
+                            "-ffunction-sections",
+                            "-fsanitize=undefined",
+                            "-fsanitize-trap",
+                            "-O0",
+                            0,
+                        },
+                        [Build_Compiler_TCC] = { "-g", 0 },
+                    },
+                    [Build_Mode_RELEASE] = {
+                        [Build_Compiler_MSVC]  = { "-MT", "-O2", 0 },
+                        [Build_Compiler_CLANG] = { "-O3", 0 },
+                        [Build_Compiler_GCC]   = { "-O3", 0 },
+                        [Build_Compiler_TCC]   = { 0 },
+                    },
+                };
+                build_push_arguments(&compile, build_compiler_mode_flags[build_mode][compiler]);
+                build_push_argument(&compile, build_mode == Build_Mode_DEBUG ? "-DBUILD_DEBUG=1" : "-DBUILD_DEBUG=0");
+                build_push_argument(&compile, "-DBUILD_HAS_METAPROGRAM=1");
+                if (use_asan) build_push_argument(&compile, "-fsanitize=address");
+                if (!is_msvc) build_push_argument(&compile, "-include");
+                build_push_argument(&compile, is_msvc ? "-FIbuild/meta.generated.c" : "build/meta.generated.c");
+
+                bool delete_pdb_first_because_msvc_incremental_is_broken = (target_os == BASE_OS_WINDOWS && compiler == Build_Compiler_MSVC);
+                if (delete_pdb_first_because_msvc_incremental_is_broken) {
+                    String object_path = string_from_cstring(main_object_path);
+                    String object_basename = string_cut_last(object_path, '.').head;
+                    object_basename = string_cut_last(object_basename, path_separator).tail;
+
+                    const char *pdb_file = cstring_print(scratch.arena, "%S.pdb", object_basename);
+                    if (fs_exists(pdb_file)) {
+                        bool pdb_ok = fs_remove_file(pdb_file);
+                        if (!pdb_ok) log_internal("warning: can't delete the old PDB '%s'", pdb_file);
+                    }
+                }
+
+                build_push_argument(&compile, c_file_path);
+
+                static const char *build_compiler_out[Build_Compiler_COUNT] = {
+                    [Build_Compiler_MSVC] = "-Fo:",
+                    [Build_Compiler_CLANG] = "-o",
+                    [Build_Compiler_GCC] = "-o",
+                    [Build_Compiler_TCC] = "-o",
+                };
+                const char *output = cstring_print(scratch.arena, "%s%s", build_compiler_out[compiler], main_object_path);
+                build_push_argument(&compile, output);
+
+                compile_process = os_process_start(scratch.arena, compile.items, build_folder, process_flags | OS_Process_Flag_CAPTURE_OUTPUT | OS_Process_Flag_CAPTURE_ERRORS);
+                parse_ok = compile_process.is_started;
+            }
+        }
+
+        bool parses = parse_ok && !reads_only_settings;
+        Thread lexing_thread = { .data = lexing };
+        bool lexing_is_on_thread = parses && thread_start(&lexing_thread, build_lex, lexing);
+        bool must_lex_here = parses && !lexing_is_on_thread;
+        if (must_lex_here) (void)build_lex(&(Thread){ .data = lexing });
+
+        if (parses) {
             enum { NODE_CAPACITY = 128 * 1024 };
-            enum { SYMBOLS_MEMORY_SIZE = 2 * CPARSE_SYMBOLS_MEMORY_SIZE_DEFAULT };
-            void *symbols_memory = arena_make_(scratch.arena, SYMBOLS_MEMORY_SIZE / sizeof(u64), sizeof(u64), false);
+            void *symbols_memory = arena_make_(scratch.arena, BUILD_SYMBOLS_MEMORY_SIZE / sizeof(u64), sizeof(u64), false);
+            arena_clear(&parsing_arena);
             bool target_is_windows = target_os == BASE_OS_WINDOWS;
             bool long_is_32_bit = target_is_windows || target_os == BASE_OS_WASM;
             bool is_apple_arm64 = is_apple && is_arm64;
@@ -6883,14 +9026,22 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 .enums_are_always_int = target_is_windows,
                 .long_long_literals_are_always_signed = target_is_windows,
             };
-            cparse_Symbols symbols = cparse_symbols_init(&lexer, NODE_CAPACITY, symbols_memory, SYMBOLS_MEMORY_SIZE, target);
-
-            cparse_Parser parser = {
-                .lexer = &lexer,
-                .nodes = arena_make(scratch.arena, NODE_CAPACITY, cparse_Node),
-                .node_capacity = NODE_CAPACITY,
-                .symbols = &symbols,
+            Build_Parsing declaration_parsing = {
+                .arena = &parsing_arena,
+                .lexing = lexing,
+                .symbols = cparse_symbols_init(&lexer, NODE_CAPACITY, symbols_memory, BUILD_SYMBOLS_MEMORY_SIZE, target),
+                .parser = {
+                    .lexer = &lexer,
+                    .nodes = arena_make(&parsing_arena, NODE_CAPACITY, cparse_Node),
+                    .node_capacity = NODE_CAPACITY,
+                },
+                .snapshots = arena_make(&parsing_arena, BUILD_PARSED_COUNT_MAX, Build_Parsed),
             };
+            declaration_parsing.parser.symbols = &declaration_parsing.symbols;
+            cparse_Symbols symbols = build_declaration_reader_symbols(scratch.arena, &lexer, &declaration_parsing.symbols);
+            Thread parsing_thread = { .data = &declaration_parsing };
+            bool parsing_is_on_thread = thread_start(&parsing_thread, build_parse, &declaration_parsing);
+            if (!parsing_is_on_thread) (void)build_parse(&(Thread){ .data = &declaration_parsing });
 
             typedef struct {
                 u32 from_identifier_index;
@@ -7004,17 +9155,16 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             bool source_scan_is_on_thread = thread_start(&source_scan_thread, build_source_scan, &source_scan);
             if (!source_scan_is_on_thread) (void)build_source_scan(&(Thread){ .data = &source_scan });
 
-            Build_Function_Rules function_rules = {
-                .parser = parser,
-                .target = target,
-                .lexing = lexing,
-                .rules_apply_from_buffer_index = rules_apply_from_buffer_index,
-            };
             Build_Reports reports[REPORTS_COUNT] = {0};
             for (u32 i = 0; i < REPORTS_COUNT; i += 1) {
                 arena_clear(&report_arenas[i]);
                 reports[i].arena = &report_arenas[i];
             }
+            Build_Function_Rules function_rules = {
+                .parsing = &declaration_parsing,
+                .symbols_before_parsing = symbols,
+                .rules_apply_from_buffer_index = rules_apply_from_buffer_index,
+            };
             Build_Function_Rules_Lane function_rules_lanes[LANE_COUNT] = {0};
             for (u32 i = 0; i < LANE_COUNT; i += 1) {
                 Build_Function_Rules_Lane *lane = &function_rules_lanes[i];
@@ -7102,7 +9252,6 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             u64 effect_in_macro_count = 0;
             u64 effect_in_macro_capacity = 0;
             u32 macro_use_index = 0;
-            Build_Lexed lexed = {0};
             Build_Mark *marks = 0;
             u64 mark_count = 0;
             u64 mark_capacity = 0;
@@ -7128,22 +9277,17 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             u64 function_text_count = 0;
             u64 function_text_capacity = 0;
             bool declarations_remain = true;
+            Build_Declaration_Reader reader = { .parsing = &declaration_parsing };
+            cparse_Parser parser = { .lexer = &lexer, .symbols = &symbols };
             for (u64 parsed_declaration_number = 0; declarations_remain && parsed_declaration_number < CPARSE_NODE_TOKEN_INDEX_MAX; parsed_declaration_number += 1) {
-                if (parser.token_index >= lexed.token_count) {
-                    lexed = build_lexed_wait(lexing, parser.token_index);
-                    parser.tokens = lexed.tokens;
-                    parser.token_sources = lexed.token_sources;
-                    parser.token_count = lexed.token_count;
-                    parser.macro_uses = lexed.macro_uses;
-                    parser.macro_use_count = lexed.macro_use_count;
-                }
+                declarations_remain = build_declaration_next(&reader, &parser);
+                Build_Lexed lexed = *reader.parsed.lexed;
                 shader_language = lexed.shader_language;
                 shader_texture_identifier_indices[Build_Shader_Texture_FLOAT] = lexed.known_name_identifier_indices[Build_Known_Name_TEXTURE];
                 shader_texture_identifier_indices[Build_Shader_Texture_UNSIGNED] = lexed.known_name_identifier_indices[Build_Known_Name_TEXTURE_UNSIGNED];
 
-                declarations_remain = parser.token_index < lexed.token_count && cparse_parse(&parser);
                 u32 marks_end_token_index = declarations_remain ? parser.token_index : CPARSE_NODE_TOKEN_INDEX_MAX;
-                reports[0].order = parser.token_index;
+                reports[0].order = parser.token_index * Build_Report_Group_COUNT + Build_Report_Group_PROGRAM;
 
                 const cparse_Node *nodes = parser.nodes;
                 for (; mark_count < lexed.mark_count && lexed.marks[mark_count].token_index < marks_end_token_index; mark_count += 1) {
@@ -8670,7 +10814,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                                     parts[part] = part_index;
                                 }
 
-                                String function_name = base_string_from_cparse_string(cparse_token_string_at(&parser, cparse_node_token_index(nodes[parts[MEMCPY_NAME]])));
+                                String function_name = build_node_text(&parser, parts[MEMCPY_NAME]);
                                 String memcpy_name = S("memcpy");
                                 bool is_memcpy = function_name.count >= memcpy_name.count;
                                 is_memcpy = is_memcpy && string_equals(string_range(function_name, function_name.count - memcpy_name.count, function_name.count), memcpy_name);
@@ -9150,7 +11294,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                                 u32 value_index = argument_index;
                                 while (value_index > 0 && cparse_node_kind(nodes[value_index]) == cparse_Node_CAST) value_index -= 1;
 
-                                cparse_Type pointer_type = cparse_type_plain(&symbols.types, cparse_node_type_index(&parser, value_index));
+                                cparse_Type pointer_type = build_node_type(&parser, value_index);
                                 cparse_Location location = cparse_token_location(&parser, cparse_node_token_index(nodes[value_index]));
 
                                 u32 *type_indices = arena_make(scratch.arena, 1, u32);
@@ -9647,7 +11791,6 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                     }
                 }
 
-                parser.node_count = 0;
                 first_token_index_of_declaration = parser.token_index;
                 effect_in_macro_count = 0;
             }
@@ -9658,13 +11801,14 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 u64 lane_mark_count = MIN(mark_count, lane->mark_count);
                 for (u64 i = 0; i < lane_mark_count; i += 1) marks[i].is_used = marks[i].is_used || lane->marks[i].is_used;
             }
+            if (parsing_is_on_thread) thread_join(&parsing_thread);
             if (lexing_is_on_thread) thread_join(&lexing_thread);
             if (source_scan_is_on_thread) thread_join(&source_scan_thread);
             lexer = lexing->lexer;
+            symbols = declaration_parsing.symbols;
             parse_ok = lexing->parse_ok;
-            settings_changed = lexing->settings_changed;
 
-            if (parse_ok && !settings_changed) {
+            if (parse_ok) {
                 u32 rule_violation_count = build_reports_print(reports, REPORTS_COUNT);
 
                 String error = {0};
@@ -10198,7 +12342,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
 
                 for (u64 i = 0; i < mark_count && error.count == 0; i += 1) if (!marks[i].is_used) {
                     Build_Mark mark = marks[i];
-                    bool is_of_function = mark.meta == Build_Meta_ALLOCATES || mark.meta == Build_Meta_ALLOW_IGNORED_RESULT || mark.meta == Build_Meta_CLOSED_BY || mark.meta == Build_Meta_INVALIDATES || mark.meta == Build_Meta_NEVER_RETURNS;
+                    bool is_of_function = mark.meta == Build_Meta_ALLOCATES || mark.meta == Build_Meta_ALLOW_FLOAT_EQUALITY || mark.meta == Build_Meta_ALLOW_IGNORED_RESULT || mark.meta == Build_Meta_CLOSED_BY || mark.meta == Build_Meta_INVALIDATES || mark.meta == Build_Meta_NEVER_RETURNS;
                     u32 function_identifier_indices[] = { mark.applies_to_identifier_index, mark.meta == Build_Meta_CLOSED_BY ? mark.value_identifier_index : 0 };
                     u32 missing_identifier_index = 0;
                     for (u32 name_index = 0; is_of_function && name_index < COUNT_OF(function_identifier_indices); name_index += 1) {
@@ -10839,7 +12983,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                         .tokens = plain_if_tokens,
                         .token_sources = plain_if_token_sources,
                         .token_count = plain_if_token_count,
-                        .nodes = parser.nodes,
+                        .nodes = declaration_parsing.parser.nodes,
                         .node_capacity = NODE_CAPACITY,
                         .symbols = &symbols,
                     };
@@ -10964,12 +13108,10 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             }
         }
 
-        parsing = parse_ok && settings_changed;
+        parsing = parse_ok && reads_only_settings;
         link_crt = lexing->link_crt_from_meta;
         subsystem_is_windows = lexing->subsystem_is_windows_from_meta;
     }
-
-    if (parse_ok) parse_ok = os_write_entire_file(cstring_print(scratch.arena, "%s/meta.generated.c", build_folder), source.generated_code.data, source.generated_code.count);
 
     if (parse_ok) {
         f64 parse_seconds = time_seconds_between_relative_timestamps(time_at_parse_start, time_relative_timestamp());
@@ -10996,8 +13138,8 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         }
 
         print(
-            "Parsing took %.2lf seconds in %u pass%s over %llu file%s containing %llu line%s.\n",
-            parse_seconds, pass_count, pass_count == 1 ? "" : "es", lexing->source_file_count, lexing->source_file_count == 1 ? "" : "s", line_count, line_count == 1 ? "" : "s"
+            "Parsing took %.2lf seconds over %llu file%s containing %llu line%s.\n",
+            parse_seconds, lexing->source_file_count, lexing->source_file_count == 1 ? "" : "s", line_count, line_count == 1 ? "" : "s"
         );
     }
 
@@ -11050,26 +13192,10 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
     }
 
     bool has_generated_object = lexing->files_to_embed_count > 0 || shader_count > 0;
-    static const char *build_object_extension[BASE_OS_COUNT] = {
-        [BASE_OS_WINDOWS]       = "obj",
-        [BASE_OS_MACOS]         = "o",
-        [BASE_OS_IOS_DEVICE]    = "o",
-        [BASE_OS_IOS_SIMULATOR] = "o",
-        [BASE_OS_WASM]          = "o",
-    };
-    const char *object_extension = build_object_extension[target_os];
     const char *generated_object_name = cstring_print(scratch.arena, "meta.generated.%s", object_extension);
-    Build_Objects objects = {0};
-    if (has_generated_object) build_objects_push(&objects, (Build_Object){ .object_path = generated_object_name });
-    build_objects_push(&objects, (Build_Object){ .code_path = c_file_path });
-
-    // TODO(felix): should be handled by metaprogram
-    const char *include_paths[] = {
-        cstring_print(scratch.arena, "-I%s", dependency_folder),
-        cstring_print(scratch.arena, "-I%s", source_folder),
-        cstring_print(scratch.arena, "-I..%c", path_separator),
-        0,
-    };
+    Build_Arguments objects = {0};
+    if (has_generated_object) build_push_argument(&objects, generated_object_name);
+    build_push_argument(&objects, main_object_path);
 
     bool use_asan = link_crt && build_mode == Build_Mode_DEBUG;
 
@@ -11102,7 +13228,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 String first_compiler_path = string_range(compiler_paths, 0, first_path_length);
                 runtime_folder = string_cut_last(first_compiler_path, '\\').head;
             } break;
-            case Build_Compiler_COUNT: default: unreachable;
+            case Build_Compiler_GCC: case Build_Compiler_TCC: case Build_Compiler_COUNT: default: unreachable;
         }
 
         const char *runtime_name = "clang_rt.asan_dynamic-x86_64.dll";
@@ -11115,167 +13241,18 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         if (!copy_ok) log_error("can't copy the address sanitiser runtime from '%s' to '%s'", runtime_source, runtime_destination);
     }
 
-    OS_Process_Flags process_flags =
-        OS_Process_Flag_PRINT_COMMAND_BEFORE_RUNNING |
-        OS_Process_Flag_PRINT_EXIT_CODE |
-        OS_Process_Flag_PRINT_EXECUTION_TIME;
-
     bool compile_ok = parse_ok;
     u32 exit_code = 1;
-    u64 object_count = objects.count;
-    for (u64 i = 0; compile_ok && i < object_count; i += 1) {
-        Build_Object *object = &objects.items[i];
-
-        bool should_compile = object->code_path != 0;
-
-        if (should_compile) {
-            bool no_custom_object_path = object->object_path == 0;
-            if (no_custom_object_path) {
-                String code_path = string_from_cstring(object->code_path);
-                String basename_with_path = string_cut_last(code_path, '.').head;
-                String basename_no_path = string_cut_last(basename_with_path, path_separator).tail;
-
-                object->object_path = cstring_print(scratch.arena, "%S.%s", basename_no_path, object_extension);
-            }
-
-            Build_Arguments compile = {0};
-
-            static const char *build_compiler_initial_command[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-                [Build_Compiler_MSVC] = {
-                    "cl",
-                    "-c",
-                    "-nologo",
-                    "-FC",
-                    "-diagnostics:column",
-                    "-std:c11",
-                    "-Oi",
-                    0,
-                },
-                [Build_Compiler_CLANG] = {
-                    "clang",
-                    "-c",
-                    "-std=c11",
-                    "-fdiagnostics-absolute-paths",
-                    "-ferror-limit=1",
-                    "-pedantic",
-                    "-fno-strict-aliasing",
-                    0,
-                },
-            };
-            build_push_arguments(&compile, build_compiler_initial_command[compiler]);
-
-            build_push_arguments(&compile, lexing->compiler_extra_flags.items);
-
-            // TODO(felix): should be handled by reading META() annotations
-            if (target_os == BASE_OS_WASM) {
-                assert(compiler == Build_Compiler_CLANG);
-
-                const char *clang_wasm_flags[BUILD_FLAGS_MAX] = {
-                    "--target=wasm32",
-                    "-msimd128",
-                    "-mbulk-memory",
-                    0,
-                };
-
-                build_push_arguments(&compile, clang_wasm_flags);
-                if (!is_single_threaded) build_push_argument(&compile, "-matomics");
-            }
-
-            build_push_arguments(&compile, include_paths);
-            build_push_argument(&compile, link_crt ? "-DLINK_CRT=1" : "-DLINK_CRT=0");
-            build_push_argument(&compile, cstring_print(scratch.arena, "-DBASE_APP_NAME=\"%s\"", program_name));
-            if (target_os == BASE_OS_WINDOWS) {
-                build_push_argument(&compile, subsystem_is_windows ? "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_WINDOWS" : "-DWINDOWS_SUBSYSTEM=WINDOWS_SUBSYSTEM_CONSOLE");
-            }
-
-            if (!object->no_extra_errors) {
-                static const char *build_compiler_extra_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-                    [Build_Compiler_MSVC] = { "-W4", "-WX", 0 },
-                    [Build_Compiler_CLANG] = {
-                        // https://clang.llvm.org/docs/DiagnosticsReference.html
-                        "-Wall",
-                        "-Werror",
-                        "-Wextra",
-                        "-Wshadow",
-                        "-Wconversion",
-                        "-Wfloat-equal",
-                        "-Wswitch-default",
-                        "-Wundef",
-                        "-Wshift-overflow",
-                        0,
-                    },
-                };
-
-                build_push_arguments(&compile, build_compiler_extra_errors[compiler]);
-            }
-            static const char *build_compiler_disabled_errors[Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-                [Build_Compiler_MSVC] = {
-                    "-wd4127", // conditional expression is constant
-                    "-wd4210", // function declared inside a function
-                },
-                [Build_Compiler_CLANG] = {
-                    "-Wno-dollar-in-identifier-extension", // for raddbg_type_view
-                    "-Wno-unused-function",
-                    "-Wno-assume",
-                    "-Wno-deprecated-declarations",
-                    "-Wno-overlength-strings",
-                },
-            };
-            build_push_arguments(&compile, build_compiler_disabled_errors[compiler]);
-
-            static const char *build_compiler_mode_flags[Build_Mode_COUNT][Build_Compiler_COUNT][BUILD_FLAGS_MAX] = {
-                [Build_Mode_DEBUG] = {
-                    [Build_Compiler_MSVC] = { "-MTd", "-Z7", 0 },
-                    // NOTE(felix): With clang for wasm, ubsan traps with no stack trace, which at the stage in WASM platform development I'm at while writing this, gets in the way of the stack traces for my `panic()`s in C code.
-                    // TODO(felix): Make this configurable - the sanitisers are helpful too.
-                    [Build_Compiler_CLANG] = {
-                        "-g3",
-                        "-fsanitize=undefined",
-                        "-fsanitize-trap",
-                        "-O0",
-                        0,
-                    },
-                },
-                [Build_Mode_RELEASE] = {
-                    [Build_Compiler_MSVC]  = { "-MT", "-O2", 0 },
-                    [Build_Compiler_CLANG] = { "-O3", 0 },
-                },
-            };
-            build_push_arguments(&compile, build_compiler_mode_flags[build_mode][compiler]);
-            build_push_argument(&compile, build_mode == Build_Mode_DEBUG ? "-DBUILD_DEBUG=1" : "-DBUILD_DEBUG=0");
-            build_push_argument(&compile, "-DBUILD_HAS_METAPROGRAM=1");
-            if (use_asan) build_push_argument(&compile, "-fsanitize=address");
-            if (compiler == Build_Compiler_CLANG) build_push_argument(&compile, "-include");
-            build_push_argument(&compile, compiler == Build_Compiler_CLANG ? "build/meta.generated.c" : "-FIbuild/meta.generated.c");
-
-            build_push_arguments(&compile, object->extra_flags);
-
-            bool delete_pdb_first_because_msvc_incremental_is_broken = (target_os == BASE_OS_WINDOWS && compiler == Build_Compiler_MSVC);
-            if (delete_pdb_first_because_msvc_incremental_is_broken) {
-                String object_path = string_from_cstring(object->object_path);
-                String object_basename = string_cut_last(object_path, '.').head;
-                object_basename = string_cut_last(object_basename, path_separator).tail;
-
-                const char *pdb_file = cstring_print(scratch.arena, "%S.pdb", object_basename);
-                if (fs_exists(pdb_file)) {
-                    ok = fs_remove_file(pdb_file);
-                    if (!ok) log_internal("warning: can't delete the old PDB '%s'", pdb_file);
-                }
-            }
-
-            build_push_argument(&compile, object->code_path);
-
-            static const char *build_compiler_out[Build_Compiler_COUNT] = {
-                [Build_Compiler_MSVC] = "-Fo:",
-                [Build_Compiler_CLANG] = "-o",
-            };
-            const char *output = cstring_print(scratch.arena, "%s%s", build_compiler_out[compiler], object->object_path);
-            build_push_argument(&compile, output);
-
-            exit_code = os_process_run(scratch.arena, compile.items, build_folder, process_flags).exit_code;
-            compile_ok = exit_code == 0;
+    if (compile_process.is_started) {
+        f64 time_at_wait_start = time_relative_timestamp();
+        OS_Process_Result compile_result = os_process_finish(scratch.arena, &compile_process, !parse_ok);
+        if (parse_ok) {
+            print("Waited %.2lf seconds for the compiler.\n", time_seconds_between_relative_timestamps(time_at_wait_start, time_relative_timestamp()));
+            os_write_console(compile_result.output.data, compile_result.output.count);
+            exit_code = compile_result.exit_code;
         }
-    }
+        compile_ok = parse_ok && exit_code == 0;
+    } else compile_ok = false;
 
     if (hlsl.stage_count > 0) {
         f64 time_at_wait_start = time_relative_timestamp();
@@ -11303,6 +13280,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             case BASE_OS_IOS_DEVICE: object_format = object_Format_MACHO_IOS; break;
             case BASE_OS_IOS_SIMULATOR: object_format = object_Format_MACHO_IOS_SIMULATOR; break;
             case BASE_OS_MACOS: object_format = object_Format_MACHO_MACOS; break;
+            case BASE_OS_LINUX: object_format = object_Format_ELF_X86_64; break;
             case BASE_OS_WASM: object_format = object_Format_WASM; break;
             default: {
                 log_error("`META(embed)` and `META(fragment_shader)` are not supported for this target");
@@ -11425,7 +13403,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
         windows_icon_ok = times_known && icon_object_info.modification_time > newest_input_time;
         if (windows_icon_ok) print("Reused '%s'.\n", icon_object_path);
 
-        build_objects_push(&objects, (Build_Object){ .object_path = icon_object_name });
+        build_push_argument(&objects, icon_object_name);
     }
 
     bool windows_icon_is_out_of_date = compile_ok && target_os == BASE_OS_WINDOWS && !windows_icon_ok;
@@ -11523,6 +13501,19 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 "clang",
                 0,
             },
+            [Build_Linker_CLANG][BASE_OS_LINUX] = {
+                "clang",
+                0,
+            },
+            [Build_Linker_GCC][BASE_OS_LINUX] = {
+                "gcc",
+                "-Wl,--gc-sections",
+                0,
+            },
+            [Build_Linker_TCC][BASE_OS_LINUX] = {
+                "tcc",
+                0,
+            },
             [Build_Linker_CLANG][BASE_OS_WASM] = {
                 "clang",
                 "--target=wasm32",
@@ -11539,7 +13530,13 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             },
         };
 
-        Build_Linker linker = compiler == Build_Compiler_CLANG ? Build_Linker_CLANG : Build_Linker_MSVC;
+        static const Build_Linker build_linker_of_compiler[Build_Compiler_COUNT] = {
+            [Build_Compiler_MSVC] = Build_Linker_MSVC,
+            [Build_Compiler_CLANG] = Build_Linker_CLANG,
+            [Build_Compiler_GCC] = Build_Linker_GCC,
+            [Build_Compiler_TCC] = Build_Linker_TCC,
+        };
+        Build_Linker linker = build_linker_of_compiler[compiler];
         Build_Arguments link = {0};
 
         build_push_arguments(&link, build_linker_initial_command[linker][target_os]);
@@ -11566,18 +13563,18 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
             }
         }
 
-        if (linker == Build_Linker_CLANG && use_asan) build_push_argument(&link, "-fsanitize=address");
+        if (linker != Build_Linker_MSVC && use_asan) build_push_argument(&link, "-fsanitize=address");
         if (target_os == BASE_OS_WASM && build_mode == Build_Mode_RELEASE) build_push_argument(&link, "-Wl,--strip-all");
         if (target_os == BASE_OS_WASM && !is_single_threaded) build_push_argument(&link, "-Wl,--shared-memory");
 
         u64 linked_object_count = objects.count;
-        for (u64 i = 0; i < linked_object_count; i += 1) build_push_argument(&link, objects.items[i].object_path);
+        for (u64 i = 0; i < linked_object_count; i += 1) build_push_argument(&link, objects.items[i]);
 
         const char *link_prefix = "";
         const char *link_suffix = "";
         switch (linker) {
             case Build_Linker_MSVC: link_suffix = ".lib"; break;
-            case Build_Linker_CLANG: link_prefix = "-l"; break;
+            case Build_Linker_CLANG: case Build_Linker_GCC: case Build_Linker_TCC: link_prefix = "-l"; break;
             case Build_Linker_COUNT: default: unreachable;
         }
         for (u64 i = 0; i < link_libraries.count; i += 1) {
@@ -11606,6 +13603,7 @@ static u32 build_default_everything(Arena *scratch_arena, const char *program_na
                 [BASE_OS_MACOS]         = "bin",
                 [BASE_OS_IOS_DEVICE]    = "bin",
                 [BASE_OS_IOS_SIMULATOR] = "bin",
+                [BASE_OS_LINUX]         = "bin",
                 [BASE_OS_WASM]          = "wasm",
             };
 
@@ -11792,6 +13790,94 @@ static void base_platform_begin_frame(Platform *platform) {
     platform->mouse_position_is_read = false;
 }
 
+static u64 base_platform_camera_format_score(u32 width, u32 height, u32 frames_per_second) {
+    enum { SMOOTH_FRAMES_PER_SECOND = 24, FRAMES_PER_SECOND_MAX = 255, AREA_SHIFT = 8, IS_SMOOTH_SHIFT = 63 };
+    u64 is_smooth = frames_per_second >= SMOOTH_FRAMES_PER_SECOND;
+    u64 area = (u64)width * height;
+    u64 score = (is_smooth << IS_SMOOTH_SHIFT) | (area << AREA_SHIFT) | MIN(frames_per_second, FRAMES_PER_SECOND_MAX);
+    return area <= BASE_CAMERA_PIXEL_COUNT_MAX ? score : 0;
+}
+
+static u64 base_platform_camera_image_byte_count(Platform *platform, const Base_Camera *camera, Camera_Status camera_thread_status) {
+    bool is_running = camera->thread_is_running && camera_thread_status == Camera_Status_RUNNING && base_platform_camera_should_be_on(platform);
+    return is_running ? (u64)camera->width * camera->height * 4 : 0;
+}
+
+static void base_platform_camera_image_publish(Base_Camera *camera) {
+    camera->image_index += 1;
+    camera->slot_index[camera->back_slot] = camera->image_index;
+    u32 previous_ready_slot = atomic_exchange_u32(&camera->ready_slot, camera->back_slot | BASE_CAMERA_SLOT_IS_NEW);
+    camera->back_slot = previous_ready_slot & BASE_CAMERA_SLOT_MASK;
+    if (camera->image_index == 1) atomic_store_u32(&camera->status, (u32)Camera_Status_RUNNING);
+    base_platform_request_frame(camera->platform);
+}
+
+static void base_platform_camera_rgba8_from_yuv_row(u8 *rgba, const u8 *luma, const u8 *chroma, u32 width, bool is_bt601, bool is_full_range) {
+    enum {
+        YUV_FRACTION_BITS = 7,
+        SCALE_FRACTION_BITS = 13,
+        MULTIPLY_HIGH_BITS = 16,
+        RGB_FRACTION_BITS = YUV_FRACTION_BITS + SCALE_FRACTION_BITS - MULTIPLY_HIGH_BITS,
+    };
+    assert(width >= BASE_CAMERA_YUV_WIDTH_MIN && width % 2 == 0);
+    simd_i16x8 luma_zero = simd_i16x8_splat((i16)((is_full_range ? 0 : 16) << YUV_FRACTION_BITS));
+    simd_i16x8 chroma_zero = simd_i16x8_splat(128 << YUV_FRACTION_BITS);
+    simd_i16x8 rgb_half = simd_i16x8_splat(1 << (RGB_FRACTION_BITS - 1));
+    f32 scale_one = (f32)(1 << SCALE_FRACTION_BITS);
+    f32 luma_scale = scale_one * (is_full_range ? 1.f : 255.f / 219.f);
+    simd_i16x8 rgb_from_y = simd_i16x8_splat((i16)luma_scale);
+    f32 red_weight = is_bt601 ? 0.299f : 0.2126f;
+    f32 red_from_v = 2.f * (1.f - red_weight);
+    f32 chroma_scale = scale_one * (is_full_range ? 1.f : 255.f / 224.f);
+    simd_i16x8 r_from_v = simd_i16x8_splat((i16)(chroma_scale * red_from_v));
+    f32 blue_weight = is_bt601 ? 0.114f : 0.0722f;
+    f32 green_weight = 1.f - red_weight - blue_weight;
+    f32 blue_from_u = 2.f * (1.f - blue_weight);
+    simd_i16x8 g_from_u = simd_i16x8_splat((i16)(-chroma_scale * blue_from_u * blue_weight / green_weight));
+    simd_i16x8 g_from_v = simd_i16x8_splat((i16)(-chroma_scale * red_from_v * red_weight / green_weight));
+    simd_i16x8 b_from_u = simd_i16x8_splat((i16)(chroma_scale * blue_from_u));
+    simd_u8x16 alpha = simd_u8x16_splat(255);
+    for (u32 x = 0; x < width; x += BASE_CAMERA_YUV_WIDTH_MIN) {
+        u32 first = MIN(x, width - BASE_CAMERA_YUV_WIDTH_MIN);
+
+        simd_u16x8 uv_bytes = simd_u16x8_from_u8x16_bits(simd_u8x16_load(chroma + first));
+        simd_u16x8 u_bits = simd_u16x8_shift_right(simd_u16x8_shift_left(uv_bytes, 8), 8 - YUV_FRACTION_BITS);
+        simd_i16x8 u = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(u_bits), chroma_zero);
+        simd_u16x8 v_bits = simd_u16x8_shift_left(simd_u16x8_shift_right(uv_bytes, 8), YUV_FRACTION_BITS);
+        simd_i16x8 v = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(v_bits), chroma_zero);
+        simd_i16x8 chroma_rgb[3] = {
+            simd_i16x8_multiply_high(v, r_from_v),
+            simd_i16x8_add(simd_i16x8_multiply_high(u, g_from_u), simd_i16x8_multiply_high(v, g_from_v)),
+            simd_i16x8_multiply_high(u, b_from_u),
+        };
+
+        simd_u8x16 y_bytes = simd_u8x16_load(luma + first);
+        simd_u16x8 y_bits_low = simd_u16x8_shift_left(simd_u16x8_from_u8x16_low(y_bytes), YUV_FRACTION_BITS);
+        simd_i16x8 y_low = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(y_bits_low), luma_zero);
+        simd_i16x8 luma_low = simd_i16x8_add(simd_i16x8_multiply_high(y_low, rgb_from_y), rgb_half);
+        simd_u16x8 y_bits_high = simd_u16x8_shift_left(simd_u16x8_from_u8x16_high(y_bytes), YUV_FRACTION_BITS);
+        simd_i16x8 y_high = simd_i16x8_sub(simd_i16x8_from_u16x8_bits(y_bits_high), luma_zero);
+        simd_i16x8 luma_high = simd_i16x8_add(simd_i16x8_multiply_high(y_high, rgb_from_y), rgb_half);
+
+        simd_u8x16 rgb[3] = {0};
+        for (u32 c = 0; c < 3; c += 1) {
+            simd_i16x8 low = simd_i16x8_add(luma_low, simd_i16x8_interleave_low(chroma_rgb[c], chroma_rgb[c]));
+            simd_i16x8 high = simd_i16x8_add(luma_high, simd_i16x8_interleave_high(chroma_rgb[c], chroma_rgb[c]));
+            rgb[c] = simd_u8x16_from_i16x8_pair_saturating(simd_i16x8_shift_right(low, RGB_FRACTION_BITS), simd_i16x8_shift_right(high, RGB_FRACTION_BITS));
+        }
+
+        u8 *pixels = rgba + first * 4;
+        simd_u8x16 rb_low = simd_u8x16_interleave_low(rgb[0], rgb[2]);
+        simd_u8x16 ga_low = simd_u8x16_interleave_low(rgb[1], alpha);
+        simd_u8x16_store(pixels + 0, simd_u8x16_interleave_low(rb_low, ga_low));
+        simd_u8x16_store(pixels + 16, simd_u8x16_interleave_high(rb_low, ga_low));
+        simd_u8x16 rb_high = simd_u8x16_interleave_high(rgb[0], rgb[2]);
+        simd_u8x16 ga_high = simd_u8x16_interleave_high(rgb[1], alpha);
+        simd_u8x16_store(pixels + 32, simd_u8x16_interleave_low(rb_high, ga_high));
+        simd_u8x16_store(pixels + 48, simd_u8x16_interleave_high(rb_high, ga_high));
+    }
+}
+
 static bool base_platform_camera_should_be_on(Platform *platform) {
     bool app_allows_camera = !platform->frame.window_is_hidden || platform->camera_stays_on_when_window_hidden;
     return platform->camera_is_wanted && app_allows_camera;
@@ -11811,6 +13897,70 @@ static void base_platform_camera_still_copy(Platform *platform, Camera_Image ima
         platform->frame.camera_still.index = index;
     } else platform->frame.camera_still.pixels = 0;
     platform->camera_still_is_requested = false;
+}
+
+static void base_platform_camera_update(Platform *platform, Base_Camera *camera, Camera_Status camera_thread_status, Thread_Entry *camera_thread) {
+    bool should_be_on = base_platform_camera_should_be_on(platform);
+    platform->camera_is_turned_on = should_be_on;
+    bool thread_has_ended = camera->thread_is_running && atomic_load_u32(&camera->thread_has_ended);
+    bool should_stop = !should_be_on || atomic_load_u32(&camera->should_stop);
+    bool joins = thread_has_ended && should_stop;
+    if (joins) {
+        thread_join(&camera->thread);
+        arena_free(&camera->slot_arena);
+        memset(camera->slot_pixels, 0, sizeof camera->slot_pixels);
+        camera->thread_is_running = false;
+    }
+
+    if (!should_be_on && camera->thread_is_running) atomic_store_u32(&camera->should_stop, 1);
+
+    bool starts = should_be_on && !camera->thread_is_running;
+    if (starts) {
+        camera->thread_has_ended = 0;
+        camera->should_stop = 0;
+        camera->status = (u32)Camera_Status_STARTING;
+        camera_thread_status = Camera_Status_STARTING;
+        camera->ready_slot = 2;
+        camera->back_slot = 1;
+        camera->front_slot = 0;
+        camera->image_index = 0;
+        memset(camera->slot_index, 0, sizeof camera->slot_index);
+        camera->platform = platform;
+        camera->thread_is_running = thread_start(&camera->thread, camera_thread, camera);
+        if (!camera->thread_is_running) camera_thread_status = Camera_Status_NOT_AVAILABLE;
+    }
+
+    bool is_stopping = camera->thread_is_running && atomic_load_u32(&camera->should_stop);
+    Camera_Status status = should_be_on ? camera_thread_status : Camera_Status_OFF;
+    if (should_be_on && is_stopping) status = Camera_Status_STARTING;
+    bool image_is_new = status == Camera_Status_RUNNING && !!(atomic_load_u32(&camera->ready_slot) & BASE_CAMERA_SLOT_IS_NEW);
+    if (image_is_new) {
+        u32 previous_ready_slot = atomic_exchange_u32(&camera->ready_slot, camera->front_slot);
+        camera->front_slot = previous_ready_slot & BASE_CAMERA_SLOT_MASK;
+    }
+
+    Camera_Image image = {0};
+    bool has_image = status == Camera_Status_RUNNING;
+    if (has_image) {
+        assert(camera->slot_index[camera->front_slot] != 0);
+        image = (Camera_Image){
+            .pixels = camera->slot_pixels[camera->front_slot],
+            .width = camera->width,
+            .height = camera->height,
+            .stride = camera->width * 4,
+            .index = camera->slot_index[camera->front_slot],
+            .is_front_facing = camera->is_front_facing,
+        };
+    }
+
+    bool takes_still = platform->camera_still_is_requested && image_is_new;
+    if (takes_still) base_platform_camera_still_copy(platform, image);
+
+    App_Frame_Info *frame = &platform->frame;
+    frame->camera_status = status;
+    frame->camera_image_to_show = image;
+    frame->camera_image_as_cpu_readable_pixels = image;
+    platform->camera_image_as_cpu_readable_pixels_is_requested = false;
 }
 
 static bool base_platform_memory_get(Platform *platform, Arena *persistent_arena, Arena *frame_arena, u64 camera_image_byte_count) {
@@ -11872,7 +14022,7 @@ static void base_platform__update_lanes(Platform *platform) {
 
 static void base_platform_start_lanes(Platform *platform) {
     u32 processor_count = 1;
-    if (BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_WASM) processor_count = thread_processor_count();
+    if (BASE_OS == BASE_OS_WINDOWS || BASE_OS == BASE_OS_LINUX || BASE_OS == BASE_OS_WASM) processor_count = thread_processor_count();
 
     bool uses_worker_threads = processor_count > 1;
     u32 lane_count = 1;
@@ -11890,7 +14040,9 @@ static Thread_Result lanes__worker_loop(void *thread) {
     Lanes *lanes = &worker->platform->lanes;
     (void)thread_lane_set((Thread_Lane){ .group = &lanes->group, .index = worker->index });
     u64 handled_wake_count = 0;
-    for (;;) {
+    bool is_running = true;
+    META(may_never_end)
+    while (is_running) {
         if (thread_lane_index() == 0) {
             thread_address_wait_while_equal(&lanes->wake_count, (u32)handled_wake_count);
             handled_wake_count = atomic_load_u32(&lanes->wake_count);
@@ -11905,6 +14057,8 @@ static Thread_Result lanes__worker_loop(void *thread) {
             thread_address_wake_all(&lanes->finished_wake_count);
         }
     }
+
+    return thread_entry_finish(thread);
 }
 
 static void lanes_start(Platform *platform, u32 lane_count, bool uses_worker_threads) {
@@ -11946,11 +14100,21 @@ static void lanes_wake(Platform *platform) {
     }
 }
 
-#define BASE_GPU_IMPLEMENTATION
-#include "base/base_gpu.h"
+#define SVG_IMPLEMENTATION
+#define SVG_ASSERT assert
+#define SVG_SINF sinf
+#define SVG_COSF cosf
+#define SVG_SQRTF sqrtf
+#define SVG_ATAN2F atan2f
+#include "base/svg.h"
 
-#define BASE_UI_IMPLEMENTATION
-#include "base/base_ui.h"
+#if !PLATFORM_NONE
+    #define BASE_GPU_IMPLEMENTATION
+    #include "base/base_gpu.h"
+
+    #define BASE_UI_IMPLEMENTATION
+    #include "base/base_ui.h"
+#endif
 
 
 #endif // defined(BASE_IMPLEMENTATION)

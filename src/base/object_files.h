@@ -26,6 +26,7 @@
 typedef unsigned char object_Format;
 enum {
     object_Format_COFF = 0,
+    object_Format_ELF_X86_64,
     object_Format_MACHO_IOS,
     object_Format_MACHO_IOS_SIMULATOR,
     object_Format_MACHO_MACOS,
@@ -309,6 +310,56 @@ typedef struct {
 } object_COFF_Symbol;
 #define OBJECT_COFF_SYMBOL_SIZE 18 // for this one, memcpy by this, not sizeof!
 OBJECT_STATIC_ASSERT(sizeof(object_COFF_Symbol) == OBJECT_COFF_SYMBOL_SIZE + 2, "code assumes 2 added trailing padding bytes");
+
+// ELF:
+//      https://gabi.xinuos.com
+
+typedef struct {
+    unsigned char magic[4];
+    unsigned char class_64_bit;
+    unsigned char little_endian;
+    unsigned char ident_version;
+    unsigned char os_abi;
+    unsigned char ident_padding[8];
+    unsigned short type;
+    unsigned short machine;
+    unsigned version;
+    unsigned long long entry_address;
+    unsigned long long program_headers_offset;
+    unsigned long long section_headers_offset;
+    unsigned flags;
+    unsigned short file_header_size;
+    unsigned short program_header_size;
+    unsigned short number_of_program_headers;
+    unsigned short section_header_size;
+    unsigned short number_of_sections;
+    unsigned short section_names_section_index;
+} object_ELF_File_Header;
+OBJECT_STATIC_ASSERT(sizeof(object_ELF_File_Header) == 64, "code assumes no added padding");
+
+typedef struct {
+    unsigned name_offset;
+    unsigned type;
+    unsigned long long flags;
+    unsigned long long address;
+    unsigned long long file_offset;
+    unsigned long long size;
+    unsigned linked_section_index;
+    unsigned info;
+    unsigned long long alignment;
+    unsigned long long entry_size;
+} object_ELF_Section_Header;
+OBJECT_STATIC_ASSERT(sizeof(object_ELF_Section_Header) == 64, "code assumes no added padding");
+
+typedef struct {
+    unsigned name_offset;
+    unsigned char type_and_binding;
+    unsigned char visibility;
+    unsigned short section_index;
+    unsigned long long offset_in_section;
+    unsigned long long size;
+} object_ELF_Symbol;
+OBJECT_STATIC_ASSERT(sizeof(object_ELF_Symbol) == 24, "code assumes no added padding");
 
 // MachO:
 //      https://en.wikipedia.org/wiki/Mach-O
@@ -872,6 +923,125 @@ OBJECT_FUNCTION object_Layout object_file_write(const object_File *file, void *b
                 .flags = object_COFF_File_Header_LARGE_ADDRESS_AWARE | object_COFF_File_Header_DEBUG_STRIPPED,
             };
             layout = object__coff_write(file_header, section_header, symbol, file->symbols, file->symbol_count, bytes, buffer_size);
+        } break;
+        case object_Format_ELF_X86_64: {
+            enum { SECTION_NONE, SECTION_DATA, SECTION_SYMBOLS, SECTION_SYMBOL_NAMES, SECTION_SECTION_NAMES, SECTION_STACK_NOTE, SECTION_COUNT };
+            enum { NAME_DATA = 1, NAME_RODATA = 7, NAME_SYMTAB = 15, NAME_STRTAB = 23, NAME_SHSTRTAB = 31, NAME_STACK_NOTE = 41 };
+            enum { ALIGNMENT = 8, FIRST_GLOBAL_SYMBOL_INDEX = 1 };
+
+            layout.data_offset = sizeof(object_ELF_File_Header);
+            OBJECT_STATIC_ASSERT(sizeof(object_ELF_File_Header) % ALIGNMENT == 0, "data must be aligned");
+            unsigned long long data_end = layout.data_offset + data_size;
+            unsigned long long data_padding = (ALIGNMENT - data_end % ALIGNMENT) % ALIGNMENT;
+            unsigned long long symbols_offset = data_end + data_padding;
+            unsigned long long symbols_size = (FIRST_GLOBAL_SYMBOL_INDEX + (unsigned long long)symbol_count) * sizeof(object_ELF_Symbol);
+            unsigned long long symbol_names_offset = symbols_offset + symbols_size;
+            unsigned long long symbol_names_size = 1 + names_length + symbol_count;
+            unsigned long long section_names_offset = symbol_names_offset + symbol_names_size;
+            static const char section_names[] = "\0.data\0.rodata\0.symtab\0.strtab\0.shstrtab\0.note.GNU-stack";
+            unsigned long long section_names_end = section_names_offset + sizeof section_names;
+            unsigned long long section_names_padding = (ALIGNMENT - section_names_end % ALIGNMENT) % ALIGNMENT;
+            unsigned long long section_headers_offset = section_names_end + section_names_padding;
+            layout.size = section_headers_offset + SECTION_COUNT * sizeof(object_ELF_Section_Header);
+            OBJECT_ASSERT(symbol_names_size <= 0xffffffff && "ELF name offsets are 32-bit");
+
+            _Bool buffer_is_big_enough = bytes != 0 && buffer_size >= layout.size;
+            if (buffer_is_big_enough) {
+                enum { CLASS_64_BIT = 2, LITTLE_ENDIAN_DATA = 1, VERSION_CURRENT = 1, TYPE_RELOCATABLE = 1, MACHINE_X86_64 = 62 };
+                object_ELF_File_Header file_header = {
+                    .magic = { 0x7f, 'E', 'L', 'F' },
+                    .class_64_bit = CLASS_64_BIT,
+                    .little_endian = LITTLE_ENDIAN_DATA,
+                    .ident_version = VERSION_CURRENT,
+                    .type = TYPE_RELOCATABLE,
+                    .machine = MACHINE_X86_64,
+                    .version = VERSION_CURRENT,
+                    .section_headers_offset = section_headers_offset,
+                    .file_header_size = sizeof(object_ELF_File_Header),
+                    .section_header_size = sizeof(object_ELF_Section_Header),
+                    .number_of_sections = SECTION_COUNT,
+                    .section_names_section_index = SECTION_SECTION_NAMES,
+                };
+                object__write(bytes, &written, &file_header, sizeof file_header);
+                OBJECT_ASSERT(written == layout.data_offset);
+
+                written += data_size;
+                object__write(bytes, &written, "\0\0\0\0\0\0\0", data_padding);
+                OBJECT_ASSERT(written == symbols_offset);
+
+                object_ELF_Symbol symbol_none = {0};
+                object__write(bytes, &written, &symbol_none, sizeof symbol_none);
+                unsigned name_offset = 1;
+                for (unsigned i = 0; i < symbol_count; i += 1) {
+                    enum { SYMBOL_TYPE_OBJECT = 1, SYMBOL_BINDING_GLOBAL = 1 };
+                    object_ELF_Symbol symbol = {
+                        .name_offset = name_offset,
+                        .type_and_binding = SYMBOL_BINDING_GLOBAL << 4 | SYMBOL_TYPE_OBJECT,
+                        .section_index = SECTION_DATA,
+                        .offset_in_section = file->symbols[i].offset,
+                        .size = file->symbols[i].size,
+                    };
+                    object__write(bytes, &written, &symbol, sizeof symbol);
+                    name_offset += file->symbols[i].name_length + 1;
+                }
+                OBJECT_ASSERT(written == symbol_names_offset);
+
+                bytes[written++] = 0;
+                for (unsigned i = 0; i < symbol_count; i += 1) {
+                    object__write(bytes, &written, file->symbols[i].name, file->symbols[i].name_length);
+                    bytes[written++] = 0;
+                }
+                OBJECT_ASSERT(written == section_names_offset);
+
+                object__write(bytes, &written, section_names, sizeof section_names);
+                object__write(bytes, &written, "\0\0\0\0\0\0\0", section_names_padding);
+                OBJECT_ASSERT(written == section_headers_offset);
+
+                enum { SECTION_TYPE_PROGRAM_DATA = 1, SECTION_TYPE_SYMBOL_TABLE = 2, SECTION_TYPE_STRING_TABLE = 3 };
+                enum { SECTION_FLAG_WRITE = 1 << 0, SECTION_FLAG_IN_MEMORY = 1 << 1 };
+                object_ELF_Section_Header sections[SECTION_COUNT] = {
+                    [SECTION_DATA] = {
+                        .name_offset = file->data_is_writable ? NAME_DATA : NAME_RODATA,
+                        .type = SECTION_TYPE_PROGRAM_DATA,
+                        .flags = SECTION_FLAG_IN_MEMORY | (file->data_is_writable ? SECTION_FLAG_WRITE : 0),
+                        .file_offset = layout.data_offset,
+                        .size = data_size,
+                        .alignment = ALIGNMENT,
+                    },
+                    [SECTION_SYMBOLS] = {
+                        .name_offset = NAME_SYMTAB,
+                        .type = SECTION_TYPE_SYMBOL_TABLE,
+                        .file_offset = symbols_offset,
+                        .size = symbols_size,
+                        .linked_section_index = SECTION_SYMBOL_NAMES,
+                        .info = FIRST_GLOBAL_SYMBOL_INDEX,
+                        .alignment = ALIGNMENT,
+                        .entry_size = sizeof(object_ELF_Symbol),
+                    },
+                    [SECTION_SYMBOL_NAMES] = {
+                        .name_offset = NAME_STRTAB,
+                        .type = SECTION_TYPE_STRING_TABLE,
+                        .file_offset = symbol_names_offset,
+                        .size = symbol_names_size,
+                        .alignment = 1,
+                    },
+                    [SECTION_SECTION_NAMES] = {
+                        .name_offset = NAME_SHSTRTAB,
+                        .type = SECTION_TYPE_STRING_TABLE,
+                        .file_offset = section_names_offset,
+                        .size = sizeof section_names,
+                        .alignment = 1,
+                    },
+                    [SECTION_STACK_NOTE] = {
+                        .name_offset = NAME_STACK_NOTE,
+                        .type = SECTION_TYPE_PROGRAM_DATA,
+                        .file_offset = section_headers_offset,
+                        .alignment = 1,
+                    },
+                };
+                object__write(bytes, &written, sections, sizeof sections);
+                OBJECT_ASSERT(written == layout.size);
+            }
         } break;
         case object_Format_MACHO_IOS:
         case object_Format_MACHO_IOS_SIMULATOR:

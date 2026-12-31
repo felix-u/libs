@@ -6,15 +6,22 @@
 
 
 #if defined(__wasm__) || defined(__wasm32__)
+    #define FS_OS_LINUX   0
     #define FS_OS_POSIX   0
     #define FS_OS_WASM    1
     #define FS_OS_WINDOWS 0
 #elif defined(_WIN32)
+    #define FS_OS_LINUX   0
     #define FS_OS_POSIX   0
     #define FS_OS_WASM    0
     #define FS_OS_WINDOWS 1
 #else
     // NOTE(felix): it may be good to distinguish between non-Windows OSes
+    #if defined(__linux__)
+        #define FS_OS_LINUX 1
+    #else
+        #define FS_OS_LINUX 0
+    #endif
     #define FS_OS_POSIX   1
     #define FS_OS_WASM    0
     #define FS_OS_WINDOWS 0
@@ -52,6 +59,7 @@ typedef enum {
 #endif
 
 enum {
+    FS__NAME_MAX_BYTES = 255,
     FS__NAME_MAX_UTF16_UNITS = 255,
     FS__UTF8_UNITS_PER_UTF16_UNIT_MAX = 3,
     FS__DIRECTORY_ENTRY_FIXED_SIZE = 64,
@@ -70,6 +78,17 @@ typedef struct {
 
         char path[4096];
         char name[FS__NAME_MAX_UTF16_UNITS * FS__UTF8_UNITS_PER_UTF16_UNIT_MAX + 1];
+    #elif FS_OS_LINUX
+        int files[FS_FOLDER_ITERATOR_MAX_DEPTH];
+        long long next_entry_positions[FS_FOLDER_ITERATOR_MAX_DEPTH];
+        unsigned path_lengths[FS_FOLDER_ITERATOR_MAX_DEPTH];
+        unsigned open_folder_count;
+        unsigned entries_size;
+        unsigned entries_read_size;
+        unsigned long long entries[512];
+
+        char path[4096];
+        char name[FS__NAME_MAX_BYTES + 1];
     #endif
 } fs_Folder_Iterator;
 
@@ -165,6 +184,69 @@ FS_FUNCTION _Bool              fs_rename(const char *old_path, const char *new_p
     unsigned long RtlGetFullPathName_U(const unsigned short *FileName, unsigned long BufferLength, unsigned short *Buffer, unsigned short **FilePart);
 #endif
 
+#if FS_OS_LINUX
+    long syscall(long number, ...);
+
+    #if defined(__x86_64__)
+        enum {
+            FS__SYS_close      = 3,
+            FS__SYS_lseek      = 8,
+            FS__SYS_getdents64 = 217,
+            FS__SYS_openat     = 257,
+            FS__SYS_renameat   = 264,
+            FS__SYS_readlinkat = 267,
+            FS__SYS_statx      = 332,
+        };
+        enum { FS__O_RDONLY = 0, FS__O_DIRECTORY = 0x10000, FS__O_CLOEXEC = 0x80000 };
+    #else
+        #error "UNIMPLEMENTED: system call numbers on Linux outside x86-64"
+    #endif
+
+    enum { FS__AT_FDCWD = -100 };
+
+    typedef struct {
+        unsigned long long d_ino;
+        long long d_off;
+        unsigned short d_reclen;
+        unsigned char d_type;
+        char d_name[];
+    } fs__linux_dirent64;
+
+    typedef struct {
+        long long tv_sec;
+        unsigned tv_nsec;
+        int reserved;
+    } fs__statx_timestamp;
+
+    typedef struct {
+        unsigned stx_mask, stx_blksize;
+        unsigned long long stx_attributes;
+        unsigned stx_nlink, stx_uid, stx_gid;
+        unsigned short stx_mode, padding;
+        unsigned long long stx_ino, stx_size, stx_blocks, stx_attributes_mask;
+        fs__statx_timestamp stx_atime, stx_btime, stx_ctime, stx_mtime;
+        unsigned long long reserved[16];
+    } fs__statx;
+
+    static _Bool fs__linux_file_info(const char *path, _Bool follows_link, fs_File_Info *info, _Bool *is_link) {
+        enum { FS__AT_SYMLINK_NOFOLLOW = 0x100, FS__STATX_BASIC_STATS = 0x7ff };
+        fs__statx status = {0};
+        _Bool ok = syscall(FS__SYS_statx, FS__AT_FDCWD, path, follows_link ? 0 : FS__AT_SYMLINK_NOFOLLOW, FS__STATX_BASIC_STATS, &status) == 0;
+        if (ok) {
+            enum { FS__S_IFMT = 0170000, FS__S_IFDIR = 0040000, FS__S_IFLNK = 0120000, NANOSECONDS_PER_SECOND = 1000000000 };
+            info->size = status.stx_size;
+            info->modification_time = (unsigned long long)status.stx_mtime.tv_sec * NANOSECONDS_PER_SECOND + status.stx_mtime.tv_nsec;
+            info->is_folder = (status.stx_mode & FS__S_IFMT) == FS__S_IFDIR;
+            *is_link = (status.stx_mode & FS__S_IFMT) == FS__S_IFLNK;
+        }
+        return ok;
+    }
+
+    static int fs__linux_open_folder(const char *path) {
+        return (int)syscall(FS__SYS_openat, FS__AT_FDCWD, path, FS__O_RDONLY | FS__O_DIRECTORY | FS__O_CLOEXEC, 0);
+    }
+#endif
+
 #if FS_OS_WINDOWS
     #define FS_PATH_SEPARATOR '\\'
 #else
@@ -228,192 +310,192 @@ typedef enum {
             fs__Name_Storage object_name;
         } names;
     } fs__Path_Storage;
-#endif
 
-static _Bool fs__nt_path_from_path(fs__Path_Storage *path_storage, const char *path, UNICODE_STRING *result) {
-    unsigned path_size = 0;
-    while (path_size < FS__PATH_SIZE_MAX && path[path_size] != 0) path_size += 1;
+    static _Bool fs__nt_path_from_path(fs__Path_Storage *path_storage, const char *path, UNICODE_STRING *result) {
+        unsigned path_size = 0;
+        while (path_size < FS__PATH_SIZE_MAX && path[path_size] != 0) path_size += 1;
 
-    // NOTE(felix): WTF8 conversions: an unpaired UTF16 surrogate, which Windows allows in file names, becomes the corresponding 3-byte sequence and converts back.
-    _Bool converted = 1;
-    const unsigned char *bytes = (const unsigned char *)path;
-    unsigned read = 0;
-    unsigned wide_path_count = 0;
+        // NOTE(felix): WTF8 conversions: an unpaired UTF16 surrogate, which Windows allows in file names, becomes the corresponding 3-byte sequence and converts back.
+        _Bool converted = 1;
+        const unsigned char *bytes = (const unsigned char *)path;
+        unsigned read = 0;
+        unsigned wide_path_count = 0;
 
-    unsigned short *wide_path = path_storage->paths.wide_path;
-    for (unsigned character_number = 0; character_number < path_size && converted && read < path_size; character_number += 1) {
-        unsigned sequence_length = 1;
-        unsigned char leading = bytes[read];
-        unsigned codepoint = leading;
-        unsigned char second_min = 0x80;
-        unsigned char second_max = 0xbf;
+        unsigned short *wide_path = path_storage->paths.wide_path;
+        for (unsigned character_number = 0; character_number < path_size && converted && read < path_size; character_number += 1) {
+            unsigned sequence_length = 1;
+            unsigned char leading = bytes[read];
+            unsigned codepoint = leading;
+            unsigned char second_min = 0x80;
+            unsigned char second_max = 0xbf;
 
-        if (0xc2 <= leading && leading <= 0xdf) {
-            sequence_length = 2;
-            codepoint = leading & 0x1f;
-        } else if (0xe0 <= leading && leading <= 0xef) {
-            sequence_length = 3;
-            codepoint = leading & 0x0f;
-            if (leading == 0xe0) second_min = 0xa0;
-        } else if (0xf0 <= leading && leading <= 0xf4) {
-            sequence_length = 4;
-            codepoint = leading & 0x07;
-            if (leading == 0xf0) second_min = 0x90;
-            if (leading == 0xf4) second_max = 0x8f;
-        }
-
-        converted = leading < 0x80 || sequence_length > 1;
-        converted = converted && read + sequence_length <= path_size;
-
-        for (unsigned i = 1; converted && i < sequence_length; i += 1) {
-            unsigned char min = i == 1 ? second_min : 0x80;
-            unsigned char max = i == 1 ? second_max : 0xbf;
-            unsigned char continuation = bytes[read + i];
-
-            converted = min <= continuation && continuation <= max;
-            codepoint = (codepoint << 6) | (continuation & 0x3f);
-        }
-
-        unsigned unit_count = codepoint >= 0x10000 ? 2 : 1;
-        converted = converted && wide_path_count + unit_count <= FS__NT_PATH_CAPACITY - 1;
-        if (converted) {
-            if (unit_count == 2) {
-                unsigned offset = codepoint - 0x10000;
-                wide_path[wide_path_count] = (unsigned short)(0xd800 | (offset >> 10));
-                wide_path[wide_path_count + 1] = (unsigned short)(0xdc00 | (offset & 0x3ff));
-            } else wide_path[wide_path_count] = (unsigned short)codepoint;
-
-            wide_path_count += unit_count;
-            read += sequence_length;
-        }
-    }
-    wide_path[wide_path_count] = 0;
-
-    unsigned full_path_index = 6;
-    unsigned short *nt_path = path_storage->paths.nt_path;
-    unsigned short *full_path = nt_path + full_path_index;
-    unsigned full_path_capacity = (FS__NT_PATH_CAPACITY - full_path_index) * 2;
-    unsigned full_path_size = converted ? RtlGetFullPathName_U(wide_path, full_path_capacity, full_path, 0) : 0;
-    _Bool full_path_fits = full_path_size != 0 && full_path_size < full_path_capacity;
-
-    _Bool fits_unicode_string = 0;
-    unsigned short *start = 0;
-    unsigned long long nt_path_size = 0;
-    if (full_path_fits) {
-        _Bool has_device_mark = full_path[2] == '?' || full_path[2] == '.';
-        _Bool is_device_path = full_path[0] == '\\' && full_path[1] == '\\' && has_device_mark && full_path[3] == '\\';
-        _Bool is_unc_path = !is_device_path && full_path[0] == '\\' && full_path[1] == '\\';
-
-        if (is_device_path) {
-            start = full_path;
-            start[1] = '?';
-            start[2] = '?';
-        } else if (is_unc_path) {
-            start = nt_path;
-            const char unc_prefix[] = "\\??\\UNC";
-            for (int i = 0; i < 7; i += 1) start[i] = (unsigned short)unc_prefix[i];
-        } else {
-            start = nt_path + 2;
-            const char prefix[] = "\\??\\";
-            for (int i = 0; i < 4; i += 1) start[i] = (unsigned short)prefix[i];
-        }
-
-        nt_path_size = (unsigned long long)(full_path - start) * 2 + full_path_size;
-        fits_unicode_string = nt_path_size <= 0xfffe;
-    }
-
-    _Bool ok = 0;
-    if (fits_unicode_string) {
-        result->Buffer = start;
-        result->Length = (unsigned short)nt_path_size;
-        result->MaximumLength = (unsigned short)nt_path_size;
-        ok = 1;
-    }
-
-    return ok;
-}
-
-static OBJECT_ATTRIBUTES fs__object_attributes(UNICODE_STRING *name) {
-    enum { FS__OBJ_CASE_INSENSITIVE = 0x40 };
-    OBJECT_ATTRIBUTES attributes = {
-        .Length = sizeof attributes,
-        .ObjectName = name,
-        .Attributes = FS__OBJ_CASE_INSENSITIVE,
-    };
-    return attributes;
-}
-
-static void *fs__nt_create_file(fs__Path_Storage *path_storage, const char *path, fs__Nt_Access desired_access, fs__Nt_Share share_access, fs__Nt_Disposition create_disposition, fs__Nt_Create_Option create_options) {
-    void *handle = 0;
-    UNICODE_STRING name = {0};
-
-    if (fs__nt_path_from_path(path_storage, path, &name)) {
-        OBJECT_ATTRIBUTES attributes = fs__object_attributes(&name);
-        enum { FS__FILE_ATTRIBUTE_NORMAL = 0x80 };
-        IO_STATUS_BLOCK status_block = {0};
-        int status = NtCreateFile(&handle, (unsigned)desired_access, &attributes, &status_block, 0, FS__FILE_ATTRIBUTE_NORMAL, (unsigned)share_access, (unsigned)create_disposition, (unsigned)(create_options | fs__Nt_Create_Option_SYNCHRONOUS_IO_NONALERT), 0, 0);
-        if (status < 0) handle = 0;
-    }
-
-    return handle;
-}
-
-static void *fs__nt_open(fs__Path_Storage *path_storage, const char *path, fs_File_Flags flags) {
-    _Bool read = !!(flags & fs_File_Flag_READ);
-    _Bool write = !!(flags & fs_File_Flag_WRITE);
-    fs__Nt_Access desired_access = (read ? fs__Nt_Access_FILE_GENERIC_READ : 0) | (write ? fs__Nt_Access_FILE_GENERIC_WRITE : 0);
-    fs__Nt_Disposition create_disposition = read ? fs__Nt_Disposition_OPEN : fs__Nt_Disposition_OVERWRITE_IF;
-    fs__Nt_Create_Option create_options = write ? fs__Nt_Create_Option_NON_DIRECTORY_FILE : 0;
-    return fs__nt_create_file(path_storage, path, desired_access, fs__Nt_Share_READ | fs__Nt_Share_DELETE, create_disposition, create_options);
-}
-
-static _Bool fs__utf8_from_utf16(char *destination, unsigned long long destination_capacity, unsigned long long *destination_count, const unsigned short *source, unsigned source_count) {
-    _Bool ok = 1;
-    unsigned char *bytes = (unsigned char *)destination;
-    unsigned read = 0;
-    unsigned long long written = 0;
-
-    for (unsigned character_number = 0; character_number < source_count && ok && read < source_count; character_number += 1) {
-        unsigned unit_count = 1;
-        unsigned codepoint = source[read];
-        _Bool is_high_surrogate = 0xd800 <= codepoint && codepoint <= 0xdbff;
-        _Bool has_low_surrogate = read + 1 < source_count && 0xdc00 <= source[read + 1] && source[read + 1] <= 0xdfff;
-        if (is_high_surrogate && has_low_surrogate) {
-            codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (source[read + 1] - 0xdc00u);
-            unit_count = 2;
-        }
-
-        unsigned byte_count = codepoint < 0x80 ? 1 : codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
-        ok = written + byte_count <= destination_capacity;
-        if (ok) {
-            switch (byte_count) {
-                case 1: {
-                    bytes[written] = (unsigned char)codepoint;
-                } break;
-                case 2: {
-                    bytes[written + 0] = (unsigned char)(0xc0 | (codepoint >> 6));
-                    bytes[written + 1] = (unsigned char)(0x80 | (codepoint & 0x3f));
-                } break;
-                case 3: {
-                    bytes[written + 0] = (unsigned char)(0xe0 | (codepoint >> 12));
-                    bytes[written + 1] = (unsigned char)(0x80 | ((codepoint >> 6) & 0x3f));
-                    bytes[written + 2] = (unsigned char)(0x80 | (codepoint & 0x3f));
-                } break;
-                default: {
-                    bytes[written + 0] = (unsigned char)(0xf0 | (codepoint >> 18));
-                    bytes[written + 1] = (unsigned char)(0x80 | ((codepoint >> 12) & 0x3f));
-                    bytes[written + 2] = (unsigned char)(0x80 | ((codepoint >> 6) & 0x3f));
-                    bytes[written + 3] = (unsigned char)(0x80 | (codepoint & 0x3f));
-                } break;
+            if (0xc2 <= leading && leading <= 0xdf) {
+                sequence_length = 2;
+                codepoint = leading & 0x1f;
+            } else if (0xe0 <= leading && leading <= 0xef) {
+                sequence_length = 3;
+                codepoint = leading & 0x0f;
+                if (leading == 0xe0) second_min = 0xa0;
+            } else if (0xf0 <= leading && leading <= 0xf4) {
+                sequence_length = 4;
+                codepoint = leading & 0x07;
+                if (leading == 0xf0) second_min = 0x90;
+                if (leading == 0xf4) second_max = 0x8f;
             }
-            written += byte_count;
-            read += unit_count;
+
+            converted = leading < 0x80 || sequence_length > 1;
+            converted = converted && read + sequence_length <= path_size;
+
+            for (unsigned i = 1; converted && i < sequence_length; i += 1) {
+                unsigned char min = i == 1 ? second_min : 0x80;
+                unsigned char max = i == 1 ? second_max : 0xbf;
+                unsigned char continuation = bytes[read + i];
+
+                converted = min <= continuation && continuation <= max;
+                codepoint = (codepoint << 6) | (continuation & 0x3f);
+            }
+
+            unsigned unit_count = codepoint >= 0x10000 ? 2 : 1;
+            converted = converted && wide_path_count + unit_count <= FS__NT_PATH_CAPACITY - 1;
+            if (converted) {
+                if (unit_count == 2) {
+                    unsigned offset = codepoint - 0x10000;
+                    wide_path[wide_path_count] = (unsigned short)(0xd800 | (offset >> 10));
+                    wide_path[wide_path_count + 1] = (unsigned short)(0xdc00 | (offset & 0x3ff));
+                } else wide_path[wide_path_count] = (unsigned short)codepoint;
+
+                wide_path_count += unit_count;
+                read += sequence_length;
+            }
         }
+        wide_path[wide_path_count] = 0;
+
+        unsigned full_path_index = 6;
+        unsigned short *nt_path = path_storage->paths.nt_path;
+        unsigned short *full_path = nt_path + full_path_index;
+        unsigned full_path_capacity = (FS__NT_PATH_CAPACITY - full_path_index) * 2;
+        unsigned full_path_size = converted ? RtlGetFullPathName_U(wide_path, full_path_capacity, full_path, 0) : 0;
+        _Bool full_path_fits = full_path_size != 0 && full_path_size < full_path_capacity;
+
+        _Bool fits_unicode_string = 0;
+        unsigned short *start = 0;
+        unsigned long long nt_path_size = 0;
+        if (full_path_fits) {
+            _Bool has_device_mark = full_path[2] == '?' || full_path[2] == '.';
+            _Bool is_device_path = full_path[0] == '\\' && full_path[1] == '\\' && has_device_mark && full_path[3] == '\\';
+            _Bool is_unc_path = !is_device_path && full_path[0] == '\\' && full_path[1] == '\\';
+
+            if (is_device_path) {
+                start = full_path;
+                start[1] = '?';
+                start[2] = '?';
+            } else if (is_unc_path) {
+                start = nt_path;
+                const char unc_prefix[] = "\\??\\UNC";
+                for (int i = 0; i < 7; i += 1) start[i] = (unsigned short)unc_prefix[i];
+            } else {
+                start = nt_path + 2;
+                const char prefix[] = "\\??\\";
+                for (int i = 0; i < 4; i += 1) start[i] = (unsigned short)prefix[i];
+            }
+
+            nt_path_size = (unsigned long long)(full_path - start) * 2 + full_path_size;
+            fits_unicode_string = nt_path_size <= 0xfffe;
+        }
+
+        _Bool ok = 0;
+        if (fits_unicode_string) {
+            result->Buffer = start;
+            result->Length = (unsigned short)nt_path_size;
+            result->MaximumLength = (unsigned short)nt_path_size;
+            ok = 1;
+        }
+
+        return ok;
     }
 
-    *destination_count = written;
-    return ok;
-}
+    static OBJECT_ATTRIBUTES fs__object_attributes(UNICODE_STRING *name) {
+        enum { FS__OBJ_CASE_INSENSITIVE = 0x40 };
+        OBJECT_ATTRIBUTES attributes = {
+            .Length = sizeof attributes,
+            .ObjectName = name,
+            .Attributes = FS__OBJ_CASE_INSENSITIVE,
+        };
+        return attributes;
+    }
+
+    static void *fs__nt_create_file(fs__Path_Storage *path_storage, const char *path, fs__Nt_Access desired_access, fs__Nt_Share share_access, fs__Nt_Disposition create_disposition, fs__Nt_Create_Option create_options) {
+        void *handle = 0;
+        UNICODE_STRING name = {0};
+
+        if (fs__nt_path_from_path(path_storage, path, &name)) {
+            OBJECT_ATTRIBUTES attributes = fs__object_attributes(&name);
+            enum { FS__FILE_ATTRIBUTE_NORMAL = 0x80 };
+            IO_STATUS_BLOCK status_block = {0};
+            int status = NtCreateFile(&handle, (unsigned)desired_access, &attributes, &status_block, 0, FS__FILE_ATTRIBUTE_NORMAL, (unsigned)share_access, (unsigned)create_disposition, (unsigned)(create_options | fs__Nt_Create_Option_SYNCHRONOUS_IO_NONALERT), 0, 0);
+            if (status < 0) handle = 0;
+        }
+
+        return handle;
+    }
+
+    static void *fs__nt_open(fs__Path_Storage *path_storage, const char *path, fs_File_Flags flags) {
+        _Bool read = !!(flags & fs_File_Flag_READ);
+        _Bool write = !!(flags & fs_File_Flag_WRITE);
+        fs__Nt_Access desired_access = (read ? fs__Nt_Access_FILE_GENERIC_READ : 0) | (write ? fs__Nt_Access_FILE_GENERIC_WRITE : 0);
+        fs__Nt_Disposition create_disposition = read ? fs__Nt_Disposition_OPEN : fs__Nt_Disposition_OVERWRITE_IF;
+        fs__Nt_Create_Option create_options = write ? fs__Nt_Create_Option_NON_DIRECTORY_FILE : 0;
+        return fs__nt_create_file(path_storage, path, desired_access, fs__Nt_Share_READ | fs__Nt_Share_DELETE, create_disposition, create_options);
+    }
+
+    static _Bool fs__utf8_from_utf16(char *destination, unsigned long long destination_capacity, unsigned long long *destination_count, const unsigned short *source, unsigned source_count) {
+        _Bool ok = 1;
+        unsigned char *bytes = (unsigned char *)destination;
+        unsigned read = 0;
+        unsigned long long written = 0;
+
+        for (unsigned character_number = 0; character_number < source_count && ok && read < source_count; character_number += 1) {
+            unsigned unit_count = 1;
+            unsigned codepoint = source[read];
+            _Bool is_high_surrogate = 0xd800 <= codepoint && codepoint <= 0xdbff;
+            _Bool has_low_surrogate = read + 1 < source_count && 0xdc00 <= source[read + 1] && source[read + 1] <= 0xdfff;
+            if (is_high_surrogate && has_low_surrogate) {
+                codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (source[read + 1] - 0xdc00u);
+                unit_count = 2;
+            }
+
+            unsigned byte_count = codepoint < 0x80 ? 1 : codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
+            ok = written + byte_count <= destination_capacity;
+            if (ok) {
+                switch (byte_count) {
+                    case 1: {
+                        bytes[written] = (unsigned char)codepoint;
+                    } break;
+                    case 2: {
+                        bytes[written + 0] = (unsigned char)(0xc0 | (codepoint >> 6));
+                        bytes[written + 1] = (unsigned char)(0x80 | (codepoint & 0x3f));
+                    } break;
+                    case 3: {
+                        bytes[written + 0] = (unsigned char)(0xe0 | (codepoint >> 12));
+                        bytes[written + 1] = (unsigned char)(0x80 | ((codepoint >> 6) & 0x3f));
+                        bytes[written + 2] = (unsigned char)(0x80 | (codepoint & 0x3f));
+                    } break;
+                    default: {
+                        bytes[written + 0] = (unsigned char)(0xf0 | (codepoint >> 18));
+                        bytes[written + 1] = (unsigned char)(0x80 | ((codepoint >> 12) & 0x3f));
+                        bytes[written + 2] = (unsigned char)(0x80 | ((codepoint >> 6) & 0x3f));
+                        bytes[written + 3] = (unsigned char)(0x80 | (codepoint & 0x3f));
+                    } break;
+                }
+                written += byte_count;
+                read += unit_count;
+            }
+        }
+
+        *destination_count = written;
+        return ok;
+    }
+#endif
 
 FS_FUNCTION _Bool fs_absolute_path(const char *path, char *buffer, unsigned long long buffer_size) {
     FS_ASSERT(buffer_size > 0);
@@ -509,8 +591,7 @@ FS_FUNCTION _Bool fs_close(fs_File file) {
     }
     #elif FS_OS_POSIX
     {
-        fclose(file.handle);
-        ok = 1;
+        ok = fclose(file.handle) == 0;
     }
     #else
         #error "UNSUPPORTED OS"
@@ -534,6 +615,12 @@ FS_FUNCTION _Bool fs_executable_path(char *buffer, unsigned long long buffer_siz
         UNICODE_STRING *image_name = &image_name_storage.object_name.Name;
         unsigned long long path_size = 0;
         ok = status >= 0 && fs__utf8_from_utf16(buffer, buffer_size - 1, &path_size, image_name->Buffer, image_name->Length / 2);
+        buffer[ok ? path_size : 0] = 0;
+    }
+    #elif FS_OS_LINUX
+    {
+        long path_size = syscall(FS__SYS_readlinkat, FS__AT_FDCWD, "/proc/self/exe", buffer, buffer_size);
+        ok = path_size > 0 && (unsigned long long)path_size < buffer_size;
         buffer[ok ? path_size : 0] = 0;
     }
     #else
@@ -594,6 +681,12 @@ FS_FUNCTION _Bool fs_file_info(const char *path, fs_File_Info *info) {
                 info->is_folder = !!(information.FileAttributes & FS__FILE_ATTRIBUTE_DIRECTORY);
             }
         }
+    }
+    #elif FS_OS_LINUX
+    {
+        _Bool follows_link = 1;
+        _Bool is_link = 0;
+        ok = fs__linux_file_info(path, follows_link, info, &is_link);
     }
     #else
     {
@@ -760,6 +853,78 @@ FS_FUNCTION _Bool fs_folder_iterate(fs_Folder_Iterator *it) {
         }
         if (!found && it->open_folder_count > 0) it->had_error = 1;
     }
+    #elif FS_OS_LINUX
+    {
+        enum { ENTRY_SKIPPED_COUNT_MAX = 1 << 20 };
+
+        for (unsigned entry_number = 0; entry_number < ENTRY_SKIPPED_COUNT_MAX && !found && it->open_folder_count > 0; entry_number += 1) {
+            unsigned level = it->open_folder_count - 1;
+            _Bool must_read_entries = it->entries_read_size == it->entries_size;
+            if (must_read_entries) {
+                long read_size = syscall(FS__SYS_getdents64, it->files[level], it->entries, sizeof it->entries);
+                if (read_size < 0) it->had_error = 1;
+                it->entries_size = read_size > 0 ? (unsigned)read_size : 0;
+                it->entries_read_size = 0;
+            }
+
+            _Bool folder_has_entry = it->entries_size > 0;
+            if (!folder_has_entry) {
+                (void)syscall(FS__SYS_close, it->files[level]);
+                it->open_folder_count -= 1;
+
+                if (it->open_folder_count > 0) {
+                    enum { FS__SEEK_SET = 0 };
+                    _Bool parent_ok = syscall(FS__SYS_lseek, it->files[level - 1], it->next_entry_positions[level - 1], FS__SEEK_SET) >= 0;
+                    if (!parent_ok) it->had_error = 1;
+                }
+            } else {
+                const fs__linux_dirent64 *entry = (const fs__linux_dirent64 *)((const char *)it->entries + it->entries_read_size);
+                it->entries_read_size += entry->d_reclen;
+                it->next_entry_positions[level] = entry->d_off;
+
+                unsigned name_size = 0;
+                while (name_size < FS__NAME_MAX_BYTES && entry->d_name[name_size] != 0) name_size += 1;
+                for (unsigned i = 0; i < name_size; i += 1) it->name[i] = entry->d_name[i];
+                it->name[name_size] = 0;
+
+                unsigned folder_path_length = it->path_lengths[level];
+                _Bool path_fits = folder_path_length + 1 + name_size < sizeof it->path;
+                if (!path_fits) it->had_error = 1;
+
+                _Bool is_self = name_size == 1 && it->name[0] == '.';
+                _Bool is_parent = name_size == 2 && it->name[0] == '.' && it->name[1] == '.';
+                _Bool is_self_or_parent = is_self || is_parent;
+                if (path_fits && !is_self_or_parent) {
+                    it->path[folder_path_length] = FS_PATH_SEPARATOR;
+                    for (unsigned i = 0; i <= name_size; i += 1) it->path[folder_path_length + 1 + i] = it->name[i];
+
+                    it->info = (fs_File_Info){ .path = it->path, .name = it->name, .depth = level };
+                    _Bool is_link = 0;
+                    found = fs__linux_file_info(it->path, 0, &it->info, &is_link);
+                    if (!found) it->had_error = 1;
+
+                    if (is_link) {
+                        _Bool target_is_link = 0;
+                        (void)fs__linux_file_info(it->path, 1, &it->info, &target_is_link);
+                    }
+
+                    _Bool should_enter_folder = found && (it->flags & fs_Folder_Iterator_Flag_RECURSIVE) && it->info.is_folder && !is_link;
+                    if (should_enter_folder) {
+                        _Bool depth_fits = it->open_folder_count < FS_FOLDER_ITERATOR_MAX_DEPTH;
+                        int child = depth_fits ? fs__linux_open_folder(it->path) : -1;
+                        if (child >= 0) {
+                            it->files[it->open_folder_count] = child;
+                            it->path_lengths[it->open_folder_count] = folder_path_length + 1 + name_size;
+                            it->open_folder_count += 1;
+                            it->entries_size = 0;
+                            it->entries_read_size = 0;
+                        } else it->had_error = 1;
+                    }
+                }
+            }
+        }
+        if (!found && it->open_folder_count > 0) it->had_error = 1;
+    }
     #else
     {
         (void)it;
@@ -787,6 +952,20 @@ FS_FUNCTION fs_Folder_Iterator fs_folder_iterator(const char *relative_path, fs_
             it.open_folder_count = 1;
         } else it.had_error = 1;
     }
+    #elif FS_OS_LINUX
+    {
+        unsigned path_length = 0;
+        while (path_length < sizeof it.path && relative_path[path_length] != 0) path_length += 1;
+
+        _Bool path_fits = path_length < sizeof it.path;
+        int file = path_fits ? fs__linux_open_folder(relative_path) : -1;
+        if (file >= 0) {
+            for (unsigned i = 0; i <= path_length; i += 1) it.path[i] = relative_path[i];
+            it.files[0] = file;
+            it.path_lengths[0] = path_length;
+            it.open_folder_count = 1;
+        } else it.had_error = 1;
+    }
     #else
     {
         (void)relative_path;
@@ -805,6 +984,12 @@ FS_FUNCTION void fs_folder_iterator_end(fs_Folder_Iterator *it) {
             NtClose(it->handles[level]);
             it->handles[level] = 0;
         }
+        it->open_folder_count = 0;
+    }
+    #elif FS_OS_LINUX
+    {
+        unsigned open_folder_count = it->open_folder_count;
+        for (unsigned level = 0; level < open_folder_count; level += 1) (void)syscall(FS__SYS_close, it->files[level]);
         it->open_folder_count = 0;
     }
     #else
@@ -952,6 +1137,10 @@ FS_FUNCTION _Bool fs_rename(const char *old_path, const char *new_path) {
         }
 
         if (handle != 0) NtClose(handle);
+    }
+    #elif FS_OS_LINUX
+    {
+        ok = syscall(FS__SYS_renameat, FS__AT_FDCWD, old_path, FS__AT_FDCWD, new_path) == 0;
     }
     #else
     {

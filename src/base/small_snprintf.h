@@ -603,7 +603,7 @@ SMALL_SNPRINTF_FUNCTION int small_vsnprintf(char *buffer, size_t buffer_size, co
                             int exponent_bias = 0;
                             switch (decimal_float_size) {
                                 case 4: {
-                                    union { small_snprintf__Decimal32 floating; unsigned bits; } value = {0};
+                                    union { small_snprintf__Decimal32 floating; unsigned bits; } value = { .bits = 0 };
                                     value.floating = va_arg(arguments, small_snprintf__Decimal32);
                                     top = (unsigned long long)value.bits << 32;
                                     exponent_bit_count = 8;
@@ -611,7 +611,7 @@ SMALL_SNPRINTF_FUNCTION int small_vsnprintf(char *buffer, size_t buffer_size, co
                                     decimal_digit_count_max = 7;
                                 } break;
                                 case 8: {
-                                    union { small_snprintf__Decimal64 floating; unsigned long long bits; } value = {0};
+                                    union { small_snprintf__Decimal64 floating; unsigned long long bits; } value = { .bits = 0 };
                                     value.floating = va_arg(arguments, small_snprintf__Decimal64);
                                     top = value.bits;
                                     exponent_bit_count = 10;
@@ -619,7 +619,7 @@ SMALL_SNPRINTF_FUNCTION int small_vsnprintf(char *buffer, size_t buffer_size, co
                                     decimal_digit_count_max = 16;
                                 } break;
                                 default: {
-                                    union { small_snprintf__Decimal128 floating; unsigned long long words[2]; } value = {0};
+                                    union { small_snprintf__Decimal128 floating; unsigned long long words[2]; } value = { .words = {0} };
                                     value.floating = va_arg(arguments, small_snprintf__Decimal128);
                                     top = value.words[1];
                                     significand_low = value.words[0];
@@ -629,12 +629,12 @@ SMALL_SNPRINTF_FUNCTION int small_vsnprintf(char *buffer, size_t buffer_size, co
                                 } break;
                             }
 
-                            _Bool is_significand_large = ((top >> 61) & 3) == 3;
-                            _Bool is_not_finite = ((top >> 59) & 0xf) == 0xf;
                             is_negative = !!(top >> 63);
+                            _Bool is_not_finite = ((top >> 59) & 0xf) == 0xf;
                             is_nan = is_not_finite && ((top >> 58) & 1);
                             is_infinite = is_not_finite && !is_nan;
 
+                            _Bool is_significand_large = ((top >> 61) & 3) == 3;
                             int significand_bit_count = (is_significand_large ? 61 : 63) - exponent_bit_count;
                             decimal_exponent = (int)((top >> significand_bit_count) & ((1ull << exponent_bit_count) - 1)) - exponent_bias;
                             unsigned long long significand = top & ((1ull << significand_bit_count) - 1);

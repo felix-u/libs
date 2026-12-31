@@ -1,14 +1,13 @@
-#!/usr/bin/env bash
+#!/bin/sh
 
-set -e
-set -u
+cd "$(dirname "$0")" || exit 1
 
-if [[ ! -f build.bin ]]; then
-    # TODO(felix): -Wno-microsoft and -fms-extensions flags may not be needed
-	clang -O0 -g3 -Wno-assume -Wno-microsoft -fms-extensions -DLINK_CRT=1 -DBUILD_DEBUG=1 -fdiagnostics-absolute-paths -std=c11 -Isrc -ferror-limit=1 build.c -o build.bin || exit 1
-else
-    echo "Reusing last compiled build.bin."
+if [ ! -f build.bin ]; then
+    if ! command -v cc >/dev/null; then
+        echo "error: cc is not on PATH." >&2
+        exit 1
+    fi
+    cc -std=c11 -nostdinc -g -ffunction-sections -DBUILD_DEBUG -Isrc build.c -Wl,--gc-sections -o build.bin || exit 1
 fi
 
-./build.bin $@
-exit $?
+./build.bin "$@"

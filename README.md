@@ -8,12 +8,12 @@ A C11 base layer and accompanying app template.
 
 
 
-Currently only tested on Windows, compiling natively (Direct3D 11) and for web (WebGL 2). Assumes an MSVC toolchain (can be installed with something like [PortableBuildTools](https://github.com/Data-Oriented-House/PortableBuildTools)) and the following file structure:
+Runs on Windows (Direct3D 11), Linux (Wayland, OpenGL ES 3) and web (WebGL 2). Assumes the following file structure:
 
 ```
 repo/
     build.bat             (Windows)
-    build.sh              (macOS, Linux)
+    build.sh              (Linux)
     build.c
     serve.py              (web)
     src/
@@ -23,19 +23,20 @@ repo/
 
 ## Requirements
 
-- **Windows:** `cl` must be on `PATH`, also for clang and web builds, because it compiles the build program.
+- **Windows:** `cl` must be on `PATH`, also for clang and web builds, because it compiles the build program. Without Visual Studio, you can install it with something like [PortableBuildTools](https://github.com/Data-Oriented-House/PortableBuildTools).
+- **Linux:** `cc` must be on `PATH`, also for web builds, because it compiles the build program. The app needs `gcc`, `clang` or `tcc`. You don't need Wayland or OpenGL dev packages. To run, the app needs a Wayland compositor (no X11) and a graphics driver with `libEGL.so.1`.
 - **Web:** `clang` and `wasm-ld` must be on `PATH` (no WASI or Emscripten used). The web build uses threads, so the server must send the `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers. `serve.py` does this if you have Python 3 installed. For hosts that cannot send them, such as GitHub Pages, build with `single_thread`. `serve.py tailscale` also serves the page over HTTPS to your tailnet.
 
 ## Build arguments
 
-(any order, e.g. `.\build.bat web release`)
+(any order, e.g. `.\build.bat web release` or `./build.sh web release`)
 
 | Argument | Effect |
 |---|---|
 | (none) | Debug build for the host |
 | `web` | Builds for WebAssembly with clang |
 | `release` | Release build |
-| `clang` / `msvc` | Compiler |
+| `msvc` / `gcc` / `tcc` / `clang` | Compiler. `msvc` builds only for Windows, `gcc` and `tcc` only for Linux, and `tcc` only in debug. Default: `msvc` on Windows, `clang` for web, `gcc` on Linux, or `tcc` for Linux debug builds if it is on `PATH` |
 | `single_thread` | Web build without threads |
 
 The build program rebuilds itself eagerly based on file timestamps.

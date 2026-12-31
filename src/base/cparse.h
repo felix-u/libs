@@ -1,4 +1,4 @@
-// https://github.com/felix-u 2026-12-28
+// https://github.com/felix-u 2026-12-30
 // Public domain. NO WARRANTY - use at your own risk
 
 #if !defined(CPARSE_H)
@@ -866,6 +866,7 @@ CPARSE_FUNCTION _Bool               cparse_push_file(cparse_Lexer *l, cparse_Str
 CPARSE_FUNCTION _Bool               cparse_skip_conditional_group(cparse_Lexer *l);
 CPARSE_FUNCTION unsigned            cparse_symbol_index(const cparse_Symbols *t, unsigned identifier_index, _Bool is_tag);
 CPARSE_FUNCTION cparse_Symbols      cparse_symbols_init(const cparse_Lexer *l, unsigned node_capacity, void *memory, unsigned long long memory_size, cparse_Target target);
+CPARSE_FUNCTION cparse_String       cparse_text_before_directive(const cparse_Lexer *l);
 CPARSE_FUNCTION unsigned            cparse_token_identifier_index(const cparse_Parser *p, unsigned token_index);
 CPARSE_FUNCTION cparse_Location     cparse_token_location(const cparse_Parser *p, unsigned token_index);
 CPARSE_FUNCTION cparse_Token_Source cparse_token_source_current(const cparse_Lexer *l);
@@ -5760,6 +5761,14 @@ CPARSE_FUNCTION cparse_Symbols cparse_symbols_init(const cparse_Lexer *l, unsign
     return t;
 }
 
+CPARSE_FUNCTION cparse_String cparse_text_before_directive(const cparse_Lexer *l) {
+    cparse_Cursor cursor = l->stack[l->depth];
+    cparse_String text = { .start = cursor.c };
+    (void)cparse__skip_to_directive(&cursor);
+    text.end = cursor.c;
+    return text;
+}
+
 CPARSE_FUNCTION unsigned cparse_token_identifier_index(const cparse_Parser *p, unsigned token_index) {
     return cparse_token_source_identifier_index(p->token_sources[token_index]);
 }
@@ -5866,7 +5875,7 @@ CPARSE_FUNCTION _Bool cparse_type_has_pointer(const cparse_Symbols *t, unsigned 
         array_number += 1;
         type = cparse_type_plain(&t->types, cparse_type_inner_type_index(type));
     }
-    CPARSE_ASSERT(array_number < t->types.type_count);
+    CPARSE_ASSERT(array_number <= t->types.type_count);
     cparse_Node_Kind kind = cparse_type_kind(type);
     _Bool is_struct = kind == cparse_Node_STRUCT || kind == cparse_Node_UNION;
     _Bool struct_has_pointer = is_struct && t->structs[type.detail].has_pointer;
@@ -5887,7 +5896,7 @@ CPARSE_FUNCTION cparse_Layout cparse_type_layout(const cparse_Symbols *t, unsign
         count *= array_count;
         type_index = cparse_type_skip(&t->types, cparse_type_inner_type_index(types[type_index]), CPARSE_TYPE_QUALIFIERS);
     }
-    CPARSE_ASSERT(array_number < t->types.type_count);
+    CPARSE_ASSERT(array_number <= t->types.type_count);
 
     _Bool is_atomic = cparse_type_kind(types[type_index]) == cparse_Node_ATOMIC;
     if (is_atomic) type_index = cparse_type_inner_type_index(types[type_index]);

@@ -126,10 +126,10 @@ COLOUR_FUNCTION unsigned colour_darkened(unsigned rgba, float amount) {
 
 COLOUR_FUNCTION void colour_float_from_packed(unsigned rgba, float out_rgba[4]) {
     float pack = 1.f / 255.f;
-    out_rgba[0] = pack * (rgba >> 24);
-    out_rgba[1] = pack * ((rgba >> 16) & 0xff);
-    out_rgba[2] = pack * ((rgba >> 8) & 0xff);
-    out_rgba[3] = pack * (rgba & 0xff);
+    out_rgba[0] = pack * (float)(rgba >> 24);
+    out_rgba[1] = pack * (float)((rgba >> 16) & 0xff);
+    out_rgba[2] = pack * (float)((rgba >> 8) & 0xff);
+    out_rgba[3] = pack * (float)(rgba & 0xff);
 }
 
 COLOUR_FUNCTION unsigned colour_luma(unsigned rgba) {

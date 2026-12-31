@@ -120,7 +120,7 @@ TIME_FUNCTION double time_relative_timestamp(void) {
     #elif TIME_OS_POSIX
     {
         struct timespec spec = {0};
-        clock_gettime(TIME__CLOCK_MONOTONIC, &spec);
+        (void)clock_gettime(TIME__CLOCK_MONOTONIC, &spec);
         double nanoseconds = (double)spec.tv_nsec;
         result = (double)spec.tv_sec + nanoseconds * 1e-9;
     }
@@ -181,7 +181,7 @@ TIME_FUNCTION Time_Calendar time_calendar_local(void) {
     {
         time_t now = time(0);
         struct tm local = {0};
-        localtime_r(&now, &local);
+        (void)localtime_r(&now, &local);
         calendar = (Time_Calendar){ .year = local.tm_year + 1900, .month = local.tm_mon + 1, .day = local.tm_mday, .hour = local.tm_hour, .minute = local.tm_min, .second = local.tm_sec };
     }
     #elif TIME_OS_WASM

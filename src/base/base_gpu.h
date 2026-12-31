@@ -1363,6 +1363,17 @@ static GPU_Target_Area gpu_target_fit_to_commands(Platform *platform, GPU_Textur
     #pragma clang diagnostic ignored "-Wswitch-default"
     #pragma clang diagnostic ignored "-Wunused-parameter"
     #pragma clang diagnostic ignored "-Wfloat-equal"
+#elif COMPILER_GCC
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wconversion"
+    #pragma GCC diagnostic ignored "-Wsign-conversion"
+    #pragma GCC diagnostic ignored "-Wswitch-default"
+    #pragma GCC diagnostic ignored "-Wunused-parameter"
+    #pragma GCC diagnostic ignored "-Wfloat-equal"
+    #pragma GCC diagnostic ignored "-Wshadow"
+    #pragma GCC diagnostic ignored "-Wdangling-pointer"
+    #pragma GCC diagnostic ignored "-Warray-bounds"
+    #pragma GCC diagnostic ignored "-Wstringop-overflow"
 #elif COMPILER_MSVC
     #pragma warning(push)
     #pragma warning(disable: 4100 4366)
@@ -1381,6 +1392,16 @@ static GPU_Target_Area gpu_target_fit_to_commands(Platform *platform, GPU_Textur
     #define kbts__PopCount32(x) (kbts_un)__popcnt(x)
     #define kbts__LsbPositionOrBitWidth32 base__kbts_lsb_position_or_bit_width_32
     #define kbts__MsbPositionOrZero32 base__kbts_msb_position_or_zero_32
+#elif COMPILER_TCC
+    static inline u16 base__kbts_byte_swap_16(u16 x) { return (u16)((x >> 8) | (x << 8)); }
+    static inline u32 base__kbts_byte_swap_32(u32 x) { return (x >> 24) | ((x & 0xff0000) >> 8) | ((x & 0xff00) << 8) | ((x & 0xff) << 24); }
+    static inline u32 base__kbts_lsb_position_or_bit_width_32(u32 x) { return x == 0 ? 32 : (u32)__builtin_ctz(x); }
+    static inline u32 base__kbts_msb_position_or_zero_32(u32 x) { return x == 0 ? 0 : 31 - (u32)__builtin_clz(x); }
+    #define kbts__ByteSwap16 base__kbts_byte_swap_16
+    #define kbts__ByteSwap32 base__kbts_byte_swap_32
+    #define kbts__PopCount32(x) (kbts_un)__builtin_popcount(x)
+    #define kbts__LsbPositionOrBitWidth32 base__kbts_lsb_position_or_bit_width_32
+    #define kbts__MsbPositionOrZero32 base__kbts_msb_position_or_zero_32
 #endif
 // NOTE(felix): Patched kb_text_shape.h line 27035 to widen the font pointer to 64 bits before `>> 32`, which overflowed with 4-byte pointers on wasm32.
 #define KB_TEXT_SHAPE_IMPLEMENTATION
@@ -1392,6 +1413,8 @@ static GPU_Target_Area gpu_target_fit_to_commands(Platform *platform, GPU_Textur
 #include "base/third_party/kb/kb_text_shape.h"
 #if COMPILER_CLANG
     #pragma clang diagnostic pop
+#elif COMPILER_GCC
+    #pragma GCC diagnostic pop
 #elif COMPILER_MSVC
     #pragma warning(pop)
 #endif
@@ -1399,14 +1422,6 @@ static GPU_Target_Area gpu_target_fit_to_commands(Platform *platform, GPU_Textur
 #define TTF_IMPLEMENTATION
 #define TTF_FUNCTION static
 #include "base/ttf.h"
-
-#define SVG_IMPLEMENTATION
-#define SVG_ASSERT assert
-#define SVG_SINF sinf
-#define SVG_COSF cosf
-#define SVG_SQRTF sqrtf
-#define SVG_ATAN2F atan2f
-#include "base/svg.h"
 
 META(shader_code
     static const f32 superellipse_exponent = 5.0;
@@ -1780,6 +1795,7 @@ static Slug_Glyph slug_glyph_build(Platform *platform, ttf_Outline outline, f32 
         f32 vertical_band_scale = (f32)vertical_band_count / width;
         glyph.band_transform = (V4){ .x = vertical_band_scale, .y = horizontal_band_scale, .z = -min_x * vertical_band_scale, .w = -min_y * horizontal_band_scale };
         slug_atlas.generation += 1;
+        if (BUILD_DEBUG) base_platform_request_frame(platform);
     }
     scratch_end(scratch);
     return glyph;
@@ -2053,7 +2069,7 @@ static void base_gpu_draw_icon(Platform *platform, Icon_Id icon, f32 turns, V4 r
                             const svg_Gradient_Stop *gradient_stop = &image->stops[gradient->first_stop + stop];
                             (&arguments.gradient_stop_offsets.x)[stop] = gradient_stop->offset;
                             V4 stop_color = {0};
-                            colour_float_from_packed(gradient_stop->color, &stop_color.x);
+                            colour_float_from_packed(gradient_stop->color, (f32 *)&stop_color);
                             stop_color.w *= shape->fill_opacity;
                             arguments.gradient_stop_colors[stop] = stop_color;
                         }
@@ -2264,7 +2280,7 @@ static Text_Measurement base_gpu_draw_or_measure_text(Platform *platform, String
         if (matches) hit_way = way;
     }
     bool is_hit = hit_way < SHAPE_CACHE_WAY_COUNT;
-    u32 entry_way = is_hit ? hit_way : 1 - shape_cache.most_recent_way[set];
+    u32 entry_way = is_hit ? hit_way : 1u - shape_cache.most_recent_way[set];
     shape_cache.most_recent_way[set] = (u8)entry_way;
     Shape_Cache_Entry *entry = &ways[entry_way];
 
@@ -2900,7 +2916,7 @@ static void base_gpu_draw_rectangle(Platform *platform, const Rectangle_Draw *re
     };
     if (is_solid_quad) {
         V4 *color = &solid_instance.premultiplied_color;
-        colour_float_from_packed(rectangle->background_colors[0], &color->x);
+        colour_float_from_packed(rectangle->background_colors[0], (f32 *)color);
         color->x *= color->w;
         color->y *= color->w;
         color->z *= color->w;

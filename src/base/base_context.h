@@ -81,6 +81,8 @@
     #define COMPILER_GCC 1
 #elif defined(_MSC_VER)
     #define COMPILER_MSVC 1
+#elif defined(__TINYC__)
+    #define COMPILER_TCC 1
 #else
     #define COMPILER_STANDARD 1
 #endif // COMPILER_...
@@ -93,6 +95,9 @@
 #endif
 #ifndef COMPILER_MSVC
     #define COMPILER_MSVC 0
+#endif
+#ifndef COMPILER_TCC
+    #define COMPILER_TCC 0
 #endif
 
 #if COMPILER_CLANG
